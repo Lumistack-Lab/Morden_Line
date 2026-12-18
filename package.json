@@ -1,0 +1,26 @@
+{
+  "name": "astra-6-3-cod",
+  "version": "1.1.4",
+  "private": true,
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "threejs",
+    "webgl",
+    "browser-game",
+    "first-person-shooter",
+    "lan-multiplayer"
+  ],
+  "author": "",
+  "license": "ISC",
+  "description": "Modern Frontline 1.1.4: a procedural Three.js browser FPS with single-player, training, and LAN multiplayer.",
+  "dependencies": {
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}

@@ -1,0 +1,117 @@
+// 房间文字与语音走同一个连接，队内使用逐个定向消息。默认不申请音频权限。
+export class Comms {
+  constructor(mode) {
+    this.mode = mode; this.g = mode.game; this.net = mode.net;
+    this.team = !mode.ffa; this.epoch = 0; this.next = new Map(); this.rates = new Map();
+    const root = this.root = document.createElement('section');
+    root.id = 'comms';
+    root.innerHTML = `<div class="chatLog" aria-live="polite"></div><div class="chatState"></div>
+      <div class="chatBox" hidden><button type="button"></button><input maxlength="160" placeholder="输入消息 · 回车发送 · Esc 取消" autocomplete="off"><button type="button">开启麦克风</button></div>`;
+    document.body.append(root);
+    this.log = root.children[0]; this.status = root.children[1]; this.box = root.children[2];
+    [this.channel, this.field, this.mic] = this.box.children;
+    this.channel.disabled = mode.ffa;
+    this.channel.onclick = () => { this.team = !this.team; this.refresh(); this.field.focus(); };
+    this.mic.onclick = () => { if (this.stream || this.waiting) this.stop(); else this.enable(); this.field.focus(); };
+    this.key = e => this.onKey(e);
+    this.blur = () => this.stop();
+    window.addEventListener('keydown',this.key,true);
+    window.addEventListener('blur',this.blur);
+    this.unsub = [this.net.on('chat',m => this.receive(m,false)),this.net.on('voice',m => this.receive(m,true)),this.net.on('closed',()=>this.dispose())];
+    this.refresh();
+  }
+  refresh() {
+    const name = this.team ? '队内' : '全局';
+    this.channel.textContent = name + (this.mode.ffa ? '' : ' ⇄');
+    this.mic.textContent = this.stream ? '关闭麦克风' : this.waiting ? '取消授权' : '开启麦克风';
+    this.status.textContent = this.stream ? `● 正在发言 · ${name}  [Enter] 管理` : `[Enter] 聊天 · ${name} · 麦克风关闭`;
+    this.status.style.color = this.stream ? '#beff86' : '#cbd1d8';
+  }
+  line(text) {
+    const item = document.createElement('div'); item.textContent = text;
+    this.log.append(item); if (this.log.children.length > 7) this.log.firstChild.remove();
+  }
+  resetInput() {
+    const i = this.g.input; i.keys = {}; i.pressed = {}; i.buttons = i.mdx = i.mdy = i.wheel = 0;
+    this.g.wheel?.cancel();
+  }
+  onKey(e) {
+    const g = this.g;
+    if (this.box.hidden) {
+      if (e.key !== 'Enter' || e.repeat || g.state !== 'play' || g.paused || g.menu.overlayOpen || g.ending || g.tacOpen) return;
+      e.preventDefault(); e.stopImmediatePropagation(); this.resetInput();
+      this.box.hidden = false; g.menu.overlayOpen = true;
+      if (document.pointerLockElement) document.exitPointerLock();
+      this.field.focus(); return;
+    }
+    e.stopImmediatePropagation();
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Tab') { e.preventDefault(); this.channel.click(); return; }
+    if (e.key !== 'Escape' && e.key !== 'Enter') return;
+    e.preventDefault();
+    const text = this.field.value.trim();
+    if (e.key === 'Enter' && text && !e.repeat) { this.send({e:'chat',text}); this.line(`[${this.team?'队内':'全局'}] 我：${text}`); }
+    this.close(true);
+  }
+  close(lock) {
+    if (this.box.hidden) return;
+    this.field.value = ''; this.field.blur(); this.box.hidden = true; this.g.menu.overlayOpen = false; this.resetInput();
+    if (lock && !this.g.paused && !this.g.ending && this.g.player?.alive) this.g.lock();
+  }
+  send(packet) {
+    packet.team = this.team;
+    if (!this.team) return this.net.bc(packet);
+    for (const r of this.mode.roster) if (r.c !== this.mode.myCid && r.t === this.g.player.team) this.net.dm(r.c,packet);
+  }
+  receive(m,voice) {
+    const r = this.mode.roster.find(p => p.c === m.s);
+    if (!r || this.done || (m.team && (this.mode.ffa || r.t !== this.g.player?.team))) return;
+    const k = m.s + ':' + voice, now = performance.now();
+    if (now < (this.rates.get(k)||0)) return;
+    this.rates.set(k,now+(voice?30:250));
+    if (!voice) { if (typeof m.text === 'string') this.line(`[${m.team?'队内':'全局'}] ${r.n}：${m.text.slice(0,160)}`); return; }
+    if (typeof m.pcm !== 'string' || m.pcm.length > 8192 || this.g.paused) return;
+    const ctx = this.audio(); if (ctx.state !== 'running') return;
+    let data; try { data = atob(m.pcm); } catch { return; }
+    if (data.length !== 4096) return;
+    const start = Math.max(ctx.currentTime + 0.025,this.next.get(m.s)||0);
+    if (start > ctx.currentTime + 0.45) return;
+    const buf = ctx.createBuffer(1,2048,16000), out = buf.getChannelData(0);
+    for (let i=0;i<2048;i++) out[i] = ((data.charCodeAt(i*2) | data.charCodeAt(i*2+1)<<8)<<16>>16)/32768;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start(start);
+    this.next.set(m.s,start+buf.duration);
+  }
+  audio() { return this.ctx ||= new AudioContext({sampleRate:16000}); }
+  async enable() {
+    if (!navigator.mediaDevices?.getUserMedia || !isSecureContext) return this.line('请从本机 localhost 或 HTTPS 打开游戏后再开启麦克风。');
+    this.waiting = true; this.refresh(); const epoch = ++this.epoch;
+    try {
+      const ctx = this.audio(); await ctx.resume();
+      if (epoch !== this.epoch) return;
+      const stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
+      if (this.done || epoch !== this.epoch) { stream.getTracks().forEach(t=>t.stop()); return; }
+      this.stream = stream; this.waiting = false;
+      stream.getAudioTracks()[0].onended = () => this.stop();
+      this.source = ctx.createMediaStreamSource(stream);
+      const node = this.node = ctx.createScriptProcessor(2048,1,1);
+      node.onaudioprocess = ev => {
+        if (!this.stream || this.g.paused || this.g.ending || !this.net.ws || this.net.ws.bufferedAmount > 64000) return;
+        const x = ev.inputBuffer.getChannelData(0); let raw = '';
+        for (let i=0;i<x.length;i++) { const q = Math.max(-1,Math.min(1,x[i]))*32767|0; raw += String.fromCharCode(q&255,(q>>8)&255); }
+        this.send({e:'voice',pcm:btoa(raw)});
+      };
+      this.source.connect(node); node.connect(ctx.destination); this.refresh();
+    } catch { if (epoch === this.epoch) { this.stop(); this.line('麦克风未开启，请检查浏览器权限或输入设备。'); } }
+  }
+  stop() {
+    this.epoch++; this.waiting = false;
+    this.stream?.getTracks().forEach(t=>t.stop()); this.stream = null;
+    if (this.node) { this.node.onaudioprocess = null; this.node.disconnect(); this.node = null; }
+    this.source?.disconnect(); this.source = null; this.refresh();
+  }
+  dispose() {
+    if (this.done) return; this.done = true; this.stop(); this.close(false);
+    for (const u of this.unsub) u(); window.removeEventListener('keydown',this.key,true); window.removeEventListener('blur',this.blur);
+    this.ctx?.close().catch(()=>{}); this.root.remove();
+  }
+}

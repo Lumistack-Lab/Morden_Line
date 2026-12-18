@@ -1,0 +1,1020 @@
+import { openLocker } from './locker.js';
+import { PRESETS, qualityLabel } from './quality.js';
+// 菜单系统：主菜单、战役简报、多人大厅、配装、枪匠、设置、暂停、结算
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { WEAPONS, PRIMARY_ORDER, SECONDARY_ORDER, SLOT_NAMES, ATTACHMENTS, CAMOS, computeStats, statBars, PERKS, LETHALS, TACTICALS, KILLSTREAKS, MP_MAPS, MP_MODES, HELMETS, VESTS, attachmentAllowed, findAttachment } from './data.js';
+import { buildGun } from './gunmodel.js';
+import { createSoldierModel, animateSoldier } from './soldier.js';
+import { mat, camoSwatch } from './materials.js';
+import { damp, fmtTime } from './util.js';
+import { buildNetCfg } from './netmatch.js';
+import { BIND_ACTIONS, BIND_GROUPS, bindLabel } from './keybinds.js';
+
+const NET_MODE_NAMES = { tdm: '团队死斗', dom: '占领', ffa: '自由混战' };
+
+const DIFF_NAMES = ['新兵', '正规军', '老兵'];
+// AI 强度档位：-1 是混合（每个 AI 随机水平）
+const AI_LEVELS = [
+  [-1,'Off 关闭','不生成 AI，保留人数设置，仅限真人或独自探索。'],
+  [0,'Min 入门','反应慢，活动范围较小，偶尔进屋巡查，不使用战略支援。'],
+  [1,'Med 标准','会搜索房间和短时蹲守，偶尔翻窗，投掷失误较多。'],
+  [2,'High 进阶','更快发现目标，主动攀登屋顶，尝试操作定点设施。'],
+  [3,'Max 精英','更频繁地换层和利用高处，反应敏捷，会花积分呼叫支援。'],
+  [4,'Ultra 极限','反应最快，擅长复杂路线、固定设施与高处观察，投掷仍可能失误。'],
+];
+const aiHelp = v => (AI_LEVELS.find(x=>x[0]===Number(v)) || AI_LEVELS[2])[2];
+const aiLevelName = v => (AI_LEVELS.find(x => String(x[0]) === String(v)) || AI_LEVELS[1])[1];
+const AI_COUNTS = [[0, '无'], [2, '2'], [4, '4'], [6, '6'], [8, '8'], [10, '10']];
+const MAX_ATT = 5;
+
+// 地图缩略插画（内联SVG）
+const MAP_ART = {
+  dune: `<svg viewBox="0 0 300 150" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2c98a"/><stop offset="1" stop-color="#b3773d"/></linearGradient></defs><rect width="300" height="150" fill="url(#gd)"/><circle cx="230" cy="40" r="18" fill="#fff4d6" opacity=".9"/><path d="M0 110 L20 110 20 80 60 80 60 95 75 95 75 70 95 70 95 60 105 60 105 70 120 70 120 100 150 100 150 75 190 75 190 90 210 90 210 65 235 65 235 90 260 90 260 78 300 78 300 150 0 150Z" fill="#6b4520"/><path d="M85 60 Q100 40 115 60Z" fill="#6b4520"/><rect x="98" y="30" width="4" height="30" fill="#6b4520"/></svg>`,
+  frost: `<svg viewBox="0 0 300 150" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dfe7ee"/><stop offset="1" stop-color="#8395a6"/></linearGradient></defs><rect width="300" height="150" fill="url(#gf)"/><path d="M0 70 L50 40 90 65 140 30 200 70 250 45 300 65 300 150 0 150Z" fill="#b8c5d2"/><rect x="30" y="80" width="40" height="45" fill="#46566a"/><ellipse cx="50" cy="80" rx="20" ry="5" fill="#56677b"/><rect x="90" y="70" width="50" height="55" fill="#3b4a5c"/><ellipse cx="115" cy="70" rx="25" ry="6" fill="#4d5d70"/><rect x="170" y="45" width="6" height="80" fill="#3b4a5c"/><rect x="190" y="90" width="100" height="35" fill="#34414f"/><rect x="0" y="125" width="300" height="25" fill="#eef3f7"/></svg>`,
+  neon: `<svg viewBox="0 0 300 150" preserveAspectRatio="xMidYMid slice"><rect width="300" height="150" fill="#0d0f2a"/><rect x="10" y="30" width="50" height="120" fill="#16183a"/><rect x="70" y="10" width="45" height="140" fill="#1b1d45"/><rect x="125" y="50" width="60" height="100" fill="#15173a"/><rect x="195" y="20" width="40" height="130" fill="#1d2050"/><rect x="245" y="45" width="55" height="105" fill="#14163a"/><rect x="20" y="60" width="30" height="6" fill="#ff3fa4"/><rect x="80" y="40" width="25" height="5" fill="#3ff4ff"/><rect x="135" y="70" width="40" height="6" fill="#ffdd3f"/><rect x="205" y="55" width="20" height="30" fill="none" stroke="#ff3fa4" stroke-width="2"/><rect x="255" y="80" width="35" height="5" fill="#3ff4ff"/><rect x="0" y="130" width="300" height="20" fill="#20234f" opacity=".8"/><g stroke="#8fa0ff" stroke-width=".6" opacity=".35"><line x1="30" y1="0" x2="25" y2="20"/><line x1="120" y1="10" x2="115" y2="30"/><line x1="220" y1="0" x2="215" y2="20"/><line x1="270" y1="30" x2="265" y2="50"/><line x1="160" y1="20" x2="155" y2="40"/></g></svg>`,
+  yard: `<svg viewBox="0 0 300 150" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="gy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb05a"/><stop offset=".6" stop-color="#c8554a"/><stop offset="1" stop-color="#4a2437"/></linearGradient></defs><rect width="300" height="150" fill="url(#gy)"/><circle cx="80" cy="85" r="26" fill="#ffe0a0" opacity=".8"/><path d="M180 20 L185 20 185 125 180 125Z M150 22 L280 22 280 27 150 27Z M240 27 L242 60 238 60Z" fill="#2c1824"/><rect x="0" y="95" width="70" height="30" fill="#6a2a24"/><rect x="75" y="100" width="70" height="25" fill="#24425e"/><rect x="20" y="70" width="70" height="25" fill="#2d4a2d"/><rect x="150" y="90" width="80" height="35" fill="#8a4a1e"/><rect x="235" y="98" width="65" height="27" fill="#3a3e44"/><rect x="0" y="125" width="300" height="25" fill="#2a1a22"/></svg>`,
+  airfield: `<svg viewBox="0 0 300 150" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="gaf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6c98f"/><stop offset=".55" stop-color="#c98a63"/><stop offset="1" stop-color="#4a3a32"/></linearGradient></defs><rect width="300" height="150" fill="url(#gaf)"/><circle cx="66" cy="47" r="14" fill="#ffe8b8" opacity=".95"/><path d="M0 82 L42 66 82 76 128 58 178 74 224 62 268 76 300 70 300 92 0 92Z" fill="#7a6752" opacity=".55"/><rect x="0" y="90" width="300" height="60" fill="#8c7a64"/><path d="M112 150 L136 92 176 92 200 150Z" fill="#3a3b40"/><path d="M150 150 L155 92 160 92 164 150Z" fill="#e0dcc8" opacity=".85"/><rect x="18" y="84" width="46" height="26" fill="#4c535c"/><ellipse cx="41" cy="84" rx="23" ry="6" fill="#5d6670"/><rect x="70" y="88" width="38" height="22" fill="#424950"/><ellipse cx="89" cy="88" rx="19" ry="5" fill="#525b64"/><rect x="238" y="52" width="9" height="58" fill="#3e444b"/><rect x="231" y="46" width="23" height="12" fill="#59626b"/><rect x="231" y="46" width="23" height="3" fill="#8fa0ad"/><rect x="0" y="124" width="300" height="26" fill="#6d5c4a"/><path d="M0 126 L300 126" stroke="#b9a98c" stroke-width="1" opacity=".5"/></svg>`,
+};
+
+const FX_LABEL = {
+  recoilV: ['垂直后坐力', -1], recoilH: ['水平后坐力', -1], ads: ['开镜时间', -1], range: ['有效射程', 1], mobility: ['移动速度', 1],
+  mag: ['弹匣容量', 1], reload: ['换弹时间', -1], hip: ['腰射扩散', -1], sprintFire: ['冲刺后射击延迟', -1],
+};
+function fxList(fx) {
+  const out = [];
+  for (const k in fx) {
+    const v = fx[k];
+    if (FX_LABEL[k]) {
+      const [n, dir] = FX_LABEL[k];
+      const pct = Math.round((v - 1) * 100);
+      const good = pct * dir > 0;
+      out.push(`<span style="color:${good ? '#8fe06a' : '#ff6a5a'}">${good ? '▲' : '▼'} ${n} ${pct > 0 ? '+' : ''}${pct}%</span>`);
+    } else if (k === 'suppressed') out.push('<span style="color:#8fe06a">▲ 雷达隐身</span>');
+    else if (k === 'flashHide') out.push('<span style="color:#8fe06a">▲ 隐藏枪口火光</span>');
+    else if (k === 'zoom') out.push(`<span style="color:#ccc">● 放大倍率 ${v}x</span>`);
+    else if (k === 'laser') out.push('<span style="color:#ccc">● 可见激光</span>');
+  }
+  return out.join('');
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export class Menu {
+  constructor(game) {
+    this.game = game;
+    this.el = document.getElementById('menu');
+    this.overlayOpen = false;
+    this.camTarget = { pos: new THREE.Vector3(-0.3, 1.45, 4.2), look: new THREE.Vector3(0.6, 1.15, 0) };
+    this.camLook = this.camTarget.look.clone();
+    this.gunRotY = -Math.PI / 2; this.gunRotX = 0; this.gunSpin = true;
+    this.lobby = { mode: 'tdm', map: 'dune', diff: 1, allies: 5, enemies: 6, time: 10 };
+    this.campDiff = 1;
+    this.selClass = game.profile.selClass || 0;
+    this.buildScene();
+    this.el.addEventListener('pointerdown', () => game.audio.init());
+    this.el.addEventListener('mouseover', e => { const t = e.target.closest('.mbtn,.btn,.pick,.cls,.slotc,.gs-att,.gs-slot,.mode,.mapc,.diff'); if (t && t !== this._hov) { this._hov = t; game.audio.ui('hover'); } });
+    this.el.addEventListener('click', e => { if (e.target.closest('.mbtn,.btn,.pick,.cls,.slotc,.gs-att,.gs-slot,.mode,.mapc,.diff,.seg div,.camo')) game.audio.ui('click'); });
+    window.addEventListener('keydown', e => {
+      if(e.code==='Escape' && this.screen==='locker') { this.showLoadouts(); return; }
+      if (e.code === 'Escape' && game.paused && this.screen === 'pause' && performance.now() - this.pauseAt > 300) this.resume();
+      else if (e.code === 'Escape' && this.screen === 'classSelect') this.hideClassSelect();
+    });
+    // 枪匠拖拽旋转
+    let drag = null;
+    this.el.addEventListener('pointerdown', e => { if (this.screen === 'gunsmith' && !e.target.closest('.gs-left,.gs-right,.gs-stats,.gs-foot')) { drag = { x: e.clientX, y: e.clientY }; this.gunSpin = false; } });
+    window.addEventListener('pointermove', e => { if (drag) { this.gunRotY += (e.clientX - drag.x) * 0.01; this.gunRotX = Math.max(-0.6, Math.min(0.6, this.gunRotX + (e.clientY - drag.y) * 0.006)); drag.x = e.clientX; drag.y = e.clientY; } });
+    window.addEventListener('pointerup', () => { drag = null; });
+    this.el.addEventListener('wheel', e => { if (this.screen === 'gunsmith') { this.gsZoom = Math.max(0.8, Math.min(2.2, (this.gsZoom || 1.45) + Math.sign(e.deltaY) * 0.1)); this.camTarget.pos.z = this.gsZoom; } }, { passive: true });
+    // 局域网联机：对局控制信号（任何界面下收到即开局）
+    game.net.on('start', cfg => this.game.startGame('net', cfg));
+    game.net.on('err', msg => { if (this.screen === 'netLobby' || this.screen === 'netRoom') this.showNetMsg(msg); });
+    game.net.on('lobby', room => {
+      if (this.screen === 'netRoom') this.showNetRoom();
+      else if (this.screen === 'netLobby' && this._netWantRoom) { this._netWantRoom = false; this.showNetRoom(); }
+    });
+    game.net.on('closed', () => { if (this.screen === 'netRoom' || this.screen === 'netLobby') this.showNetMsg('与服务器连接已断开'); });
+  }
+
+  // ---------------- 3D 场景 ----------------
+  buildScene() {
+    const game = this.game;
+    const s = this.scene3d = new THREE.Scene();
+    s.background = new THREE.Color(0x06080a);
+    s.fog = new THREE.FogExp2(0x06080a, 0.07);
+    const pm = new THREE.PMREMGenerator(game.renderer);
+    s.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    s.environmentIntensity = 0.3;
+    pm.dispose();
+    const cam = this.camera3d = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.05, 100);
+    cam.position.copy(this.camTarget.pos);
+    const plane = (w, h, m, sc) => {
+      const g = new THREE.PlaneGeometry(w, h);
+      const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / sc, uv.getY(i) * h / sc);
+      const me = new THREE.Mesh(g, m); me.receiveShadow = true; return me;
+    };
+    const floor = plane(40, 40, mat('concreteDark'), 3); floor.rotation.x = -Math.PI / 2; s.add(floor);
+    const wall = plane(40, 12, mat('concreteDark'), 3); wall.position.set(0, 6, -5); s.add(wall);
+    // 道具：箱子、沙袋、油桶
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat('crate')); crate.position.set(-1.4, 0.5, -1.6); crate.rotation.y = 0.3; crate.castShadow = crate.receiveShadow = true; s.add(crate);
+    const crate2 = crate.clone(); crate2.scale.setScalar(0.7); crate2.position.set(-1.35, 1.35, -1.6); crate2.rotation.y = 0.7; s.add(crate2);
+    const case1 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.35, 0.5), mat('darkMetal')); case1.position.set(2.4, 0.175, -1.2); case1.rotation.y = -0.4; case1.castShadow = true; s.add(case1);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 20), mat('containerGreen')); barrel.position.set(2.9, 0.45, -2.4); barrel.castShadow = true; s.add(barrel);
+    const sb = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.5, 4, 8).rotateZ(Math.PI / 2), mat('sandbag'));
+    for (let i = 0; i < 5; i++) { const b = sb.clone(); b.position.set(-3 + (i % 3) * 0.75 + (i > 2 ? 0.37 : 0), 0.18 + (i > 2 ? 0.32 : 0), -2.6); b.castShadow = true; s.add(b); }
+    // 灯光
+    const key = new THREE.SpotLight(0xffe2c0, 60, 20, 0.55, 0.6, 1.4);
+    key.position.set(3, 5, 4); key.target.position.set(0.6, 1, 0); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0005;
+    s.add(key, key.target);
+    const rim = new THREE.SpotLight(0x6aa8ff, 70, 20, 0.6, 0.7, 1.3);
+    rim.position.set(-3, 4, -3); rim.target.position.set(0.6, 1.2, 0); s.add(rim, rim.target);
+    const rim2 = new THREE.PointLight(0xffa040, 6, 8, 1.5); rim2.position.set(3.5, 1.2, -1.5); s.add(rim2);
+    this.fireLight = rim2;
+    s.add(new THREE.HemisphereLight(0x8090a0, 0x201810, 0.25));
+    // 浮尘
+    const N = 400, pos = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 10; pos[i * 3 + 1] = Math.random() * 4; pos[i * 3 + 2] = (Math.random() - 0.5) * 8; }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const dot = document.createElement('canvas'); dot.width = dot.height = 32; const dc = dot.getContext('2d'); const gr = dc.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); dc.fillStyle = gr; dc.fillRect(0, 0, 32, 32);
+    this.dust = new THREE.Points(pg, new THREE.PointsMaterial({ size: 0.025, map: new THREE.CanvasTexture(dot), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffe0c0 }));
+    s.add(this.dust);
+    // 枪械展示
+    this.gunHolder = new THREE.Group(); this.gunHolder.position.set(0, 1.25, 0); s.add(this.gunHolder);
+    const gl = new THREE.SpotLight(0xffffff, 45, 6, 0.6, 0.5, 1.2); gl.position.set(0.6, 2.8, 1.6); gl.target = this.gunHolder; s.add(gl);
+    const gl2 = new THREE.PointLight(0x9fc4ff, 4, 5, 1.5); gl2.position.set(-1, 1.6, 1.2); s.add(gl2);
+    this.gunLight = gl; gl.visible = false; this.gunLight2 = gl2; gl2.visible = false;
+    this.soldierAnim = { speed: 0, phase: 0, crouch: 0, pitch: -0.12, dead: false, recoil: 0 };
+    this.setSoldier(this.game.profile.classes[this.selClass]);
+  }
+  setSoldier(cls) {
+    const key = [cls.primary, JSON.stringify(cls.patt), cls.pcamo, cls.helmet, cls.vest].join('|');
+    if (this.soldierKey === key) return;
+    this.soldierKey = key;
+    if (this.soldier) this.scene3d.remove(this.soldier.root);
+    const p = this.soldier = createSoldierModel('ally', cls.primary, cls.patt, cls.pcamo, { helmet: cls.helmet, vest: cls.vest });
+    p.root.position.set(0.95, 0, 0.2);
+    p.root.rotation.y = Math.PI - 0.95;
+    this.scene3d.add(p.root);
+  }
+  showGun(id, att, camo) {
+    const key = id + JSON.stringify(att) + camo;
+    if (this.gunKey === key) return;
+    this.gunKey = key;
+    if (this.gun) { this.gunHolder.remove(this.gun); this.gun.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+    const info = buildGun(id, att, camo);
+    const g = new THREE.Group(); g.add(info.group);
+    const box = new THREE.Box3().setFromObject(info.group);
+    const c = box.getCenter(new THREE.Vector3());
+    info.group.position.sub(c);
+    const size = box.getSize(new THREE.Vector3());
+    const sc = 1.25 / Math.max(size.x, size.y, size.z);
+    g.scale.setScalar(Math.min(2.2, sc));
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+    this.gun = g; this.gunHolder.add(g);
+  }
+  setCam(kind) {
+    this.camKind = kind;
+    const T = this.camTarget;
+    if (kind === 'gunsmith') { T.pos.set(0, 1.3, this.gsZoom || 1.45); T.look.set(0, 1.22, 0); }
+    else if (kind === 'loadout') { T.pos.set(-1.1, 1.35, 3.5); T.look.set(-0.55, 1.1, 0); }
+    else if (kind === 'lobby') { T.pos.set(-1.2, 1.2, 3.8); T.look.set(-0.3, 1.2, 0); }
+    else { T.pos.set(-0.3, 1.45, 4.2); T.look.set(0.6, 1.15, 0); }
+    const gs = kind === 'gunsmith';
+    this.gunHolder.visible = gs; this.gunLight.visible = gs; this.gunLight2.visible = gs;
+    if (this.soldier) this.soldier.root.visible = !gs;
+    if (gs) { this.gunSpin = true; this.gunRotX = 0.05; }
+  }
+  update(dt) {
+    const t = performance.now() * 0.001;
+    const cam = this.camera3d, T = this.camTarget;
+    cam.position.x = damp(cam.position.x, T.pos.x + Math.sin(t * 0.3) * 0.04, 4, dt);
+    cam.position.y = damp(cam.position.y, T.pos.y + Math.sin(t * 0.4) * 0.02, 4, dt);
+    cam.position.z = damp(cam.position.z, T.pos.z, 4, dt);
+    this.camLook.x = damp(this.camLook.x, T.look.x, 4, dt); this.camLook.y = damp(this.camLook.y, T.look.y, 4, dt); this.camLook.z = damp(this.camLook.z, T.look.z, 4, dt);
+    cam.lookAt(this.camLook);
+    if (this.soldier && this.soldier.root.visible) {
+      const a = this.soldierAnim;
+      a.pitch = -0.1 + Math.sin(t * 1.3) * 0.015;
+      animateSoldier(this.soldier, a, dt);
+      this.soldier.torso.rotation.z = Math.sin(t * 0.9) * 0.015;
+      this.soldier.hips.position.y = 0.95 + Math.sin(t * 2.6) * 0.004;
+    }
+    if (this.gunHolder.visible) {
+      if (this.gunSpin) this.gunRotY += dt * 0.35;
+      this.gunHolder.rotation.y = damp(this.gunHolder.rotation.y, this.gunRotY, 8, dt);
+      this.gunHolder.rotation.x = damp(this.gunHolder.rotation.x, this.gunRotX, 8, dt);
+      const locker=this.screen==='locker', aspect=cam.aspect, halfH=Math.tan(cam.fov*Math.PI/360)*T.pos.z;
+      this.gunHolder.position.x=locker?halfH*aspect*(innerWidth<830 ? .38 : .31):0;
+      this.gunHolder.position.y=1.25+Math.sin(t*1.2)*.01+(locker?halfH*.12:0);
+      this.gunHolder.scale.setScalar(locker?Math.min(1.28,aspect*.54):1);
+    }
+    const p = this.dust.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      let y = p.getY(i) + dt * 0.03; if (y > 4) y = 0;
+      p.setXYZ(i, p.getX(i) + Math.sin(t * 0.5 + i) * dt * 0.02, y, p.getZ(i));
+    }
+    p.needsUpdate = true;
+    this.fireLight.intensity = 5 + Math.sin(t * 13) * 0.8 + Math.sin(t * 7.3) * 0.8;
+  }
+  onResize() {
+    this.camera3d.aspect = window.innerWidth / window.innerHeight;
+    this.camera3d.updateProjectionMatrix();
+  }
+
+  // ---------------- 工具 ----------------
+  render(html, cls = 'dim', screen = '') {
+    this._releaseCapture && this._releaseCapture();   // 换页时结束正在监听的改键
+    this.screen = screen;
+    this.el.innerHTML = `<div class="screen ${cls}">${html}</div>`;
+    return this.el.firstChild;
+  }
+  on(root, sel, fn) { root.querySelectorAll(sel).forEach((el, i) => el.addEventListener('click', e => fn(el, e, i))); }
+  hide() { this.el.innerHTML = ''; this.screen = ''; this.overlayOpen = false; }
+  level() {
+    const xp = this.game.profile.xp || 0;
+    const lv = Math.min(55, Math.floor(Math.sqrt(xp / 300)) + 1);
+    const a = Math.pow(lv - 1, 2) * 300, b = Math.pow(lv, 2) * 300;
+    return { lv, frac: lv >= 55 ? 1 : (xp - a) / (b - a), xp };
+  }
+  playerCard() {
+    const L = this.level();
+    return `<div class="player-card"><div class="lvl">${L.lv}</div><div><div style="font-weight:700;letter-spacing:2px">指挥官</div><div style="font-size:11px;color:#999">等级 ${L.lv} · ${L.xp} XP</div><div class="xpbar"><div style="width:${Math.round(L.frac * 100)}%"></div></div></div></div>`;
+  }
+  showLoadingOverlay(text) {
+    this.render(`<div style="margin:auto;text-align:center"><div class="logo"><div class="l1">现代战线</div><div class="l2">MODERN FRONTLINE</div></div><div class="load-bar" style="width:420px;margin:0 auto"><div style="height:100%;width:100%;background:var(--acc);animation:ldpulse 1s infinite"></div></div><div style="margin-top:14px;color:#999;letter-spacing:3px;font-size:13px">${esc(text)}</div></div><style>@keyframes ldpulse{0%{opacity:.2}50%{opacity:1}100%{opacity:.2}}</style>`, 'solid', 'loading');
+  }
+
+  // ---------------- 主菜单 ----------------
+  showMain() {
+    this.setCam('main');
+    this.setSoldier(this.game.profile.classes[this.game.profile.selClass || 0]);
+    const best = this.game.profile.campaignBest;
+    // 主菜单右下角的按键提示跟着自定义键位走
+    const kbd1 = a => `<span class="kbd">${this.game.bindLabel(a)}</span>`;
+    const kbdMv = () => {
+      const k = ['fwd', 'left', 'back', 'right'].map(a => this.game.bindLabel(a));
+      return `<span class="kbd">${k.join('') === 'WASD' ? 'WASD' : k.join(' ')}</span>`;
+    };
+    const r = this.render(`
+      <div class="menu-left">
+        <div class="menu-title">现代战线</div>
+        <div class="menu-sub">MODERN FRONTLINE</div>
+        <div class="mbtn" data-a="campaign"><div class="ico">◈</div><div><div class="mt">战役</div><div class="md">行动代号：午夜清道夫 ${best ? '· 最佳 ' + fmtTime(best) : ''}</div></div></div>
+        <div class="mbtn" data-a="mp"><div class="ico">⚔</div><div><div class="mt">多人对战</div><div class="md">团队死斗 · 占领 · 自由混战（对战AI）</div></div></div>
+        <div class="mbtn" data-a="range"><div class="ico">◎</div><div><div class="mt">射击训练场</div><div class="md">固定靶 · 移动靶 · 没有敌人 · 熟悉枪械</div></div></div>
+        <div class="mbtn" data-a="net"><div class="ico">⇄</div><div><div class="mt">局域网联机</div><div class="md">和人玩 · 同一局域网 · TDM / 占领 / 自由混战</div></div></div>
+        <div class="mbtn" data-a="loadout"><div class="ico">⚙</div><div><div class="mt">武器装备</div><div class="md">自定义配装 · 枪匠 · 技能 · 战略支援</div></div></div>
+        <div class="mbtn" data-a="settings"><div class="ico">☰</div><div><div class="mt">设置</div><div class="md">画面 · 操作 · 音频</div></div></div>
+      </div>
+      ${this.playerCard()}
+      <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
+        <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战</div>
+        <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.0 · 程序化实时渲染 · 本作为原创致敬作品</div>
+      </div>`, 'dim', 'main');
+    this.on(r, '[data-a]', el => {
+      const a = el.dataset.a;
+      if (a === 'campaign') this.showCampaign();
+      else if (a === 'mp') this.showLobby();
+      else if (a === 'range') this.showTraining();
+      else if (a === 'net') this.showNetLobby();
+      else if (a === 'loadout') this.showLoadouts('main');
+      else if (a === 'settings') this.showSettings('main');
+    });
+  }
+
+  // ---------------- 战役简报 ----------------
+  showCampaign() {
+    this.setCam('lobby');
+    const best = this.game.profile.campaignBest;
+    const diffDesc = ['敌人反应迟缓，你能承受更多伤害。适合初次体验。', '标准的战斗体验，需要合理利用掩体。', '敌人致命而精准，每一次暴露都可能是最后一次。'];
+    const r = this.render(`
+      <div class="brief">
+        <div class="op">行动代号</div>
+        <h1>午夜清道夫</h1>
+        <p>卡尔达什边境，当地时间凌晨 02:40。情报确认，军火走私网络头目 <b style="color:#fff">「铁蝎」萨米尔</b> 今夜藏身于边境村落深处的一座武装大院中。他掌握着一批失踪的便携式防空导弹的下落。</p>
+        <p>你将与 <b style="color:#fff">布雷克上尉</b> 和狙击手 <b style="color:#fff">渡鸦</b> 一同夜间渗透：拔除外围前哨，穿越村庄，突入大院，击毙目标并夺取情报，随后在敌人的反扑中坚守直至撤离。</p>
+        <div class="meta"><div>地点<b>卡尔达什边境</b></div><div>时间<b>02:40 夜间</b></div><div>小队<b>3 人</b></div><div>最佳用时<b>${best ? fmtTime(best) : '—'}</b></div></div>
+        <div class="diffs">${DIFF_NAMES.map((n, i) => `<div class="diff ${i === this.campDiff ? 'sel' : ''}" data-d="${i}"><b>${n}</b><span>${diffDesc[i]}</span></div>`).join('')}</div>
+        <div style="display:flex;gap:12px"><button class="btn" data-a="go">开始任务</button><button class="btn ghost" data-a="back">返回</button></div>
+      </div>`, 'dim', 'campaign');
+    this.on(r, '.diff', el => { this.campDiff = +el.dataset.d; r.querySelectorAll('.diff').forEach(d => d.classList.toggle('sel', d === el)); });
+    this.on(r, '[data-a=go]', () => this.game.startGame('campaign', { diff: this.campDiff }));
+    this.on(r, '[data-a=back]', () => this.showMain());
+  }
+
+  // ---------------- 射击训练场 ----------------
+  showTraining() {
+    this.setCam('lobby');
+    const T = this.training = this.training || { speed: 1 };
+    const P = this.game.profile;
+    const cls = P.classes[P.selClass || 0];
+    const best = +(localStorage.getItem('mf_range_best') || 0);
+    const r = this.render(`
+      <div class="brief">
+        <div class="op">TRAINING</div>
+        <h1>射击训练场</h1>
+        <p>这里没有敌人，只有靶子。10 个固定靶与 3 条移动靶轨道分布在 12 至 37 米的距离上，命中靶心可以获得更高分数。靶子被击中后会向前倒下，并在短暂延迟后重新立起，可以反复练习。</p>
+        <div class="meta"><div>固定靶<b>10 个</b></div><div>移动靶<b>3 条轨道</b></div><div>距离<b>12–37 米</b></div><div>最高分<b>${best}</b></div></div>
+        <div class="diffs">
+          <div class="diff ${T.speed === 0.6 ? 'sel' : ''}" data-s="0.6"><b>慢速</b><span>移动靶缓慢横移，适合熟悉枪械与瞄准。</span></div>
+          <div class="diff ${T.speed === 1 ? 'sel' : ''}" data-s="1"><b>标准</b><span>移动靶以正常速度往返。</span></div>
+          <div class="diff ${T.speed === 1.5 ? 'sel' : ''}" data-s="1.5"><b>高速</b><span>移动靶快速横移，考验跟枪与压枪。</span></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;font-size:14px;color:#aaa">
+          当前配装：<b style="color:#fff">${esc(cls.name)}</b> · ${WEAPONS[cls.primary].name} / ${WEAPONS[cls.secondary].name}
+          <button class="btn small ghost" data-a="loadout">编辑配装</button>
+        </div>
+        <div style="display:flex;gap:12px"><button class="btn" data-a="go">开始训练</button><button class="btn ghost" data-a="back">返回</button></div>
+      </div>`, 'dim', 'training');
+    this.on(r, '.diff', el => {
+      T.speed = +el.dataset.s;
+      r.querySelectorAll('.diff').forEach(d => d.classList.toggle('sel', d === el));
+    });
+    this.on(r, '[data-a=go]', () => {
+      this.showLoadingOverlay('正在布置靶场…');
+      setTimeout(() => this.game.startGame('training', { kind: 'training', map: 'range', speed: T.speed }), 500);
+    });
+    this.on(r, '[data-a=loadout]', () => this.showLoadouts('training'));
+    this.on(r, '[data-a=back]', () => this.showMain());
+  }
+
+  // ---------------- 多人大厅 ----------------
+  showLobby() {
+    this.setCam('lobby');
+    const L = this.lobby, P = this.game.profile;
+    const cls = P.classes[P.selClass || 0];
+    const seg = (key, vals, labels) => `<div class="seg" data-k="${key}">${vals.map((v, i) => `<div data-v="${v}" class="${L[key] == v ? 'sel' : ''}">${labels ? labels[i] : v}</div>`).join('')}</div>`;
+    const r = this.render(`
+      <div class="lobby">
+        <div class="hdr">多人对战<small>对战 AI · 本地对局</small></div>
+        <div class="lobby-body">
+          <div class="lobby-col">
+            <div style="font-size:12px;color:#888;letter-spacing:3px">游戏模式</div>
+            <div class="modes">${MP_MODES.map(m => `<div class="mode ${m.id === L.mode ? 'sel' : ''}" data-m="${m.id}"><b>${m.name}</b><span>${m.desc}</span></div>`).join('')}</div>
+            <div style="font-size:12px;color:#888;letter-spacing:3px;margin-top:10px">地图</div>
+            <div class="maps">${MP_MAPS.map(m => `<div class="mapc ${m.id === L.map ? 'sel' : ''}" data-map="${m.id}"><div class="mapart">${MAP_ART[m.id] || ''}</div><div class="mapinfo"><b>${m.name}</b><span>${m.style} — ${m.desc}</span></div></div>`).join('')}</div>
+          </div>
+          <div class="lobby-col" style="flex:1;max-width:460px">
+            <div class="panel"><div class="opts">
+              <div>AI 强度</div>${seg('diff', AI_LEVELS.map(a=>a[0]),AI_LEVELS.map(a=>a[1]))}<div></div><div class="ai-help">${aiHelp(L.diff)}</div>
+              <div class="tm-only">队友数量</div><div class="tm-only">${seg('allies', [1, 3, 5], ['1', '3', '5'])}</div>
+              <div>AI 数量</div>${seg('enemies', [0, 2, 3, 4, 6, 8, 10], ['0', '2', '3', '4', '6', '8', '10'])}
+              <div>时间限制</div>${seg('time', [5, 10, 15], ['5 分钟', '10 分钟', '15 分钟'])}
+              <div>胜利条件</div><div id="limitTxt" style="color:var(--acc)"></div>
+            </div></div>
+            <div class="panel">
+              <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:8px">当前配装</div>
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <div><div style="font-size:20px;font-weight:800">${esc(cls.name)}</div><div style="font-size:12px;color:#aaa;margin-top:4px">${WEAPONS[cls.primary].name} · ${WEAPONS[cls.secondary].name} · ${cls.perks.map(id => this.perk(id).name).join(' / ')}</div></div>
+                <button class="btn small ghost" data-a="loadout">编辑</button>
+              </div>
+              <div style="font-size:12px;color:#888;margin-top:10px">战略支援：${P.streaks.map(id => KILLSTREAKS.find(k => k.id === id)).map(k => `${k.icon} ${k.name}(${k.kills * 100}分)`).join('　')}</div>
+            </div>
+            <div class="lobby-foot" style="margin-top:auto"><button class="btn ghost" data-a="back">返回</button><button class="btn" data-a="go">开始对局</button></div>
+          </div>
+        </div>
+      </div>`, 'solid', 'lobby');
+    const upd = () => {
+      const lim = L.mode === 'dom' ? '先达到 200 分' : L.mode === 'ffa' ? '先达到 25 击杀' : '先达到 50 击杀';
+      r.querySelector('#limitTxt').textContent = `${lim}，或时间结束时领先`;
+      r.querySelectorAll('.tm-only').forEach(e => e.style.opacity = L.mode === 'ffa' ? 0.3 : 1);
+    };
+    upd();
+    this.on(r, '.mode', el => { L.mode = el.dataset.m; r.querySelectorAll('.mode').forEach(d => d.classList.toggle('sel', d === el)); upd(); });
+    this.on(r, '.mapc', el => { L.map = el.dataset.map; r.querySelectorAll('.mapc').forEach(d => d.classList.toggle('sel', d === el)); });
+    r.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => { L[sg.dataset.k] = +d.dataset.v; if(sg.dataset.k==='diff') r.querySelector('.ai-help').textContent=aiHelp(L.diff); sg.querySelectorAll('div').forEach(x => x.classList.toggle('sel', x === d)); })));
+    this.on(r, '[data-a=back]', () => this.showMain());
+    this.on(r, '[data-a=loadout]', () => this.showLoadouts('lobby'));
+    this.on(r, '[data-a=go]', () => {
+      const scoreLimit = L.mode === 'dom' ? 200 : L.mode === 'ffa' ? 25 : 50;
+      this.showLoadingOverlay('正在匹配对局…');
+      setTimeout(() => this.game.startGame('mp', { mode: L.mode, map: L.map, diff: L.diff, allies: L.mode === 'ffa' ? 0 : L.allies, enemies: L.enemies, scoreLimit, timeLimit: L.time }), 600);
+    });
+  }
+  perk(id) { for (const col of PERKS) for (const p of col) if (p.id === id) return p; return { name: id, desc: '', icon: '' }; }
+
+  // ---------------- 局域网联机 ----------------
+  showNetMsg(msg) {
+    // 用一个小提示条覆盖在当前联机界面上
+    if (this.screen !== 'netLobby' && this.screen !== 'netRoom') return;
+    let el = document.getElementById('netMsg');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(this._netMsgT);
+    this._netMsgT = setTimeout(() => el.classList.remove('show'), 4000);
+  }
+
+  async showNetLobby() {
+    this.setCam('lobby');
+    const net = this.game.net;
+    const hint = `<div class="brief" style="max-height:70vh;overflow-y:auto">
+      <div class="op">LAN</div>
+      <h1>局域网联机</h1>
+      <p>你的配装、枪匠和战略支援设置在联机中同样生效。房主的角色是<b style="color:#fff">开服务器</b>：</p>
+      <div style="background:#0e1114;border:1px solid #2a3138;border-radius:6px;padding:12px 16px;font-family:Consolas,monospace;font-size:14px;color:#8fe06a;line-height:1.8">
+        # 在游戏目录下运行（房主机器上）：<br>node server.mjs<br>
+        # 其他玩家浏览器打开 Lobby 打印的「局域网访问」地址，<br>例如 http://192.168.1.5:8080
+      </div>
+      <p style="color:#8fe3ff;font-size:13px;line-height:1.8">发现新版本时会在右上角询问；服务器上的游戏文件一旦更新，点「立即更新」才重载，点「稍后」可继续使用当前版本。</p>
+      <div style="margin-top:14px;padding:14px;background:#0d1013;border:1px solid #29323a;border-radius:7px">
+        <label for="netAddress" style="display:block;color:#aaa;font-size:13px;margin-bottom:7px">跨局域网服务器地址（留空使用当前服务器）</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="netAddress" value="${esc(net.address)}" placeholder="例如 frp-rib.com:25822" autocomplete="url" style="flex:1;min-width:240px;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:9px 12px;font-size:15px;outline:none"><button class="btn" id="netConnect">连接此地址</button></div>
+        <div id="netAddrMsg" style="color:#888;font-size:12px;margin-top:7px">输入 FRP 公网域名:端口；远端需连到兼容版本的游戏服务器。</div>
+      </div>
+      <div style="margin-top:20px"><button class="btn" id="netGo">我已启动，进入联机大厅</button> <button class="btn ghost" data-a="back">返回</button></div>
+    </div>`;
+    const r = this.render(hint, 'dim', 'netHelp');
+    this.on(r, '[data-a=back]', () => this.showMain());
+    this.on(r, '#netGo', () => this.showNetLobbyUI());
+    this.on(r, '#netConnect', async () => {
+      const input = r.querySelector('#netAddress'), msg = r.querySelector('#netAddrMsg'), button = r.querySelector('#netConnect');
+      try {
+        net.setAddress(input.value);
+        button.disabled = true; button.textContent = '正在连接…'; msg.style.color = '#aaa'; msg.textContent = '正在连接 WebSocket 房间服务器…';
+        await net.connect();
+        msg.style.color = '#8fe06a'; msg.textContent = `已连接：${net.address}，正在进入大厅…`;
+        this.showNetLobbyUI();
+      } catch (e) {
+        msg.style.color = '#ff6a5a'; msg.textContent = `连接失败：${e.message}。请确认服务器地址、端口和 FRP 隧道可用。`;
+      } finally { button.disabled = false; button.textContent = '连接此地址'; }
+    });
+    r.querySelector('#netAddress').addEventListener('keydown', e => { if (e.key === 'Enter') r.querySelector('#netConnect').click(); });
+  }
+
+  netCfgSeg(key, list, sel) {
+    return `<div class="seg segnet" data-k="${key}">${list.map(([v, n]) => `<div data-v="${v}" class="${String(v) === String(sel) ? 'sel' : ''}">${n}</div>`).join('')}</div>`;
+  }
+
+  async showNetLobbyUI() {
+    this.setCam('lobby');
+    const game = this.game, net = game.net;
+    this._netTimer && clearInterval(this._netTimer);
+    const S = this._netSet = this._netSet || { mode: 'tdm', map: 'dune', time: 10, ai: 2, diff: 1 };
+    const r = this.render(`
+      <div class="lobby" style="max-width:1100px">
+        <div class="hdr">局域网联机<small>当前服务器：${esc(net.address || location.host)} · 可输入其他 FRP 地址切换</small></div>
+        <div style="display:flex;gap:20px;margin-top:18px;align-items:center">
+          <div style="font-size:13px;color:#999">你的昵称</div>
+          <input id="netName" value="${esc(net.name)}" maxlength="10" placeholder="指挥官" style="background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:8px 12px;font-size:15px;width:180px;outline:none">
+          <button class="btn small ghost" id="netSetName" style="margin-left:4px">保存昵称</button>
+        </div>
+        <div style="margin-top:14px;padding:14px;background:#0d1013;border:1px solid #29323a;border-radius:7px">
+          <label for="netRoomAddress" style="display:block;color:#aaa;font-size:13px;margin-bottom:7px">切换到其他房间服务器</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="netRoomAddress" placeholder="frp-rib.com:25822（留空使用当前网页服务器）" autocomplete="url" style="flex:1;min-width:240px;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:9px 12px;font-size:15px;outline:none"><button class="btn" id="netRoomConnect">连接服务器</button></div>
+          <div id="netRoomAddrMsg" style="color:#888;font-size:12px;margin-top:7px">每位玩家都连接到同一个游戏服务器。</div>
+        </div>
+        <div id="netBody" style="flex:1;min-height:0;margin-top:12px"><div style="color:#999;letter-spacing:2px;padding:30px 0">正在连接房间服务器…</div></div>
+        <div style="margin-top:12px"><button class="btn ghost" data-a="back">返回</button></div>
+        <div id="netMsg" class="netmsg"></div>
+      </div>`, 'solid', 'netLobby');
+    this.on(r, '[data-a=back]', () => { this._netTimer && clearInterval(this._netTimer); this.showMain(); });
+    r.querySelector('#netSetName').addEventListener('click', () => net.setName(r.querySelector('#netName').value.trim() || '指挥官'));
+    const startRefresh = () => {
+      this._netTimer && clearInterval(this._netTimer);
+      this._netTimer = setInterval(async () => {
+        if (this.screen !== 'netLobby') { clearInterval(this._netTimer); this._netTimer = null; return; }
+        if (net.state !== 'on') { try { await net.connect(); } catch { return; } }
+        net.refresh();
+      }, 2500);
+    };
+    this._netTimer && clearInterval(this._netTimer); this._netTimer = null;
+    r.querySelector('#netRoomConnect').addEventListener('click', async () => {
+      const button = r.querySelector('#netRoomConnect'), msg = r.querySelector('#netRoomAddrMsg');
+      try {
+        net.setAddress(r.querySelector('#netRoomAddress').value);
+        button.disabled = true; button.textContent = '正在连接…';
+        msg.style.color = '#aaa'; msg.textContent = '正在连接房间服务器…';
+        await net.connect();
+        this._netWantRoom = false;
+        msg.style.color = '#8fe06a'; msg.textContent = `已连接：${net.address || location.host}`;
+        net.refresh();
+        startRefresh();
+      } catch (e) {
+        msg.style.color = '#ff6a5a'; msg.textContent = `连接失败：${e.message}`;
+      } finally { button.disabled = false; button.textContent = '连接服务器'; }
+    });
+    r.querySelector('#netRoomAddress').addEventListener('keydown', e => { if (e.key === 'Enter') r.querySelector('#netRoomConnect').click(); });
+    this._netTimer = setInterval(async () => {
+      if (this.screen !== 'netLobby') { clearInterval(this._netTimer); this._netTimer = null; return; }
+      // 服务器中途重启 / 掉线后自动重连，否则大厅会一直停在「连接已断开」
+      if (net.state !== 'on') { try { await net.connect(); } catch { return; } }
+      net.refresh();
+    }, 2500);
+    try {
+      if (net.state !== 'on') await net.connect();
+      // 房间列表和「创建房间」面板分开渲染：自动刷新只替换列表区域。
+      // 若整块重建，正在输入的房名会被清空、按钮也可能在点击的瞬间被换成新节点。
+      r.querySelector('#netBody').innerHTML = `
+        <div style="display:flex;gap:24px;align-items:stretch;flex-wrap:wrap">
+          <div style="flex:1.2;min-width:380px">
+            <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:8px">房间列表（自动刷新）</div>
+            <div id="netRooms"></div>
+          </div>
+          <div style="flex:1;min-width:340px;background:#0d1013;border:1px solid #23282e;border-radius:8px;padding:18px;max-height:calc(100vh - 290px);overflow-y:auto">
+            <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:10px">创建房间</div>
+            <div style="display:flex;gap:8px;margin-bottom:10px"><input id="netRName" placeholder="房间名称（留空自动命名）" maxlength="16" style="flex:1;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:8px 12px;font-size:14px;outline:none"></div>
+            ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}
+            ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
+            ${this.netCfgSeg('time', [[5, '5 分钟'], [10, '10 分钟'], [15, '15 分钟']], S.time)}
+            <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 数量（自由混战）</div>
+            ${this.netCfgSeg('ai', AI_COUNTS, S.ai ?? 2)}
+            <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
+            ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
+            <div style="color:#888;font-size:12px;margin:6px 0 12px">AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 占领 200 分 · 自由混战 25 杀</div>
+            <button class="btn" id="netCreate" style="width:100%">创建并等待玩家</button>
+          </div>
+        </div>`;
+      const listEl = r.querySelector('#netRooms');
+      let lastSig = '';
+      const paint = list => {
+        // 内容没变就不碰 DOM：2.5 秒一次的自动刷新如果把「加入」按钮换掉，
+        // 正好落在点击的按下/抬起之间就会变成一次无效点击
+        const sig = JSON.stringify(list.map(rm => [rm.id, rm.name, rm.n, rm.playing, (rm.cfg && rm.cfg.mode) || '', (rm.cfg && rm.cfg.map) || '']));
+        if (sig === lastSig) return;
+        lastSig = sig;
+        listEl.innerHTML = list.length ? list.map(rm => `
+          <div class="netroom ${rm.playing ? 'playing' : ''}" data-id="${rm.id}">
+            <div style="flex:1"><b>${esc(rm.name)}</b><span style="color:#888;font-size:12px;margin-left:8px">${NET_MODE_NAMES[rm.cfg?.mode] || '对局'} · ${(MP_MAPS.find(m => m.id === rm.cfg?.map) || {}).name || ''} · ${rm.playing ? '进行中' : '等待中'}</span></div>
+            <div style="color:#aaa;font-size:13px;display:flex;align-items:center">${rm.n} 人 ${rm.playing ? '<span class="btn small ghost" style="margin-left:8px;pointer-events:none;opacity:.45">进行中</span>' : '<button class="btn small" style="margin-left:8px">加入</button>'}</div>
+          </div>`).join('') : '<div style="color:#666;padding:20px 0;font-size:14px">还没有房间 · 在右侧创建一个</div>';
+        listEl.querySelectorAll('.netroom').forEach(rv => rv.addEventListener('click', e => {
+          // 进行中的房间不可加入（对局名单在开局时就固定了，中途进来只会卡在房间界面）
+          if (rv.classList.contains('playing')) { this.showNetMsg('该房间对局已开始，等这一局结束再进'); return; }
+          if (e.target.disabled) return;
+          this._netWantRoom = true;
+          net.join(rv.dataset.id);
+        }));
+      };
+      paint([]);
+      r.querySelectorAll('.segnet').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
+        S[sg.dataset.k] = isNaN(+d.dataset.v) ? d.dataset.v : +d.dataset.v;
+        if (sg.dataset.k==='diff') r.querySelector('.ai-help').textContent=aiHelp(S.diff);
+        sg.querySelectorAll('div').forEach(x => x.classList.toggle('sel', x === d));
+      })));
+      r.querySelector('#netCreate').addEventListener('click', () => {
+        const nameEl = r.querySelector('#netRName');
+        const name = (nameEl.value || '').trim() || ((net.name || '指挥官') + ' 的房间');
+        const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
+        this._netWantRoom = true;
+        net.create(name, { mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1 });
+      });
+      net.refresh();
+      const off = net.on('rooms', list => {
+        if (this.screen !== 'netLobby' || !listEl.isConnected) { off(); return; }
+        paint(list);
+      });
+    } catch (e) {
+      r.querySelector('#netBody').innerHTML = `<div style="color:#ff6a5a;padding:14px 0">连接失败：${esc(e.message)}<br><span style="color:#999;font-size:13px">请确认页面是由 <b style="color:#ddd">node server.mjs</b> 启动的服务器提供的（而不是 python http.server 或直接双击 HTML 文件）。</span></div>`;
+    }
+  }
+
+  showNetRoom() {
+    this.setCam('lobby');
+    const game = this.game, net = game.net;
+    const room = net.room;
+    if (!room) { this.showNetLobbyUI(); return; }
+    this._netTimer && clearInterval(this._netTimer);
+    const host = !!net.isHost;
+    const playing = !!room.playing;
+    // 首次进入（或切换房间）时用服务器广播的 cfg 初始化偏好
+    if (room.cfg && (!this._netSet || this._netSetRoomId !== room.id)) this._netSet = { mode: room.cfg.mode || 'tdm', map: room.cfg.map || 'dune', time: room.cfg.timeLimit || 10, ai: room.cfg.ai ?? 2, diff: room.cfg.diff ?? 1 };
+    const S = this._netSet = this._netSet || { mode: 'tdm', map: 'dune', time: 10, ai: 2, diff: 1 };
+    this._netSetRoomId = room.id;
+    const cfgText = host ? S : { mode: room.cfg?.mode || 'tdm', map: room.cfg?.map || 'dune', time: room.cfg?.timeLimit || 10, ai: room.cfg?.ai ?? 0, diff: room.cfg?.diff ?? 1 };
+    const playersHtml = room.players.map(p => `
+      <div class="netroom" style="cursor:default"><b style="color:${p.h ? 'var(--acc)' : '#fff'}">${esc(p.n)}${p.h ? ' <span style="color:var(--acc);font-size:12px">房主</span>' : ''}${p.c === net.cid ? ' <span style="color:#888;font-size:12px">· 你</span>' : ''}</b></div>`).join('');
+    const r = this.render(`
+      <div class="lobby" style="max-width:1000px">
+        <div class="hdr">联机房间<small>${esc(room.name)} · ${host ? '房主' : '成员'} · 房间号 ${room.id}</small></div>
+        ${playing ? '<div style="margin-top:14px;color:#d4f24a;font-size:13px">▶ 对局进行中</div>' : ''}
+        <div style="display:flex;gap:26px;margin-top:16px;flex-wrap:wrap">
+          <div style="flex:1;min-width:330px">
+            <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:8px">玩家（${room.players.length}/16）</div>
+            ${playersHtml}
+            <div style="margin-top:18px"><button class="btn" data-a="start" ${host ? '' : 'disabled style="opacity:.45"'}>${playing ? '重新开始对局' : '开始对局'}</button>
+            ${host ? '' : `<div style="color:#888;font-size:12px;margin-top:8px">等待房主开始对局${playing ? '（进行中的下一局）' : ''}…</div>`}</div>
+            <div style="margin-top:14px"><button class="btn ghost small" data-a="loadout">编辑当前配装</button> <button class="btn ghost small" data-a="leave">退出房间</button></div>
+            <div style="color:#888;font-size:12px;margin-top:10px">配装与战略支援在「编辑当前配装」里设置，联机时每位玩家使用各自的配装。</div>
+          </div>
+          <div style="flex:1;min-width:330px;background:#0d1013;border:1px solid #23282e;border-radius:8px;padding:18px;max-height:calc(100vh - 290px);overflow-y:auto">
+            <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:10px">对局设置${host ? '' : '（由房主控制）'}</div>
+            ${host ? `
+              ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}
+              ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
+              ${this.netCfgSeg('time', [[5, '5 分钟'], [10, '10 分钟'], [15, '15 分钟']], S.time)}
+              <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 数量（自由混战）</div>
+              ${this.netCfgSeg('ai', AI_COUNTS, S.ai ?? 2)}
+              <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
+              ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
+              <div style="color:#888;font-size:12px;margin:6px 0">AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 占领 200 分 · 自由混战 25 杀</div>` : `
+              <div style="font-size:14px;color:#ccc;line-height:2">${NET_MODE_NAMES[cfgText.mode]}<br>${(MP_MAPS.find(m => m.id === cfgText.map) || {}).name || cfgText.map}<br>${cfgText.time} 分钟${cfgText.mode === 'ffa' && cfgText.ai ? ` · AI ${cfgText.ai}（${aiLevelName(cfgText.diff)}）` : ''}</div>`}
+          </div>
+        </div>
+        <div id="netMsg" class="netmsg"></div>
+      </div>`, 'solid', 'netRoom');
+    this.on(r, '[data-a=leave]', () => { net.leave(); this._netWantRoom = false; this.showNetLobbyUI(); });
+    this.on(r, '[data-a=loadout]', () => this.showLoadouts('netRoom'));
+    if (host) {
+      r.querySelectorAll('.segnet').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
+        S[sg.dataset.k] = isNaN(+d.dataset.v) ? d.dataset.v : +d.dataset.v;
+        if (sg.dataset.k==='diff') r.querySelector('.ai-help').textContent=aiHelp(S.diff);
+        const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
+        net.setCfg({ mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1 });
+      })));
+    }
+    this.on(r, '[data-a=start]', () => {
+      if (!host || !net.room.players.length) return;
+      const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
+      const cfg = buildNetCfg(net.room, { mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1 });
+      net.start(cfg);
+      this.game.startGame('net', cfg);
+      // 旧对局 dispose 会下发 playing=false，补一条 true 保证房间状态正确（在测试赛的「重新开始」时）
+      net.setPlaying(true);
+    });
+  }
+
+  // ---------------- 配装 ----------------
+  showLoadouts(from) {
+    this.loadoutFrom = from || this.loadoutFrom || 'main';
+    this.setCam('loadout');
+    const P = this.game.profile;
+    const ci = this.selClass;
+    const c = P.classes[ci];
+    this.setSoldier(c);
+    const attNames = (id, att) => Object.entries(att || {}).map(([s, a]) => (findAttachment(s, a) || {}).name).filter(Boolean).join(' · ') || '无配件';
+    const L = LETHALS.find(x => x.id === c.lethal), T = TACTICALS.find(x => x.id === c.tactical);
+    const H = HELMETS.find(x => x.id === (c.helmet || 'standard')) || HELMETS[1];
+    const V = VESTS.find(x => x.id === (c.vest || 'standard')) || VESTS[2];
+    const streaks = P.streaks.map(id => KILLSTREAKS.find(k => k.id === id));
+    const r = this.render(`
+      <div class="loadout">
+        <div class="hdr">武器装备<small>自定义配装 · ${P.selClass === ci ? '当前使用中' : '未装备'}</small></div>
+        <div style="display:flex;gap:24px;margin-top:26px;flex:1;min-height:0">
+          <div class="classes">${P.classes.map((k, i) => `<div class="cls ${i === ci ? 'sel' : ''}" data-i="${i}">${esc(k.name)}${i === P.selClass ? ' <span style="color:var(--acc)">●</span>' : ''}<small>${WEAPONS[k.primary].name} · ${WEAPONS[k.secondary].name}</small></div>`).join('')}
+            <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">
+              <button class="btn small" data-a="equip" ${P.selClass === ci ? 'disabled style="opacity:.5"' : ''}>设为当前配装</button>
+              <button class="btn small ghost" data-a="rename">重命名</button>
+            </div>
+          </div>
+          <div class="cls-detail" style="max-width:640px">
+            <div class="slotc" data-s="primary"><div class="sl">主武器 · ${WEAPONS[c.primary].cls}</div><div class="sv">${WEAPONS[c.primary].name}</div><div class="ss">${attNames(c.primary, c.patt)}</div><div style="margin-top:10px;display:flex;gap:8px"><button class="btn small" data-g="primary">枪匠</button><button class="btn small ghost" data-w="primary">更换武器</button></div></div>
+            <div class="slotc" data-s="secondary"><div class="sl">副武器 · ${WEAPONS[c.secondary].cls}</div><div class="sv">${WEAPONS[c.secondary].name}</div><div class="ss">${attNames(c.secondary, c.satt)}</div><div style="margin-top:10px;display:flex;gap:8px"><button class="btn small" data-g="secondary">枪匠</button><button class="btn small ghost" data-w="secondary">更换武器</button></div></div>
+            <div class="slotc" data-p="lethal"><div class="sl">致命装备</div><div class="sv">${L ? L.name : '无'}</div><div class="ss">${L ? L.desc : ''}</div></div>
+            <div class="slotc" data-p="tactical"><div class="sl">战术装备</div><div class="sv">${T ? T.name : '无'}</div><div class="ss">${T ? T.desc : ''}</div></div>
+            <div class="slotc" data-p="helmet"><div class="sl">头盔</div><div class="sv">${H.icon} ${H.name}</div><div class="ss">${H.desc}</div><div class="ss" style="color:var(--acc)">头部减伤 ${Math.round(H.headArmor * 100)}% · 机动 ${Math.round(H.mobility * 100)}%</div></div>
+            <div class="slotc" data-p="vest"><div class="sl">防弹衣 · 可选</div><div class="sv">${V.icon} ${V.name}</div><div class="ss">${V.desc}</div><div class="ss" style="color:var(--acc)">躯干减伤 ${Math.round(V.bodyArmor * 100)}% · 机动 ${Math.round(V.mobility * 100)}%</div></div>
+            <div class="slotc wide" data-p="perks"><div class="sl">技能 PERK</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${c.perks.map(id => { const p = this.perk(id); return `<div class="perkpill">${p.icon} ${p.name}</div>`; }).join('')}</div></div>
+            <div class="slotc wide" data-p="streaks"><div class="sl">战略支援（全配装通用）</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${streaks.map(k => `<div class="perkpill" style="background:rgba(255,180,0,.12);border-color:rgba(255,180,0,.4)">${k.icon} ${k.name} · ${k.kills * 100}分</div>`).join('')}</div></div>
+          </div>
+        </div>
+        <button class="btn ghost back" data-a="back">返回</button>
+      </div>`, 'dim', 'loadout');
+    this.on(r, '.cls', el => { this.selClass = +el.dataset.i; this.showLoadouts(); });
+    this.on(r, '[data-a=equip]', () => { P.selClass = ci; this.game.saveProfile(); this.showLoadouts(); });
+    this.on(r, '[data-a=rename]', () => { const n = prompt('配装名称', c.name); if (n && n.trim()) { c.name = n.trim().slice(0, 12); this.game.saveProfile(); this.showLoadouts(); } });
+    this.on(r, '[data-g]', (el, e) => { e.stopPropagation(); this.showGunsmith(ci, el.dataset.g); });
+    this.on(r, '[data-w]', (el, e) => { e.stopPropagation(); this.pickWeapon(ci, el.dataset.w); });
+    this.on(r, '.slotc[data-s]', el => this.pickWeapon(ci, el.dataset.s));
+    this.on(r, '[data-p=lethal]', () => this.pickSimple(ci, 'lethal'));
+    this.on(r, '[data-p=tactical]', () => this.pickSimple(ci, 'tactical'));
+    this.on(r, '[data-p=helmet]', () => this.pickGear(ci, 'helmet'));
+    this.on(r, '[data-p=vest]', () => this.pickGear(ci, 'vest'));
+    this.on(r, '[data-p=perks]', () => this.pickPerks(ci));
+    this.on(r, '[data-p=streaks]', () => this.pickStreaks());
+    this.on(r, '[data-a=back]', () => { if (this.loadoutFrom === 'lobby') this.showLobby(); else if (this.loadoutFrom === 'netRoom') this.showNetRoom(); else if (this.loadoutFrom === 'training') this.showTraining(); else if (this.loadoutFrom === 'pause') this.showPause(); else this.showMain(); });
+  }
+  picker(title, sub, inner, onBack) {
+    const scr = this.el.firstChild;
+    const d = document.createElement('div');
+    d.className = 'picker';
+    d.innerHTML = `<div class="hdr">${title}<small>${sub}</small></div>${inner}<button class="btn ghost back" data-a="pback">返回</button>`;
+    scr.appendChild(d);
+    d.querySelector('[data-a=pback]').addEventListener('click', () => { d.remove(); onBack && onBack(); });
+    return d;
+  }
+  pickWeapon(ci,slot) { openLocker(this,ci,slot); }
+  pickSimple(ci, kind) {
+    const c = this.game.profile.classes[ci];
+    const list = kind === 'lethal' ? LETHALS : TACTICALS;
+    const d = this.picker(kind === 'lethal' ? '致命装备' : '战术装备', '按 ' + this.game.bindLabel(kind === 'lethal' ? 'lethal' : 'tactical') + ' 使用', `<div class="pick-grid">${list.map(x => `<div class="pick ${c[kind] === x.id ? 'sel' : ''}" data-id="${x.id}"><b>${x.name}</b><span>${x.desc}</span><span style="color:var(--acc)">携带数量 ×${x.count}</span></div>`).join('')}</div>`);
+    this.on(d, '.pick', el => { c[kind] = el.dataset.id; this.game.saveProfile(); this.showLoadouts(); });
+  }
+  pickGear(ci, kind) {
+    const c = this.game.profile.classes[ci];
+    const cur = c[kind] || 'standard';
+    const list = kind === 'helmet' ? HELMETS : VESTS;
+    const isHelmet = kind === 'helmet';
+    // 与武器卡片一致：数值条 + 特性标签
+    const armorMax = isHelmet ? 0.3 : 0.22;
+    const bar = (k, v, text) => `<div class="stat" style="margin-top:6px">${k}${text ? ` <span style="color:#bbb">${text}</span>` : ''}<div class="bar"><div class="b0" style="width:${Math.round(Math.max(0, Math.min(1, v)) * 100)}%"></div></div></div>`;
+    const card = (x) => {
+      const armor = isHelmet ? x.headArmor : x.bodyArmor;
+      const tags = x.tags.map(t => `<div class="perkpill" style="font-size:11px;padding:4px 8px">${t}</div>`).join('');
+      return `<div class="pick ${cur === x.id ? 'sel' : ''}" data-id="${x.id}">
+        <div class="cat">${isHelmet ? '头部防护' : '躯干防护'} · ${Math.round(armor * 100)}%</div>
+        <b>${x.icon} ${x.name}</b>
+        <span>${x.desc}</span>
+        ${bar(isHelmet ? '头部减伤' : '躯干减伤', armor / armorMax, `${Math.round(armor * 100)}%`)}
+        ${bar('机动性', (x.mobility - 0.85) / 0.15, `${Math.round(x.mobility * 100)}%`)}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${tags}</div>
+      </div>`;
+    };
+    const d = this.picker(
+      isHelmet ? '选择头盔' : '选择防弹衣',
+      isHelmet ? '每套配装可单独选择 · 数值越高防护越好' : '防弹衣为可选项，也可以不穿 · 数值越高防护越好',
+      `<div class="pick-grid" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">${list.map(card).join('')}</div>`);
+    this.on(d, '.pick', el => { c[kind] = el.dataset.id; this.game.saveProfile(); this.showLoadouts(); });
+  }
+  pickPerks(ci) {
+    const c = this.game.profile.classes[ci];
+    const sel = [...c.perks];
+    const d = this.picker('技能选择', '每个栏位选择一项技能', `<div class="perk-cols">${PERKS.map((col, i) => `<div class="perk-col"><div style="font-size:12px;color:var(--acc);letter-spacing:4px">技能 ${i + 1}</div>${col.map(p => `<div class="pick ${sel[i] === p.id ? 'sel' : ''}" data-c="${i}" data-id="${p.id}"><b>${p.icon} ${p.name}</b><span>${p.desc}</span></div>`).join('')}</div>`).join('')}</div><div style="margin-top:20px"><button class="btn" data-a="ok">确认</button></div>`);
+    this.on(d, '.pick', el => { const i = +el.dataset.c; sel[i] = el.dataset.id; d.querySelectorAll(`.pick[data-c="${i}"]`).forEach(x => x.classList.toggle('sel', x === el)); });
+    this.on(d, '[data-a=ok]', () => {
+      c.perks = sel;
+      if (!sel.includes('overkill') && !SECONDARY_ORDER.includes(c.secondary)) { c.secondary = 'm1911'; c.satt = {}; }
+      this.game.saveProfile(); this.showLoadouts();
+    });
+  }
+  pickStreaks() {
+    const P = this.game.profile;
+    const sel = new Set(P.streaks);
+    const d = this.picker('战略支援', '固定 3 项快捷位 · G 轮盘可用全部支援，积分单独消费', `<div class="pick-grid">${KILLSTREAKS.map(k => `<div class="pick ${sel.has(k.id) ? 'sel' : ''}" data-id="${k.id}"><div class="cat">${k.kills * 100} 积分</div><b>${k.icon} ${k.name}</b><span>${k.desc}</span></div>`).join('')}</div><div style="margin-top:20px;display:flex;gap:14px;align-items:center"><button class="btn" data-a="ok">确认</button><span id="skc" style="color:#aaa;font-size:13px"></span></div>`);
+    const upd = () => { d.querySelector('#skc').textContent = `已选择 ${sel.size}/3`; };
+    upd();
+    this.on(d, '.pick', el => {
+      const id = el.dataset.id;
+      if (sel.has(id)) sel.delete(id); else if (sel.size < 3) sel.add(id);
+      el.classList.toggle('sel', sel.has(id)); upd();
+    });
+    this.on(d, '[data-a=ok]', () => { if (sel.size !== 3) { d.querySelector('#skc').innerHTML = '<span style="color:#ff6a5a">必须选择 3 项战略支援</span>'; return; } P.streaks = [...sel]; this.game.saveProfile(); this.showLoadouts(); });
+  }
+
+  // ---------------- 枪匠 ----------------
+  showGunsmith(ci, which) {
+    this.gsCtx = { ci, which };
+    this.gsSlot = this.gsSlot && this.gsCtx.which === which ? this.gsSlot : null;
+    this.setCam('gunsmith');
+    const c = this.game.profile.classes[ci];
+    const id = which === 'primary' ? c.primary : c.secondary;
+    const w = WEAPONS[id];
+    const attKey = which === 'primary' ? 'patt' : 'satt', camoKey = which === 'primary' ? 'pcamo' : 'scamo';
+    const att = c[attKey] = c[attKey] || {};
+    c[camoKey] = c[camoKey] || 'none';
+    if (this.gsSlot!=='camo' && !w.slots.includes(this.gsSlot)) this.gsSlot=w.slots[0] || 'camo';
+    this.showGun(id, att, c[camoKey]);
+    const count = Object.keys(att).length;
+    const slotHtml = [...w.slots, 'camo'].map(s => {
+      const cur = s === 'camo' ? (CAMOS.find(x => x.id === c[camoKey]) || CAMOS[0]).name : att[s] ? (findAttachment(s, att[s]) || {}).name : null;
+      const anyAllowed = s === 'camo' || (ATTACHMENTS[s] || []).some(a => attachmentAllowed(id, s, a));
+      return `<div class="gs-slot ${s === this.gsSlot ? 'sel' : ''} ${anyAllowed ? '' : 'dis'}" data-s="${s}"><div class="k">${s === 'camo' ? '迷彩' : SLOT_NAMES[s]}</div><div class="v ${cur ? '' : 'none'}">${cur || '无'}</div></div>`;
+    }).join('');
+    let right = '';
+    if (this.gsSlot === 'camo') {
+      right = `<div class="gs-att" style="cursor:default"><b>迷彩涂装</b><div class="gs-camos">${CAMOS.map(cm => { const sw = cm.id === 'none' ? null : camoSwatch(cm.id); return `<div class="camo ${c[camoKey] === cm.id ? 'sel' : ''}" data-c="${cm.id}" title="${cm.name}" style="background:${sw ? `url(${sw}) center/cover` : '#26282a'}"></div>`; }).join('')}</div><div style="font-size:12px;color:#999;margin-top:8px">${(CAMOS.find(x => x.id === c[camoKey]) || CAMOS[0]).name}</div></div>`;
+    } else {
+      const list = (ATTACHMENTS[this.gsSlot] || []).filter(a => attachmentAllowed(id, this.gsSlot, a));
+      right = `<div class="gs-att ${!att[this.gsSlot] ? 'sel' : ''}" data-id=""><b>无</b><div class="fx"><span style="color:#999">移除该栏位配件</span></div></div>` +
+        list.map(a => `<div class="gs-att ${att[this.gsSlot] === a.id ? 'sel' : ''}" data-id="${a.id}"><b>${a.name}</b><div class="fx">${fxList(a.fx)}</div>${a.desc ? `<div style="font-size:11px;color:#888;margin-top:4px">${a.desc}</div>` : ''}</div>`).join('');
+    }
+    const r = this.render(`
+      <div class="gunsmith">
+        <div class="gs-left">${slotHtml}</div>
+        <div class="gs-title"><div class="c">枪匠 · ${w.cls}</div><div class="n">${w.name}</div><div class="cnt">配件 ${count}/${MAX_ATT}　·　拖拽旋转 / 滚轮缩放</div></div>
+        <div class="gs-right">${right}<div id="gsMsg" style="color:#ff6a5a;font-size:13px;min-height:18px"></div></div>
+        <div class="gs-stats" id="gsStats"></div>
+        <div class="gs-foot"><button class="btn ghost small" data-a="reset">清空配件</button><button class="btn" data-a="done">完成</button></div>
+      </div>`, '', 'gunsmith');
+    r.style.background = 'radial-gradient(ellipse at 50% 45%, transparent 30%, rgba(0,0,0,.55) 100%)';
+    const statsFor = a => statBars(computeStats(id, a));
+    const drawStats = (preview) => {
+      const base = statsFor(att), pv = preview ? statsFor(preview) : base;
+      const st = computeStats(id, preview || att);
+      r.querySelector('#gsStats').innerHTML = ['精准度', '伤害', '射程', '射速', '机动性', '操控性'].map(k => {
+        const b = base[k], p = pv[k], lo = Math.min(b, p), dlt = p - b;
+        return `<div class="stat">${k}<span style="float:right;color:${dlt > 0.5 ? '#8fe06a' : dlt < -0.5 ? '#ff6a5a' : '#888'}">${Math.round(p)}${Math.abs(dlt) > 0.5 ? ` (${dlt > 0 ? '+' : ''}${Math.round(dlt)})` : ''}</span><div class="bar"><div class="b0" style="width:${lo}%"></div>${Math.abs(dlt) > 0.5 ? `<div class="bd" style="left:${lo}%;width:${Math.abs(dlt)}%;background:${dlt > 0 ? '#8fe06a' : '#ff6a5a'}"></div>` : ''}</div></div>`;
+      }).join('') + `<div class="stat" style="grid-column:span 2;color:#999;display:flex;justify-content:space-between"><span>弹匣 <b style="color:#fff">${st.mag}</b></span><span>射速 <b style="color:#fff">${st.rpm}</b> RPM</span><span>换弹 <b style="color:#fff">${st.reload.toFixed(2)}</b>s</span><span>开镜 <b style="color:#fff">${Math.round(st.ads * 1000)}</b>ms</span><span>射程 <b style="color:#fff">${Math.round(st.rangeFar)}</b>m</span></div>`;
+    };
+    drawStats(null);
+    this.on(r, '.gs-slot', el => { this.gsSlot = el.dataset.s; this.showGunsmith(ci, which); });
+    r.querySelectorAll('.gs-att[data-id]').forEach(el => {
+      el.addEventListener('mouseenter', () => { const p = Object.assign({}, att); if (el.dataset.id) p[this.gsSlot] = el.dataset.id; else delete p[this.gsSlot]; drawStats(p); });
+      el.addEventListener('mouseleave', () => drawStats(null));
+      el.addEventListener('click', () => {
+        const aid = el.dataset.id;
+        if (!aid) delete att[this.gsSlot];
+        else {
+          if (!att[this.gsSlot] && Object.keys(att).length >= MAX_ATT) { r.querySelector('#gsMsg').textContent = `最多装备 ${MAX_ATT} 个配件，请先移除其他配件`; return; }
+          att[this.gsSlot] = aid;
+        }
+        this.game.saveProfile();
+        this.showGunsmith(ci, which);
+      });
+    });
+    this.on(r, '.camo', el => { c[camoKey] = el.dataset.c; this.game.saveProfile(); this.showGunsmith(ci, which); });
+    this.on(r, '[data-a=reset]', () => { c[attKey] = {}; this.game.saveProfile(); this.showGunsmith(ci, which); });
+    this.on(r, '[data-a=done]', () => { this.gsSlot = null; this.showLoadouts(); });
+  }
+
+  // ---------------- 设置 ----------------
+  showSettings(from) {
+    this.settingsFrom = from;
+    const S = this.game.settings;
+    const inGame = from === 'pause';
+    if (!inGame) this.setCam('lobby');
+    const rng = (k, label, min, max, step, fmt = v => v) => `<div class="set-row"><span>${label}</span><div style="display:flex;align-items:center;gap:12px"><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"><span class="val" data-v="${k}">${fmt(S[k])}</span></div></div>`;
+    const tog = (k, label) => `<div class="set-row"><span>${label}</span><div class="seg" data-t="${k}"><div data-v="1" class="${S[k] ? 'sel' : ''}">开</div><div data-v="0" class="${!S[k] ? 'sel' : ''}">关</div></div></div>`;
+    const fmts = { sens: v => (+v).toFixed(2), adsSens: v => (+v).toFixed(2), fov: v => v, volume: v => Math.round(v * 100) };
+    const r = this.render(`
+      <div class="settings">
+        <div class="hdr" style="margin-bottom:20px">设置<small>画面 · 操作 · 音频</small></div>
+        <div class="set-row"><span>按键设置</span><button class="btn ghost small" data-a="keybinds">自定义键位…</button></div>
+        <div class="set-row gradeRow"><span>画面质量</span><div class="seg" data-q="1">${PRESETS.map(q => `<div data-v="${q.id}" class="${S.quality === q.id ? 'sel' : ''}">${q.name}</div>`).join('')}</div></div>
+        <div class="qualityNote">${qualityLabel(S.quality)}</div>
+        ${rng('fov', '视野 (FOV)', 65, 100, 1, fmts.fov)}
+        ${rng('sens', '鼠标灵敏度', 0.2, 3, 0.05, fmts.sens)}
+        ${rng('adsSens', '开镜灵敏度倍率', 0.3, 1.5, 0.05, fmts.adsSens)}
+        ${rng('volume', '主音量', 0, 1, 0.01, fmts.volume)}
+        ${tog('invertY', '反转 Y 轴')}
+        ${tog('voice', '语音播报')}
+        ${tog('showFps', '显示帧数')}
+        ${tog('damageNumbers', '伤害数字')}
+        <div style="font-size:11px;color:#777;margin-top:8px">阴影、过滤和泛光立即生效。天气密度在换图后生效，纹理分辨率在刷新页面后生效。</div>
+        <div style="margin-top:24px;display:flex;gap:12px"><button class="btn" data-a="back">返回</button><button class="btn ghost small" data-a="resetp">重置存档</button></div>
+      </div>`, inGame ? 'solid' : 'dim', 'settings');
+    r.querySelectorAll('input[type=range]').forEach(inp => inp.addEventListener('input', () => {
+      const k = inp.dataset.k; S[k] = +inp.value;
+      r.querySelector(`[data-v="${k}"]`).textContent = fmts[k](S[k]);
+      if (k === 'volume') this.game.audio.setVolume(S[k]);
+      this.game.saveSettings();
+    }));
+    r.querySelectorAll('.seg[data-t]').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
+      const k = sg.dataset.t; S[k] = d.dataset.v === '1';
+      sg.querySelectorAll('div').forEach(x => x.classList.toggle('sel', x === d));
+      if (k === 'voice') this.game.audio.voice = S[k];
+      if (k === 'showFps') { const f = document.getElementById('fps'); if (f) f.classList.toggle('hidden', !S[k]); }
+      if (k === 'damageNumbers' && !S[k]) this.game.hud.clearDamageNumbers();
+      this.game.saveSettings();
+    })));
+    r.querySelectorAll('.seg[data-q] div').forEach(d => d.addEventListener('click', () => {
+      S.quality = d.dataset.v; r.querySelectorAll('.seg[data-q] div').forEach(x => x.classList.toggle('sel', x === d));
+      r.querySelector('.qualityNote').textContent=qualityLabel(S.quality);
+      this.game.saveSettings(); this.game.applyQuality();
+    }));
+    this.on(r, '[data-a=back]', () => { if (inGame) this.showPause(); else this.showMain(); });
+    this.on(r, '[data-a=keybinds]', () => this.showKeybinds(from));
+    this.on(r, '[data-a=resetp]', () => { if (confirm('确定要重置所有配装与经验值吗？')) { localStorage.removeItem('mf_profile'); location.reload(); } });
+  }
+
+  // ---------------- 自定义键位 ----------------
+  showKeybinds(from) {
+    const inGame = from === 'pause';
+    const g = this.game;
+    const row = a => `<div class="bind-row"><span>${a.name}</span><button class="bind-key" data-bind="${a.id}" title="点击改键 · 右键解绑">${esc(g.bindLabel(a.id))}</button></div>`;
+    const groups = BIND_GROUPS.map(gr => `<div class="bind-group"><div class="bind-gt">${gr}</div>${BIND_ACTIONS.filter(a => a.group === gr).map(row).join('')}</div>`).join('');
+    const r = this.render(`
+      <div class="bindpage">
+        <div class="hdr" style="margin-bottom:14px">自定义键位<small>点击键位即可修改 · Esc 取消 · 右键解绑</small></div>
+        <div class="bind-note">「切换武器」始终支持鼠标滚轮，这里可额外绑一个键；冲刺和近战各带一个备用键（右 Shift / 鼠标侧键）。改到已被占用的键时，两个动作自动互换。</div>
+        <div class="bind-grid">${groups}</div>
+        <div class="bind-actions">
+          <button class="btn" data-a="kbback">返回</button>
+          <button class="btn ghost small" data-a="kbreset">恢复默认键位</button>
+          <span id="kbTip" style="color:var(--acc);font-size:13px"></span>
+        </div>
+      </div>`, inGame ? 'solid' : 'dim', 'keybinds');
+
+    const paintAll = () => r.querySelectorAll('.bind-key').forEach(b => { b.classList.remove('waiting'); b.textContent = g.bindLabel(b.dataset.bind); });
+    const tip = (txt) => { const el = r.querySelector('#kbTip'); if (el) { el.textContent = txt; clearTimeout(this._kbTipT); this._kbTipT = setTimeout(() => { if (el.isConnected) el.textContent = ''; }, 2200); } };
+    let cap = null;
+    this._releaseCapture = () => { if (cap) cap(); };
+    r.querySelectorAll('.bind-key').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (cap) cap();
+        const act = btn.dataset.bind;
+        btn.classList.add('waiting'); btn.textContent = '按任意键…';
+        const finish = (code) => {
+          window.removeEventListener('keydown', onKey, true);
+          window.removeEventListener('mousedown', onMouse, true);
+          cap = null; this._releaseCapture = null;
+          if (code) {
+            const prevOwner = BIND_ACTIONS.find(a => a.id !== act && g.bindOf(a.id) === code);
+            const old = g.bindOf(act);
+            g.setBind(act, code);
+            if (old) tip(`已绑定 ${g.bindLabel(act)}${prevOwner ? `，与「${prevOwner.name}」互换` : ''}`);
+            else tip(`已绑定 ${g.bindLabel(act)}`);
+          }
+          paintAll();
+        };
+        const onKey = e => {
+          e.preventDefault(); e.stopPropagation();
+          finish(e.code === 'Escape' ? '' : e.code);
+        };
+        const onMouse = e => { e.preventDefault(); e.stopPropagation(); finish('Mouse' + e.button); };
+        window.addEventListener('keydown', onKey, true);
+        window.addEventListener('mousedown', onMouse, true);
+        cap = () => finish('');
+      });
+      btn.addEventListener('contextmenu', e => {
+        e.preventDefault(); e.stopPropagation();
+        if (cap) cap();
+        g.setBind(btn.dataset.bind, '');
+        paintAll();
+        tip(`已解绑「${BIND_ACTIONS.find(a => a.id === btn.dataset.bind).name}」`);
+      });
+    });
+    this.on(r, '[data-a=kbback]', () => this.showSettings(from));
+    this.on(r, '[data-a=kbreset]', () => { g.resetBinds(); this.showKeybinds(from); });
+  }
+
+  // ---------------- 暂停 ----------------
+  showPause() {
+    this.pauseAt = performance.now();
+    const g = this.game;
+    const camp = g.mode && g.mode.constructor.name === 'Campaign';
+    const training = g.mode && g.mode.kind === 'training';
+    const r = this.render(`
+      <div class="pause">
+        <div class="hdr" style="margin-bottom:30px">已暂停<small>${camp ? '战役 · 午夜清道夫' : training ? '训练场' : '多人对战'}</small></div>
+        <div class="mbtn" data-a="resume"><div class="ico">▶</div><div class="mt">继续游戏</div></div>
+        ${camp ? '<div class="mbtn" data-a="cp"><div class="ico">↺</div><div class="mt">读取检查点</div></div>' : '<div class="mbtn" data-a="class"><div class="ico">⚙</div><div class="mt">更换配装</div></div>'}
+        ${(camp || !(g.mode && g.mode.isNet && !g.net.isHost)) ? `<div class="mbtn" data-a="restart"><div class="ico">⟲</div><div class="mt">${camp ? '重新开始任务' : training ? '重新开始训练' : '重新开始对局'}</div></div>` : ''}
+        <div class="mbtn" data-a="settings"><div class="ico">☰</div><div class="mt">设置</div></div>
+        <div class="mbtn" data-a="quit"><div class="ico">✕</div><div class="mt">退出到主菜单</div></div>
+        <div style="margin-top:20px;font-size:12px;color:#777">按 Esc 继续</div>
+      </div>`, 'solid', 'pause');
+    this.on(r, '[data-a=resume]', () => this.resume());
+    this.on(r, '[data-a=cp]', () => { g.paused = false; this.hide(); if (g.player.alive) { g.player.alive = false; g.dead = true; } g.mode.respawn(); });
+    this.on(r, '[data-a=class]', () => this.showClassSelect(true));
+    this.on(r, '[data-a=restart]', () => {
+      const cfg = g.mode.cfg;
+      g.paused = false;
+      // 局域网对局：房主重开必须广播新 start（按下当前房间名单重新编队），否则各端不同帧
+      if (!camp && g.mode.isNet) {
+        if (g.net && g.net.isHost && g.net.room) {
+          const nc = buildNetCfg(g.net.room, { mode: cfg.mode, map: cfg.map, scoreLimit: cfg.scoreLimit, timeLimit: cfg.timeLimit });
+          g.net.start(nc);
+          g.startGame('net', nc);
+          g.net.setPlaying(true);
+        }
+        return;
+      }
+      g.startGame(camp ? 'campaign' : (cfg && cfg.kind) || 'mp', cfg);
+    });
+    this.on(r, '[data-a=settings]', () => this.showSettings('pause'));
+    this.on(r, '[data-a=quit]', () => { if (!camp && g.mode.isNet) g.net?.setPlaying(false); g.exitToMenu(); });
+  }
+  resume() {
+    const g = this.game;
+    g.pause(false);
+    setTimeout(() => { if (g.state === 'play' && !g.paused && document.pointerLockElement !== g.canvas) document.getElementById('clickToPlay').classList.remove('hidden'); }, 400);
+  }
+
+  // ---------------- 局内更换配装 ----------------
+  showClassSelect(fromPause) {
+    const g = this.game, P = g.profile;
+    this.overlayOpen = true;
+    if (document.pointerLockElement) document.exitPointerLock();
+    const r = this.render(`
+      <div style="margin:auto;width:760px">
+        <div class="hdr" style="margin-bottom:18px">选择配装<small>${g.mode && g.mode.kind === 'training' ? '立即生效' : '将在下次部署时生效'}</small></div>
+        <div class="pick-grid" style="grid-template-columns:1fr">${P.classes.map((c, i) => `<div class="pick ${i === P.selClass ? 'sel' : ''}" data-i="${i}" style="display:flex;justify-content:space-between;align-items:center"><div><b>${esc(c.name)}</b><span>${WEAPONS[c.primary].name}${Object.keys(c.patt || {}).length ? ' (' + Object.keys(c.patt).length + '配件)' : ''} · ${WEAPONS[c.secondary].name} · ${(LETHALS.find(x => x.id === c.lethal) || {}).name || ''} · ${(TACTICALS.find(x => x.id === c.tactical) || {}).name || ''}</span></div><div style="font-size:12px;color:#aaa;text-align:right">${c.perks.map(id => this.perk(id).icon + ' ' + this.perk(id).name).join('<br>')}</div></div>`).join('')}</div>
+        <div style="margin-top:16px"><button class="btn ghost" data-a="close">取消</button></div>
+      </div>`, 'solid', 'classSelect');
+    this.classFromPause = !!fromPause;
+    this.on(r, '.pick', el => {
+      const i = +el.dataset.i;
+      if (g.mode && g.mode.applyClass) g.mode.applyClass(i);
+      this.selClass = i;
+      g.hud.popup(g.mode && g.mode.kind === 'training' ? `已更换为「${P.classes[i].name}」` : `配装「${P.classes[i].name}」将在下次部署时生效`, '#d4f24a');
+      this.hideClassSelect();
+    });
+    this.on(r, '[data-a=close]', () => this.hideClassSelect());
+  }
+  hideClassSelect() {
+    if (this.screen !== 'classSelect') return;
+    this.overlayOpen = false;
+    if (this.classFromPause && this.game.paused) { this.showPause(); return; }
+    this.hide();
+  }
+
+  // ---------------- 结算 ----------------
+  showResults(res) {
+    this.overlayOpen = true;
+    const g = this.game;
+    g.hud.showScoreboard(false);
+    const L = this.level();
+    const r = this.render(`
+      <div class="results">
+        <div class="big ${res.win === 'win' ? 'win' : res.win === 'lose' ? 'lose' : ''}">${esc(res.title)}</div>
+        <div style="font-size:18px;color:#ccc;letter-spacing:4px">${esc(res.sub || '')}</div>
+        <div class="res-stats">${res.stats.map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('')}</div>
+        ${res.board ? `<div id="sbCopy" style="max-height:38vh;overflow-y:auto;text-align:left;margin-bottom:20px">${res.board}</div>` : ''}
+        <div style="font-size:13px;color:#999;margin-bottom:20px">等级 ${L.lv} · <div style="display:inline-block;width:200px;height:4px;background:#333;vertical-align:middle"><div style="height:100%;width:${Math.round(L.frac * 100)}%;background:var(--acc)"></div></div></div>
+        <div style="display:flex;gap:12px;justify-content:center">${res.noAgain ? '<div style="color:#888;font-size:13px;align-self:center">等待房主开始下一局…</div>' : '<button class="btn" data-a="again">再来一局</button>'}<button class="btn ghost" data-a="menu">返回主菜单</button></div>
+      </div>`, 'solid', 'results');
+    this.on(r, '[data-a=again]', () => { this.overlayOpen = false; res.again(); });
+    this.on(r, '[data-a=menu]', () => { this.overlayOpen = false; g.exitToMenu(); });
+  }
+}

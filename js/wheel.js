@@ -1,0 +1,52 @@
+// Pointer lock 仍归画布；鼠标偏移选择扇区，不转动镜头。
+export const PINGS = [
+  ['mark','一般','◎','#8fe3ff'], ['enemy','敌人','✕','#ff5341'], ['loot','物品','▣','#ffcf40'],
+  ['attack','进攻','▲','#ff8635'], ['guard','退守','◆','#ab9cff']
+];
+export const pingInfo = id => PINGS.find(p => p[0] === id) || PINGS[0];
+export class Wheel {
+  constructor(game) {
+    this.game = game;
+    this.el = document.createElement('div'); this.el.id = 'radial';
+    document.body.append(this.el); this.cancel();
+  }
+  cancel() { this.el.hidden = true; this.action = ''; this.hold = null; this.selected = -1; }
+  open(action, options, title) {
+    this.action = action; this.x = this.y = 0; this.options = options; this.selected = -1;
+    this.el.replaceChildren(); this.el.hidden = false;
+    const h = document.createElement('strong'); h.textContent = title; this.el.append(h);
+    this.nodes = options.map(([id,label,icon,color],i)=>{
+      const a = i * 2 * Math.PI / options.length;
+      const item = document.createElement('div'); item.textContent = icon+' '+label; item.setAttribute('aria-label',label);
+      item.style.left = (50 + 41*Math.sin(a))+'%'; item.style.top = (50 - 41*Math.cos(a))+'%';
+      item.style.color = color; this.el.append(item); return item;
+    });
+  }
+  step(dt, inp) {
+    const g = this.game, mode = g.mode;
+    if (!g.player?.alive || g.ending || g.menu.overlayOpen || !document.pointerLockElement) { this.cancel(); return; }
+    if (!this.action) {
+      if (inp.supportPressed && mode?.supportOptions) this.open('support', mode.supportOptions(), `战略支援\n${mode.balance()} 积分`);
+      else {
+        if (inp.pingPressed) this.hold = 0;
+        if (this.hold === null) return;
+        if (!g.down('ping')) { this.hold = null; g.pingAt(); return; }
+        this.hold += dt;
+        if (this.hold < 0.24) return;
+        this.open('ping', PINGS, '选择标记');
+      }
+    }
+    this.x += inp.mdx; this.y += inp.mdy;
+    const r = Math.hypot(this.x, this.y), n = this.options.length;
+    if (r > 82) { this.x *= 82/r; this.y *= 82/r; }
+    const i = r < 12 ? -1 : (Math.round(Math.atan2(this.x,-this.y)*n/(2*Math.PI))+n)%n;
+    if (i !== this.selected) {
+      this.nodes.forEach((el,j)=>el.classList.toggle('chosen',i===j)); this.selected=i;
+    }
+    inp.mdx=inp.mdy=0; inp.fire=inp.firePressed=inp.ads=inp.adsPressed=inp.swapPressed=false; inp.streak=-1;
+    if (g.down(this.action)) return;
+    const action = this.action; this.cancel();
+    if (i < 0) return;
+    if (action === 'ping') g.pingAt(this.options[i]); else mode.useStreak(i);
+  }
+}
