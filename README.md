@@ -1,8 +1,8 @@
-# ASTRA 6.3 COD · Modern Frontline 1.1.4
+# Morden Line · Modern Frontline 1.1.4
 
 一款运行在现代 Chromium 浏览器中的第一人称射击游戏。项目使用 Three.js 构建，贴图、枪械与士兵模型、地图场景、粒子效果和 Web Audio 音效均由代码在运行时生成，不依赖外部美术或音频素材包。
 
-本仓库名称为 **ASTRA 6.3 COD**，当前 `main` 分支发布的是 **Modern Frontline 1.1.4** 源码与文档；游戏界面仍显示原项目名称“现代战线 / MODERN FRONTLINE”。
+本仓库名称为 **Morden Line**，当前 `main` 分支发布的是 **Modern Frontline 1.1.4** 源码与文档；游戏界面仍显示原项目名称“现代战线 / MODERN FRONTLINE”。
 
 本仓库基于 **OPUS 5.5-COD 单机版快照**继续演进：保留原有七阶段战役和核心多人玩法，同时重做了武器库、装备与技能、投掷物、AI、地图、渲染管线，并加入局域网联机、射击训练场、自定义键位和热更新等系统。仓库的 `main` 分支已按 Modern Frontline 1.1.4 文件树重新建立干净历史，不再包含 OPUS 源码、旧测试或其他历史版本文件。
 

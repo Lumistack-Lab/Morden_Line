@@ -102,7 +102,13 @@ export class WeaponSystem {
     const st = w.stats;
     this.stateT += dt;
     this.cool -= dt; this.cycleT -= dt;
+    // 开火或开镜会立即收枪退出冲刺；视角模型同步结束冲刺姿势，避免长按左键时在两种姿势间来回抽动。
+    if (pl.sprinting && (input.fire || input.ads)) {
+      pl.cancelSprint();
+      if (input.firePressed || input.adsPressed) this.sprintT = 0;
+    }
     const sprinting = pl.sprinting;
+    if (!sprinting && (input.fire || input.ads)) this.sprintT = 0;
     // 状态机
     if (this.state === 'reload') {
       const k = this.stateT / this.stateDur;
@@ -122,7 +128,6 @@ export class WeaponSystem {
           if (st.fire === 'bolt' || st.type === 'lmg') game.audio.reload('bolt');
         }
       }
-      if (sprinting && !st.shellReload && false) this.state = 'idle';
     } else if (this.state === 'switch' || this.state === 'melee' || this.state === 'throw' || this.state === 'use') {
       if (this.state === 'melee' && !this.meleeHit && this.stateT > 0.12) { this.meleeHit = true; this.doMelee(); }
       if (this.state === 'throw' && this.grenade && !this.throwReleased && this.stateT > 0.09) {
@@ -162,7 +167,7 @@ export class WeaponSystem {
       this.burstLeft=Math.min(w.mag,3);
     const fireInput=burst ? this.burstLeft>0 || (!w.mag && input.fire && !this.triggerHeld) : input.fire && (st.fire==='auto' || !this.triggerHeld);
     if (input.fire && sprinting) pl.cancelSprint();
-    if (fireInput && this.sprintT < 0.35 && this.state === 'idle' && this.cool <= 0 && this.cycleT <= 0 && !pl.sliding) {
+    if (fireInput && this.state === 'idle' && this.cool <= 0 && this.cycleT <= 0 && !pl.sliding) {
       if (w.mag > 0) {
         this.fire();
         if (burst && (--this.burstLeft<=0 || !w.mag)) { this.burstLeft=0; this.burstGap=.235; }
