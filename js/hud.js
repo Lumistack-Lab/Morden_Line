@@ -1,0 +1,444 @@
+import { pingInfo } from './wheel.js';
+// HUD 显示
+import * as THREE from 'three';
+import { KILLSTREAKS } from './data.js';
+import { fmtTime, clamp } from './util.js';
+
+const $ = id => document.getElementById(id);
+const _v = new THREE.Vector3();
+
+export class HUD {
+  constructor(game) {
+    this.game = game;
+    this.el = $('hud');
+    this.mm = $('minimap').getContext('2d');
+    this.hitT = 0; this.flashT = 0; this.flashMax = 1; this.alertT = 0;
+    this.dmgDirs = [];
+    this.dmgNums = []; this.dmgMerges = new Map();
+    this.subQueue = []; this.subT = 0;
+    this.announceT = 0;
+    this.buildCompass();
+    this.fpsAcc = 0; this.fpsN = 0;
+  }
+  show(v) { this.el.classList.toggle('hidden', !v); }
+  buildCompass() {
+    const strip = $('compassStrip');
+    const names = { 0: '北', 45: '东北', 90: '东', 135: '东南', 180: '南', 225: '西南', 270: '西', 315: '西北' };
+    let html = '';
+    for (let rep = -1; rep <= 1; rep++) {
+      for (let a = 0; a < 360; a += 15) {
+        const x = (a + rep * 360) * 4;
+        html += names[a] !== undefined ? `<span style="left:${x}px">${names[a]}</span>` : `<span class="minor" style="left:${x}px">${a}</span>`;
+      }
+    }
+    strip.innerHTML = html;
+  }
+  reset() {
+    $('killfeed').innerHTML = ''; $('popups').innerHTML = ''; $('subtitles').innerHTML = ''; $('objective').innerHTML = '';
+    $('markers').innerHTML = ''; $('dmgDirs').innerHTML = ''; this.dmgDirs = []; this.subQueue = []; this.subT = 0;
+    $('fade').style.opacity = 0; $('flashOverlay').style.opacity = 0; this.flashT = 0;
+    $('announce').style.opacity = 0; $('announce').style.transform = 'translate(-50%, -10px)'; $('scorebar').innerHTML = ''; $('streaks').innerHTML = '';
+    this.markerEls = {};
+    this.clearDamageNumbers();
+  }
+  hitmarker(kill, head) {
+    const h = $('hitmarker');
+    h.classList.toggle('kill', !!kill);
+    h.style.opacity = 1; this.hitT = kill ? 0.35 : 0.18;
+    h.style.transform = `scale(${kill ? 1.3 : 1})`;
+  }
+  flash(t) { this.flashT = t; this.flashMax = Math.max(0.001, t); this.flashPower = clamp(t / 1.5, 0.12, 1); }
+  damageFrom(pos) {
+    const el = document.createElement('div'); el.className = 'dmgdir';
+    $('dmgDirs').appendChild(el);
+    this.dmgDirs.push({ el, pos: pos.clone(), t: 1.6 });
+  }
+  highAlert(pos) {
+    const pl = this.game.player; if (!pl) return;
+    const cam = this.game.camera;
+    _v.copy(pos).project(cam);
+    if (_v.z > 1 || Math.abs(_v.x) > 1 || Math.abs(_v.y) > 1) this.alertT = 0.4;
+  }
+  killfeed(killer, victim, weapon, head) {
+    const kf = $('killfeed');
+    const cls = e => !e ? '' : e.isPlayer ? 'me' : this.game.mode && this.game.mode.ffa ? 'B' : (e.team === this.game.player.team ? 'A' : 'B');
+    const d = document.createElement('div'); d.className = 'kf';
+    const kn = killer && killer !== victim ? `<span class="${cls(killer)}">${killer.name}</span>` : '';
+    d.innerHTML = `${kn}<span class="w">${weapon || '击杀'}${head ? ' ✹' : ''}</span><span class="${cls(victim)}">${victim.name}</span>`;
+    kf.prepend(d);
+    while (kf.children.length > 6) kf.lastChild.remove();
+    setTimeout(() => d.remove(), 6000);
+  }
+  // 伤害数字：point 为世界坐标；opts.merge 用于燃烧/白磷这类每帧结算的持续伤害
+  damageNumber(point, amount, opts = {}) {
+    if (!this.game.camera) return;
+    if (opts.merge) {
+      const key = opts.target;
+      let m = this.dmgMerges.get(key);
+      if (!m) {
+        m = { amount: 0, point: point.clone(), start: this.game.time, head: !!opts.head };
+        this.dmgMerges.set(key, m);
+      }
+      m.amount += amount; m.point.copy(point); m.head = m.head || !!opts.head;
+      return;
+    }
+    this.spawnDamageNum(point, amount, opts);
+  }
+  spawnDamageNum(point, amount, opts = {}) {
+    const v = _v.copy(point).project(this.game.camera);
+    const W = window.innerWidth, H = window.innerHeight;
+    const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H;
+    if (v.z > 1 || v.z < -1 || x < -40 || x > W + 40 || y < -40 || y > H + 40) return;
+    const el = document.createElement('div');
+    el.className = 'dmgnum' + (opts.head ? ' head' : '') + (opts.kill ? ' kill' : '');
+    const val = Math.round(amount * 10) / 10;
+    el.textContent = (Number.isInteger(val) ? String(val) : val.toFixed(1)) + (opts.head ? ' ✹' : '');
+    el.style.left = (x + (Math.random() - 0.5) * 26) + 'px';
+    el.style.top = (y + (Math.random() - 0.5) * 18) + 'px';
+    $('dmgNums').appendChild(el);
+    const rec = { el };
+    this.dmgNums.push(rec);
+    while (this.dmgNums.length > 28) this.dmgNums.shift().el.remove();
+    setTimeout(() => {
+      el.remove();
+      const i = this.dmgNums.indexOf(rec);
+      if (i >= 0) this.dmgNums.splice(i, 1);
+    }, 900);
+  }
+  flushDamageMerges() {
+    if (!this.dmgMerges.size) return;
+    const now = this.game.time;
+    for (const [target, m] of this.dmgMerges) {
+      if (now - m.start >= 0.3) {
+        this.spawnDamageNum(m.point, m.amount, { head: m.head });
+        this.dmgMerges.delete(target);
+      } else if (!target.alive) {
+        this.dmgMerges.delete(target);
+      }
+    }
+  }
+  clearDamageNumbers() {
+    for (const d of this.dmgNums) d.el.remove();
+    this.dmgNums = [];
+    this.dmgMerges.clear();
+    const box = $('dmgNums');
+    if (box) box.innerHTML = '';
+  }
+  popup(text, color = '#fff', medal = false) {
+    const p = $('popups');
+    const d = document.createElement('div'); d.className = 'pop' + (medal ? ' medal' : ''); d.style.color = medal ? '' : color; d.textContent = text;
+    p.appendChild(d);
+    while (p.children.length > 5) p.firstChild.remove();
+    setTimeout(() => d.remove(), 2200);
+  }
+  announce(title, sub = '', dur = 3) {
+    const a = $('announce');
+    a.innerHTML = title + (sub ? `<small>${sub}</small>` : '');
+    a.style.opacity = 1; a.style.transform = 'translate(-50%, 0)'; this.announceT = dur;
+  }
+  subtitle(speaker, text, dur) {
+    this.subQueue.push({ speaker, text, dur: dur || Math.max(2.5, text.length * 0.16) });
+  }
+  objective(title, desc, sub = '') {
+    $('objective').innerHTML = title ? `<div class="obj-t">${title}</div><div class="obj-d">${desc}</div>${sub ? `<div class="obj-s">${sub}</div>` : ''}` : '';
+  }
+  prompt(text) {
+    const p = $('prompt');
+    if (!text) { p.style.display = 'none'; return; }
+    p.style.display = 'block'; p.innerHTML = text;
+  }
+  progress(v) {
+    const p = $('progress');
+    if (v === null || v === undefined) { p.style.display = 'none'; return; }
+    p.style.display = 'block'; $('progressFill').style.width = (v * 100) + '%';
+  }
+  fade(v, dur = 1) { const f = $('fade'); f.style.transition = `opacity ${dur}s`; f.style.opacity = v; }
+  scorebar(html) { $('scorebar').innerHTML = html; }
+  streaks(list, kills) {
+    const el = $('streaks');
+    if (!list) { el.innerHTML = ''; return; }
+    el.innerHTML = list.map((s, i) => {
+      const def = KILLSTREAKS.find(k => k.id === s.id);
+      return `<div class="stk ${s.ready ? 'ready' : ''}"><span>${s.ready ? `[${this.game.bindLabel('streak'+(i+1))}] ` : ''}${def.name}</span><span class="k">${s.ready ? '就绪' : s.cost}</span><span class="ic">${def.icon}</span></div>`;
+    }).join('') + `<div class="stk"><span>[${this.game.bindLabel('support')}] 积分</span><span class="k">${kills}</span></div>`;
+  }
+
+  update(dt) {
+    const game = this.game, pl = game.player;
+    if (!pl) return;
+    this.flushDamageMerges();
+    // FPS
+    this.fpsAcc += dt; this.fpsN++;
+    if (this.fpsAcc > 0.5) { $('fps').textContent = game.settings.showFps ? Math.round(this.fpsN / this.fpsAcc) + ' FPS' : ''; this.fpsAcc = 0; this.fpsN = 0; }
+    const ws = pl.ws, w = ws.w;
+    // 准星
+    const ch = $('crosshair');
+    const scoped = game.scopeState;
+    const hideCross = ws.adsT > 0.4 || pl.sprinting || !pl.alive || (w && w.stats.type === 'sniper');
+    ch.style.display = hideCross ? 'none' : 'block';
+    if (w && !hideCross) {
+      const spread = ws.currentSpread();
+      const px = 4 + spread * (window.innerHeight / game.camera.fov) * 0.5;
+      const cs = ch.children;
+      cs[0].style.top = (-px - 9) + 'px'; cs[1].style.top = px + 'px';
+      cs[2].style.left = (-px - 9) + 'px'; cs[3].style.left = px + 'px';
+    }
+    // 瞄准镜
+    const sc = $('scope');
+    if (scoped) { sc.classList.remove('hidden'); sc.className = scoped; }
+    else sc.classList.add('hidden');
+    // 命中
+    if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) $('hitmarker').style.opacity = 0; }
+    // 闪光
+    if (this.flashT > 0) { this.flashT -= dt; const k = clamp(this.flashT / this.flashMax, 0, 1); $('flashOverlay').style.opacity = Math.pow(k, 1.25) * (this.flashPower ?? 1); }
+    else $('flashOverlay').style.opacity = 0;
+    // 受伤
+    const hpk = pl.hp / pl.maxHp;
+    $('vignette').style.opacity = clamp((1 - hpk) * 1.3, 0, 1);
+    const hf = $('healthFill'); hf.style.width = (hpk * 100) + '%'; hf.classList.toggle('low', hpk < 0.35);
+    // 伤害方向
+    for (let i = this.dmgDirs.length - 1; i >= 0; i--) {
+      const d = this.dmgDirs[i];
+      d.t -= dt;
+      if (d.t <= 0) { d.el.remove(); this.dmgDirs.splice(i, 1); continue; }
+      const dx = d.pos.x - pl.pos.x, dz = d.pos.z - pl.pos.z;
+      const ang = Math.atan2(dx, -dz) + pl.yaw; // 屏幕角
+      d.el.style.transform = `rotate(${ang}rad)`;
+      d.el.style.opacity = Math.min(1, d.t);
+    }
+    // 警觉
+    this.alertT -= dt;
+    $('alertEdge').style.opacity = this.alertT > 0 ? 1 : 0;
+    // 弹药
+    if (w) {
+      $('weaponName').textContent = w.stats.name + (w.stats.suppressed ? ' · 消音' : '');
+      const m = $('ammoMag'); m.textContent = w.mag; m.classList.toggle('low', w.mag <= Math.ceil(w.stats.mag * 0.25));
+      $('ammoRes').textContent = '/ ' + w.reserve;
+      let eq = '';
+      if (pl.lethal) eq += `<span>[${game.bindLabel('lethal')}] ${pl.lethal.name}<b>×${pl.lethal.count}</b></span>`;
+      if (pl.tactical) eq += `<span>[${game.bindLabel('tactical')}] ${pl.tactical.name}<b>×${pl.tactical.count}</b></span>`;
+      if (game.mode && game.mode.nvgAvailable) eq += `<span>[N] 夜视仪</span>`;
+      $('equipRow').innerHTML = eq;
+    }
+    // 罗盘
+    const deg = ((-pl.yaw * 180 / Math.PI) % 360 + 360) % 360;
+    $('compassStrip').style.left = (230 - deg * 4 - 0) + 'px';
+    // 字幕
+    if (this.subT > 0) { this.subT -= dt; if (this.subT <= 0) $('subtitles').innerHTML = ''; }
+    if (this.subT <= 0 && this.subQueue.length) {
+      const s = this.subQueue.shift();
+      $('subtitles').innerHTML = `<span class="sp">${s.speaker}：</span>${s.text}`;
+      this.subT = s.dur;
+      game.audio.say(s.text, 1.15, s.speaker.includes('指挥部') ? 0.7 : 0.9);
+      if (s.speaker) game.audio.beep(1);
+    }
+    if (this.announceT > 0) { this.announceT -= dt; if (this.announceT <= 0) { const a = $('announce'); a.style.opacity = 0; a.style.transform = 'translate(-50%, -10px)'; } }
+    // 瞄准敌人名称
+    const en = $('enemyName');
+    let name = '';
+    if (pl.alive) {
+      const cam = game.camera;
+      const d = cam.getWorldDirection(_v);
+      let best = 60;
+      const wh = game.world.raycast(cam.position, d, 60);
+      if (wh) best = wh.t;
+      for (const e of game.entities) {
+        if (e === pl || !e.alive || e.team === pl.team || !e.hitTest) continue;
+        const h = e.hitTest(cam.position, d, best);
+        if (h) { name = e.name; best = h.t; }
+      }
+    }
+    en.textContent = name;
+    this.drawMinimap();
+    this.updatePings();
+    this.updateMarkers();
+  }
+
+  // ---------- 中键标点：世界内光柱 + 屏幕标记 ----------
+  clearPings() {
+    if (this.pingObjs) {
+      for (const o of this.pingObjs.values()) this.disposePing(o);
+      this.pingObjs.clear();
+    }
+  }
+  disposePing(o) {
+    const g = o.g;
+    if (g.parent) g.parent.remove(g);
+    g.traverse(m => {
+      if (m.geometry) m.geometry.dispose();
+      if (m.material) m.material.dispose();
+    });
+  }
+  updatePings() {
+    const game = this.game, list = game.pings || [];
+    if (!this.pingObjs) this.pingObjs = new Map();
+    const seen = new Set();
+    const myTeam = game.player ? game.player.team : null;
+    for (const p of list) {
+      seen.add(p.id);
+      let o = this.pingObjs.get(p.id);
+      if (!o) {
+        // 敌人红色、掉落物黄色、其余按敌我（队友青蓝 / 敌方格子的标点琥珀）
+        const ally = !p.team || !myTeam || p.team === myTeam || (game.mode && game.mode.ffa);
+        const col = pingInfo(p.kind)[3];
+        const g = new THREE.Group();
+        const beam = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.14, 26, 8, 1, true),
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.34, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+        );
+        beam.position.y = 13; g.add(beam);
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.6, 0.85, 32),
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, depthWrite: false, depthTest: false, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
+        const gem = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.32),
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95, depthWrite: false, depthTest: false })
+        );
+        gem.position.y = 2.3; g.add(gem);
+        g.position.copy(p.pos);
+        g.renderOrder = 12;
+        game.scene.add(g);
+        o = { g, beam, ring, gem, col };
+        this.pingObjs.set(p.id, o);
+      }
+      const k = p.t / p.dur;
+      const fade = k > 0.82 ? Math.max(0, (1 - k) / 0.18) : 1;
+      // 最后 2 秒整体闪烁，提示即将消失
+      const blink = k > 0.86 ? (Math.sin(p.t * 16) > 0 ? 1 : 0.25) : 1;
+      o.gem.rotation.y += 0.045;
+      o.gem.position.y = 2.3 + Math.sin(p.t * 2.6) * 0.14;
+      const pulse = p.t % 1.2 / 1.2;
+      o.ring.scale.setScalar(0.8 + pulse * 1.6);
+      o.ring.material.opacity = (1 - pulse) * 0.85 * fade * blink;
+      o.beam.material.opacity = 0.3 * fade * blink;
+      o.gem.material.opacity = fade * blink;
+    }
+    for (const [id, o] of this.pingObjs) {
+      if (!seen.has(id)) { this.disposePing(o); this.pingObjs.delete(id); }
+    }
+  }
+
+  // 3D标记
+  setMarkers(list) { this.markerList = list; }
+  updateMarkers() {
+    const base = this.markerList || [];
+    // 中键标点：和据点标记走同一套投影，屏幕外自动贴边，隔墙也可见
+    const pings = [];
+    const me = this.game.player;
+    if (me) for (const p of (this.game.pings || [])) {
+      const foe = p.kind === 'enemy' || (p.kind !== 'loot' && p.team && me.team && p.team !== me.team && !(this.game.mode && this.game.mode.ffa));
+      pings.push({
+        id: 'ping' + p.id,
+        pos: p.pos.clone().setY(p.pos.y + 1.5),
+        label: pingInfo(p.kind)[2],
+        cls: 'ping '+pingInfo(p.kind)[0],
+        text: p.name ? `<b>${String(p.name).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}</b>` : '',
+      });
+    }
+    const list = pings.length ? base.concat(pings) : base;
+    const box = $('markers');
+    if (!this.markerEls) this.markerEls = {};
+    const seen = new Set();
+    const cam = this.game.camera, pl = this.game.player;
+    const W = window.innerWidth, H = window.innerHeight;
+    for (const m of list) {
+      seen.add(m.id);
+      let el = this.markerEls[m.id];
+      if (!el) { el = document.createElement('div'); box.appendChild(el); this.markerEls[m.id] = el; }
+      el.className = 'marker ' + (m.cls || '');
+      _v.copy(m.pos).project(cam);
+      const behind = _v.z > 1;
+      let x = (_v.x * 0.5 + 0.5) * W, y = (-_v.y * 0.5 + 0.5) * H;
+      if (behind) { x = W - x; y = H - 40; }
+      x = clamp(x, 40, W - 40); y = clamp(y, 60, H - 40);
+      const dist = Math.round(m.pos.distanceTo(pl.pos));
+      el.style.left = x + 'px'; el.style.top = y + 'px';
+      el.innerHTML = `<div class="dia"><span>${m.label || ''}</span></div>${m.text ? m.text + ' ' : ''}${m.hideDist ? '' : dist + 'm'}`;
+    }
+    for (const id in this.markerEls) if (!seen.has(id)) { this.markerEls[id].remove(); delete this.markerEls[id]; }
+  }
+
+  drawMinimap() {
+    const game = this.game, pl = game.player, world = game.world;
+    const ctx = this.mm, S = 220, R = 45; // 显示半径（米）
+    const scale = S / (R * 2);
+    ctx.save();
+    ctx.clearRect(0, 0, S, S);
+    ctx.fillStyle = 'rgba(20,24,20,.6)'; ctx.fillRect(0, 0, S, S);
+    ctx.translate(S / 2, S / 2);
+    ctx.rotate(pl.yaw);
+    // 只取玩家周围 90m 的地图区域绘制：400m 大地图不必每帧把整张俯视图放大
+    const src = world.topDown;
+    const mpp = src.width / world.def.size;
+    const sx = (pl.pos.x + world.half) * mpp - R * mpp;
+    const sy = (pl.pos.z + world.half) * mpp - R * mpp;
+    const sw = R * 2 * mpp;
+    const cx0 = Math.max(0, sx), cy0 = Math.max(0, sy);
+    const cx1 = Math.min(src.width, sx + sw), cy1 = Math.min(src.height, sy + sw);
+    ctx.globalAlpha = 0.9;
+    if (cx1 > cx0 && cy1 > cy0) {
+      ctx.drawImage(src, cx0, cy0, cx1 - cx0, cy1 - cy0,
+        (cx0 - sx) / mpp * scale - R * scale, (cy0 - sy) / mpp * scale - R * scale,
+        (cx1 - cx0) / mpp * scale, (cy1 - cy0) / mpp * scale);
+    }
+    ctx.globalAlpha = 1;
+    const dot = (x, z, color, r = 4, tri = false, yaw = 0) => {
+      const px = (x - pl.pos.x) * scale, pz = (z - pl.pos.z) * scale;
+      ctx.save(); ctx.translate(px, pz);
+      ctx.fillStyle = color;
+      if (tri) { ctx.rotate(-yaw); ctx.beginPath(); ctx.moveTo(0, -r * 1.4); ctx.lineTo(r, r); ctx.lineTo(-r, r); ctx.closePath(); ctx.fill(); }
+      else { ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); }
+      ctx.restore();
+    };
+    // 目标点
+    const mode = game.mode;
+    if (mode && mode.flags) for (const f of mode.flags) {
+      const px = (f.pos.x - pl.pos.x) * scale, pz = (f.pos.z - pl.pos.z) * scale;
+      ctx.save(); ctx.translate(px, pz); ctx.rotate(-pl.yaw);
+      ctx.fillStyle = f.owner === pl.team ? '#4fb4ff' : f.owner ? '#ff4a3d' : '#fff';
+      ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillText(f.name, 0, 1);
+      ctx.restore();
+    }
+    if (mode && mode.minimapMarkers) for (const m of mode.minimapMarkers()) dot(m.x, m.z, m.color || '#ffb400', 5);
+    // 中键标点：小地图上的十字圈
+    for (const p of (game.pings || [])) {
+      const px = (p.pos.x - pl.pos.x) * scale, pz = (p.pos.z - pl.pos.z) * scale;
+      ctx.save(); ctx.translate(px, pz); ctx.rotate(-pl.yaw);
+      ctx.fillStyle = pingInfo(p.kind)[3]; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(pingInfo(p.kind)[2],0,5);
+      ctx.restore();
+    }
+    const uav = mode && mode.uavActive && mode.uavActive(pl.team);
+    for (const e of game.entities) {
+      if (e === pl || !e.alive || !e.pos) continue;
+      // 空中单位（直升机）对小地图常显：地面上的人才知道该往天上打
+      if (e.isAir) { dot(e.pos.x, e.pos.z, e.team === pl.team && !(mode && mode.ffa) ? '#4fb4ff' : '#ff3b30', 5); continue; }
+      if (e.team === pl.team && !(mode && mode.ffa)) dot(e.pos.x, e.pos.z, '#4fb4ff', 3.5, true, e.yaw || 0);
+      else {
+        const show = uav || (e.revealT > 0);
+        if (show) dot(e.pos.x, e.pos.z, '#ff3b30', 4);
+      }
+    }
+    ctx.restore();
+    // 玩家
+    ctx.fillStyle = '#d4f24a';
+    ctx.beginPath(); ctx.moveTo(S / 2, S / 2 - 8); ctx.lineTo(S / 2 + 6, S / 2 + 6); ctx.lineTo(S / 2 - 6, S / 2 + 6); ctx.closePath(); ctx.fill();
+    // 视野锥
+    ctx.fillStyle = 'rgba(255,255,255,.06)';
+    ctx.beginPath(); ctx.moveTo(S / 2, S / 2); ctx.lineTo(S / 2 - 70, 0); ctx.lineTo(S / 2 + 70, 0); ctx.closePath(); ctx.fill();
+    if (uav) { ctx.strokeStyle = 'rgba(212,242,74,.6)'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, S - 2, S - 2); }
+  }
+
+  showScoreboard(v) {
+    const el = $('scoreboard');
+    if (!v) { el.classList.add('hidden'); return; }
+    const mode = this.game.mode;
+    if (!mode || !mode.scoreboardHTML) return;
+    el.innerHTML = mode.scoreboardHTML();
+    el.classList.remove('hidden');
+  }
+}

@@ -1,0 +1,433 @@
+import { catchLadder, nearLink, startRide, advanceRide } from './traversal.js';
+// 玩家控制器
+import * as THREE from 'three';
+import { WeaponSystem } from './weapons.js';
+import { clamp, damp, lerp, raySphere, rayAABB, DEG } from './util.js';
+import { WEAPONS, LETHALS, TACTICALS, gearOf } from './data.js';
+
+export class Player {
+  constructor(game, opts) {
+    this.game = game;
+    this.isPlayer = true;
+    this.name = opts.name || '你';
+    this.team = opts.team || 'A';
+    this.pos = opts.pos.clone();
+    this.vel = new THREE.Vector3();
+    this.yaw = opts.yaw || 0; this.pitch = 0;
+    this.maxHp = 100; this.hp = 100; this.alive = true;
+    this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sprinting = false; this.sliding = false; this.slideT = 0;
+    this.onGround = true; this.eyeH = 1.62; this.eyeSmooth = this.pos.y + 1.62;
+    this.dmgT = 99; this.shakeT = 0; this.shakeAmt = 0; this.punchV = 0; this.landDip = 0;
+    this.stepDist = 0; this.revealT = 0;
+    this.perks = new Set(opts.perks || []);
+    this.stats = { kills: 0, deaths: 0, shots: 0, hits: 0, headshots: 0, score: 0, streak: 0, assists: 0, captures: 0 };
+    this.dmgMul = opts.dmgMul || 1;
+    // 配装头盔/防弹衣：头部与躯干减伤、移动速度倍率（未配置配装时保持 1，不影响战役）
+    this.headMul = 1; this.bodyMul = 1; this.gearSpeed = 1;
+    this.ws = new WeaponSystem(game, this);
+    this.lethal = null; this.tactical = null;
+    this.lastAttacker = null;
+    this.interactHold = 0;
+    this.vault = null;
+    this.chute = null;     // 降落伞（从高处下落自动展开）
+    this.radius = 0.35;
+  }
+  hasPerk(id) { return this.perks.has(id); }
+  equip(loadout) {
+    // loadout: {primary:{id,att,camo}, secondary:{...}, lethal, tactical, perks}
+    this.perks = new Set(loadout.perks || []);
+    const list = [loadout.primary];
+    if (loadout.secondary) list.push(loadout.secondary);
+    this.ws.setLoadout(list);
+    const L = LETHALS.find(l => l.id === loadout.lethal), T = TACTICALS.find(t => t.id === loadout.tactical);
+    // 投掷物：基础数量 + 配装加成 + 技能加成（军需官 +1 致命，战术投掷 +2 战术）
+    const extraLethal = (loadout.extraLethal || 0) + (this.hasPerk('quartermaster') ? 1 : 0);
+    const extraTac = (loadout.extraTac || 0) + (this.hasPerk('quartermaster') ? 1 : 0) + (this.hasPerk('tactician') ? 2 : 0);
+    this.lethal = L ? { id: L.id, name: L.name, count: L.count + extraLethal, max: L.count + extraLethal } : null;
+    this.tactical = T ? { id: T.id, name: T.name, count: T.count + extraTac, max: T.count + extraTac } : null;
+    // 补给计时器：基础每 40 秒补一个致命、每 32 秒补一个战术；军需官让两者减半
+    this.lethalT = 0; this.tacT = 0;
+    // 头盔 / 防弹衣数值：只在配装明确携带 gear 时生效
+    const gear = loadout.gear || {};
+    const H = gear.helmet ? gearOf(gear.helmet, 'helmet') : null;
+    const V = gear.vest ? gearOf(gear.vest, 'vest') : null;
+    this.headMul = 1 - (H ? H.headArmor : 0);
+    this.bodyMul = 1 - (V ? V.bodyArmor : 0);
+    this.gearSpeed = (H ? H.mobility : 1) * (V ? V.mobility : 1);
+    this.loadout = loadout;
+  }
+  respawn(pos, yaw) {
+    if (this.mounted) this.game.mode?.stations?.leave(this);
+    this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0;
+    this.hp = this.maxHp; this.alive = true; this.dmgT = 99; this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sliding = false;
+    this.eyeSmooth = pos.y + 1.62; this.stats.streak = 0;
+    this.ladderLock=0; this.travelHint=''; this.onGround=true;
+    this.vault = null;
+    if (this.chute) this.stowChute();
+    if (this.ws.nadeRig) this.ws.hideNade();
+    this.ws.grenade = null; this.ws.state = 'idle';
+    this.ws.fullAmmo();
+    if (this.lethal) this.lethal.count = this.lethal.max;
+    if (this.tactical) this.tactical.count = this.tactical.max;
+    this.lethalT = 0; this.tacT = 0;
+    this.ws.state = 'switch'; this.ws.stateT = 0; this.ws.stateDur = 0.5; this.ws.adsT = 0;
+  }
+  eyePos(out) { return out.set(this.pos.x, this.pos.y + this.curEye(), this.pos.z); }
+  chestPos(out) { return out.set(this.pos.x, this.pos.y + Math.max(0.24, this.curEye() - 0.4), this.pos.z); }
+  curEye() { return lerp(1.62, 1.05, this.crouchT) - 0.60 * this.proneT; }
+  forward(out) { return out.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)); }
+  hitTest(o, d, maxT) {
+    const eye = this.curEye();
+    const hy = this.pos.y + eye + 0.02;
+    let t = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, this.pos.x, hy, this.pos.z, 0.16);
+    if (t >= 0 && t < maxT) return { t, part: 'head' };
+    const b = { x0: this.pos.x - 0.28, x1: this.pos.x + 0.28, y0: this.pos.y, y1: this.pos.y + eye - 0.12, z0: this.pos.z - 0.28, z1: this.pos.z + 0.28 };
+    t = rayAABB(o.x, o.y, o.z, d.x, d.y, d.z, b, maxT);
+    if (t >= 0) { const hy2 = o.y + d.y * t; return { t, part: hy2 < this.pos.y + eye * 0.5 ? 'legs' : 'body' }; }
+    return null;
+  }
+  takeDamage(dmg, info) {
+    if (!this.alive || this.game.godMode) return false;
+    // 头盔挡爆头、防弹衣挡躯干（爆炸与燃烧按躯干结算）
+    this.hp -= dmg * this.dmgMul * (info.head ? this.headMul : this.bodyMul);
+    this.dmgT = 0;
+    this.lastAttacker = info.attacker;
+    if (info.attacker && info.attacker.pos) this.game.hud.damageFrom(info.attacker.pos);
+    else if (info.point) this.game.hud.damageFrom(info.point);
+    if (!info.burn || Math.random() < 0.1) this.game.audio.hurt();
+    this.punch(0.02);
+    if (this.hp <= 0) {
+      this.hp = 0; this.alive = false; this.stats.deaths++;
+      if (this.mounted) this.game.mode?.stations?.leave(this);
+      this.game.onKill(info.attacker, this, info.weapon, info.head);
+      return true;
+    }
+    return false;
+  }
+  shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); this.shakeT = 0.6; }
+  deployChute() {
+    if (this.chute) return;
+    const game = this.game;
+    const g = new THREE.Group();
+    const canopy = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x5f6b3a, roughness: 0.9, side: THREE.DoubleSide })
+    );
+    canopy.scale.set(2.7, 1.0, 1.9);
+    g.add(canopy);
+    const lm = new THREE.LineBasicMaterial({ color: 0x1a1a1a });
+    for (const [ax, az] of [[-1.9, -1.2], [1.9, -1.2], [-1.9, 1.2], [1.9, 1.2]]) {
+      const lg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(ax, 0.15, az), new THREE.Vector3(0, -2.9, 0)]);
+      g.add(new THREE.Line(lg, lm));
+    }
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    game.scene.add(g);
+    this.chute = g;
+    this.vel.y = Math.max(this.vel.y, -7);           // 开伞瞬间把下坠速度拉回来一点
+    game.hud.popup('降落伞已展开', '#9cf');
+    game.audio.whoosh(this.pos);
+    game.audio.loop('chute', 'wind', 0.22);
+    this.updateChute();
+  }
+  updateChute() {
+    if (!this.chute) return;
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    this.chute.position.set(this.pos.x + fx * 0.9, this.pos.y + 3.2, this.pos.z + fz * 0.9);
+    this.chute.rotation.y = this.yaw;
+  }
+  stowChute() {
+    if (!this.chute) return;
+    this.game.scene.remove(this.chute);
+    this.chute.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    this.chute = null;
+    this.game.audio.stopLoop('chute');
+  }
+  // 翻越窗洞：从窗外直接跨进屋内（近窗按跳跃触发）
+  tryVault() {
+    if (this.vault || !this.onGround) return false;
+    const w = this.game.world.findVaultWindow(this.pos, this.yaw);
+    if (!w) return false;
+    this.vault = {
+      t: 0, dur: 0.42,
+      from: this.pos.clone(),
+      to: new THREE.Vector3(w.x, w.y, w.z),
+      arc: Math.max(0.35, w.sill - this.pos.y + 0.25),
+    };
+    this.vel.set(0, 0, 0);
+    this.sprinting = false; this.sliding = false; this.crouching = false;
+    this.game.audio.whoosh(this.pos);
+    this.ws.state = this.ws.state === 'reload' ? 'idle' : this.ws.state;
+    return true;
+  }
+  updateVault(dt) {
+    const v = this.vault;
+    v.t += dt;
+    const k = Math.min(1, v.t / v.dur);
+    const e = k * k * (3 - 2 * k);                 // 平滑进出
+    this.pos.x = lerp(v.from.x, v.to.x, e);
+    this.pos.z = lerp(v.from.z, v.to.z, e);
+    this.pos.y = lerp(v.from.y, v.to.y, e) + Math.sin(Math.PI * k) * v.arc;
+    this.vel.set(0, 0, 0);
+    this.onGround = false;
+    // 翻越途中仍让枪跟随视角，避免手臂卡在半空
+    this.ws.update(dt, { mdx: 0, mdy: 0, ads: false, fire: false });
+    this.updateCamera(dt);
+    if (k >= 1) {
+      this.pos.copy(v.to);
+      this.vault = null;
+      this.onGround = !v.air;
+      if (v.air) {
+        // 从高楼窗翻出：带一点向外的初速，随后自由落体，落地前自动开伞
+        const dx = v.to.x - v.from.x, dz = v.to.z - v.from.z;
+        const l = Math.hypot(dx, dz) || 1;
+        this.vel.set(dx / l * 1.6, -1.2, dz / l * 1.6);
+      } else this.vel.set(0, 0, 0);
+      this.eyeSmooth = this.pos.y + this.curEye();
+    }
+  }
+  punch(a) { this.punchV += a; }
+  cancelSprint() { this.sprinting = false; this.sprintLock = 0.25; }
+
+  update(dt, input) {
+    const game = this.game, world = game.world;
+    if (!this.alive) return;
+    // 视角
+    const ws = this.ws;
+    const zoom = lerp(1, ws.w ? ws.w.stats.zoom : 1, ws.adsT);
+    const sens = game.settings.sens * 0.0022 * (ws.adsT > 0.5 ? game.settings.adsSens / Math.pow(zoom, 0.85) : 1);
+    this.yaw -= input.mdx * sens;
+    this.pitch -= input.mdy * sens * (game.settings.invertY ? -1 : 1);
+    this.pitch = clamp(this.pitch, -1.5, 1.5);
+    if (this.vault) { this.updateVault(dt); return; }
+    this.ladderLock=Math.max(0,(this.ladderLock||0)-dt);
+    const link = !this.ride && this.onGround && nearLink(world,this.pos);
+    const grab = catchLadder(world,this,input);
+    const stations = game.mode?.stations;
+    const nearby = !this.mounted && !this.ride && !this.chute && this.onGround && stations?.near(this.pos);
+    this.travelHint=link ? (link.link.vertical ? (link.reverse?'快速下降':'快速上升') : '搭乘滑索') : '';
+    if (this.mounted) {
+      const s = this.mounted;
+      if (input.interactPressed || input.jumpPressed) {
+        input.interactPressed = input.jumpPressed = false;
+        stations.leave(this);
+      } else {
+        this.travelHint = `离开${s.name} · ${s.lock ? '过热冷却' : '热量 '+Math.min(100,Math.round(s.heat*100))+'%'}`;
+        this.pitch = clamp(this.pitch,-0.8,0.8);
+        if (input.fire) stations.fire(this);
+        this.updateCamera(dt); return;
+      }
+    } else if (nearby && !link) {
+      this.travelHint = stations.occupied(nearby) ? `${nearby.name}（使用中）` : `操作${nearby.name}`;
+      if (input.interactPressed && stations.mount(this,nearby)) {
+        input.interactPressed = false;
+        this.prone = this.sliding = this.crouching = this.sprinting = false;
+        this.proneT = this.crouchT = ws.adsT = 0; ws.cancelThrow(); game.scopeState = null;
+        this.updateCamera(dt); return;
+      }
+    }
+    const entry = link && input.interactPressed ? link : grab;
+    if (entry && !this.mounted) {
+      input.interactPressed=false;
+      this.prone=this.sliding=this.crouching=this.sprinting=false;
+      this.proneT=this.crouchT=0;
+      if (entry.link.type==='ladder') { ws.cancelThrow(); ws.burstLeft=0; ws.adsT=0; game.scopeState=null; }
+      startRide(this,entry);
+    }
+    if (this.ride) {
+      const zip=this.ride.type==='zip';
+      advanceRide(this,dt,input);
+      this.travelHint=this.ride ? (zip?'滑行中':'攀爬中') : '';
+      this.stunT=Math.max(0,(this.stunT||0)-dt);
+      this.updateSupplies(dt);
+      if (zip) this.updateEquipment(dt,input);
+      else this.updateCamera(dt);
+      return;
+    }
+    if (input.pronePressed && this.onGround && !this.mounted) {
+      this.prone = !this.prone; this.crouching = this.prone;
+      this.sliding = this.sprinting = false;
+    }
+    if (this.prone && (input.jumpPressed || input.crouchPressed || input.sprint)) {
+      this.prone = false; this.crouching = input.crouchPressed;
+      input.jumpPressed = input.crouchPressed = false;
+    }
+    if (!this.prone && this.proneT > 0.05 && world.ceilingHeight(this.pos.x,this.pos.z,this.pos.y,this.radius) < this.pos.y + 1.27) {
+      this.prone = this.crouching = true;
+    }
+    this.proneT = damp(this.proneT, this.prone ? 1 : 0, 12, dt);
+    if (input.crouchPressed) {
+      if (this.sprinting && this.onGround && !this.sliding) {
+        this.sliding = true; this.slideT = 0.75; this.crouching = true;
+        const f = new THREE.Vector3(this.vel.x, 0, this.vel.z).normalize();
+        this.vel.x = f.x * 9.5; this.vel.z = f.z * 9.5;
+        game.audio.click(500, 0.3, 0.3);
+      } else this.crouching = !this.crouching;
+    }
+    if (this.sliding) {
+      this.slideT -= dt;
+      if (this.slideT <= 0) { this.sliding = false; }
+    }
+    // 移动输入
+    const fx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const fz = (input.fwd ? 1 : 0) - (input.back ? 1 : 0);
+    this.sprintLock = (this.sprintLock || 0) - dt;
+    const wantSprint = !this.prone && input.sprint && fz > 0 && this.sprintLock <= 0 && ws.adsT < 0.3 && !this.sliding && !input.fire && !input.ads;
+    if (wantSprint && !this.sprinting) { this.sprinting = true; this.crouching = false; }
+    if (!wantSprint) this.sprinting = false;
+    // 头顶空间检查（蹲伏时不能站起）
+    if (!this.crouching && this.crouchT > 0.1) {
+      const c = world.ceilingHeight(this.pos.x, this.pos.z, this.pos.y, this.radius);
+      if (c < this.pos.y + 1.85) this.crouching = true;
+    }
+    this.crouchT = damp(this.crouchT, this.crouching ? 1 : 0, 12, dt);
+    const mob = ws.w ? ws.w.stats.mobility : 1;
+    let speed = 4.7 * mob;
+    if (this.sprinting) speed = 7.1 * mob * (this.hasPerk('doubletime') ? 1.08 : 1);
+    else if (this.prone) speed = 1.1;
+    else if (this.crouchT > 0.5) speed = 2.4 * (this.hasPerk('doubletime') ? 1.3 : 1);
+    speed *= lerp(1, 0.55, ws.adsT) * this.gearSpeed;
+    if (this.stunT > 0) { this.stunT -= dt; speed *= 0.5; }
+    const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+    let wx = fx * cy - fz * sy, wz = -fx * sy - fz * cy;
+    const wl = Math.hypot(wx, wz);
+    if (wl > 0) { wx /= wl; wz /= wl; }
+    if (this.sliding) {
+      const dec = Math.exp(-1.8 * dt);
+      this.vel.x *= dec; this.vel.z *= dec;
+    } else if (this.onGround) {
+      const k = 1 - Math.exp(-14 * dt);
+      this.vel.x += (wx * speed - this.vel.x) * k;
+      this.vel.z += (wz * speed - this.vel.z) * k;
+    } else {
+      const k = 1 - Math.exp(-2 * dt);
+      this.vel.x += (wx * speed - this.vel.x) * k;
+      this.vel.z += (wz * speed - this.vel.z) * k;
+    }
+    if (input.jumpPressed && this.onGround) {
+      if (this.prone) this.crouching = true;
+      else if (this.crouching) this.crouching = false;
+      else if (this.tryVault()) { /* 翻窗：位置由 updateVault 接管 */ }
+      else { this.vel.y = 5.6; this.onGround = false; this.sliding = false; }
+    }
+    this.vel.y -= 18 * dt;
+    // 降落伞：离地 4.5m 以上、正在明显下坠时自动展开；开伞后缓降并可小幅操控
+    if (!this.onGround && !this.chute && this.vel.y < -5) {
+      const below = world.groundHeight(this.pos.x, this.pos.z, this.pos.y + 0.05, this.radius, 0.1);
+      if (this.pos.y - below > 4.5) this.deployChute();
+    }
+    if (this.chute) {
+      this.vel.y = damp(this.vel.y, -4.2, 5, dt);
+      const k2 = 1 - Math.exp(-2.5 * dt);
+      this.vel.x += (wx * 6.5 - this.vel.x) * k2;
+      this.vel.z += (wz * 6.5 - this.vel.z) * k2;
+      this.sprinting = false;
+      this.updateChute();
+    }
+    // 积分与碰撞
+    const px = this.pos.x, pz = this.pos.z;
+    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    const h = lerp(1.8, 1.25, this.crouchT) - 0.6 * this.proneT;
+    world.collide(this.pos, this.vel, this.radius, h, 0.62);   // 0.62 的跨步高度：能顺楼梯上楼
+    this.pos.y += this.vel.y * dt;
+    const g = world.groundHeight(this.pos.x, this.pos.z, this.pos.y - this.vel.y * dt, this.radius, 0.62);
+    const wasGround = this.onGround;
+    if (this.pos.y <= g) {
+      if (this.chute) this.stowChute();
+      if (!wasGround && this.vel.y < -6) { this.landDip = Math.min(0.15, -this.vel.y * 0.012); game.audio.step(null, 'dirt', 0.35); }
+      this.pos.y = g; this.vel.y = 0; this.onGround = true;
+    } else if (this.pos.y > g + 0.05) {
+      if (wasGround && this.vel.y <= 0 && this.pos.y - g < 0.5) { this.pos.y = g; this.vel.y = 0; }
+      else this.onGround = false;
+    }
+    // 天花板
+    const ceil = world.ceilingHeight(this.pos.x, this.pos.z, this.pos.y, this.radius);
+    if (this.pos.y + h > ceil && this.vel.y > 0) { this.vel.y = 0; this.pos.y = ceil - h; }
+    // 脚步
+    const moved = Math.hypot(this.pos.x - px, this.pos.z - pz);
+    if (this.onGround && !this.sliding) {
+      this.stepDist += moved;
+      const stride = this.sprinting ? 2.0 : 1.6;
+      if (this.stepDist > stride) {
+        this.stepDist = 0;
+        const quiet = this.hasPerk('ninja');
+        const vol = quiet ? 0.04 : this.crouchT > 0.5 ? 0.07 : this.sprinting ? 0.22 : 0.14;
+        game.audio.step(null, game.world.def.surface || 'dirt', vol);
+        const r = quiet ? 2 : this.crouchT > 0.5 ? 3 : this.sprinting ? 16 : 9;
+        game.makeNoise(this.pos, r, this.team, true);
+      }
+    }
+    this.updateSupplies(dt);
+    this.updateEquipment(dt,input);
+  }
+  updateSupplies(dt) {
+    const game=this.game;
+    // 生命恢复
+    this.dmgT += dt;
+    const delay = this.hasPerk('quickfix') ? 2.2 : 4;
+    if (this.dmgT > delay && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + 40 * dt);
+    this.revealT -= dt;
+    // 投掷物补给：时间推移自动恢复（军需官把间隔砍半），上限由技能决定
+    this.lethalT = (this.lethalT || 0) + dt;
+    this.tacT = (this.tacT || 0) + dt;
+    const qm = this.hasPerk('quartermaster');
+    if (this.lethal && this.lethal.count < this.lethal.max && this.lethalT >= (qm ? 20 : 40)) {
+      this.lethalT = 0; this.lethal.count++;
+      game.hud.popup(`补给 +1 ${this.lethal.name}`, '#9cf');
+      game.audio.click(1800, 0.05, 0.2);
+    }
+    if (this.tactical && this.tactical.count < this.tactical.max && this.tacT >= (qm ? 16 : 32)) {
+      this.tacT = 0; this.tactical.count++;
+      game.hud.popup(`补给 +1 ${this.tactical.name}`, '#9cf');
+      game.audio.click(2000, 0.05, 0.2);
+    }
+  }
+  updateEquipment(dt,input) {
+    const game=this.game, ws=this.ws;
+    // 武器输入
+    if (input.reloadPressed) ws.startReload();
+    if (input.swapPressed) ws.switchTo((ws.cur + 1) % ws.slots.length);
+    if (input.slot1) ws.switchTo(0);
+    if (input.slot2) ws.switchTo(1);
+    if (input.meleePressed) ws.melee();
+    if (input.throwSlot) {
+      const previous = ws.grenade?.kind;
+      ws.cancelThrow();
+      const next = (previous === 'lethal' ? ['tactical','lethal'] : ['lethal','tactical'])
+        .find(k => this[k]?.count > 0 && this[k].id !== 'stim');
+      if (next) ws.beginThrow(next, this[next].id);
+      else game.hud.popup('暂无投掷物', '#fc9');
+    }
+    if (input.lethalPressed && this.lethal) ws.beginThrow('lethal', this.lethal.id);
+    if (input.tacticalPressed && this.tactical) ws.beginThrow('tactical', this.tactical.id);
+    // 先提交本帧的转向、镜头震动和眼高，再从屏幕中心取射线。回弹仅在出膛后叠加。
+    this.updateCamera(dt);
+    ws.update(dt, input);
+  }
+  updateCamera(dt) {
+    const cam = this.game.camera, ws = this.ws;
+    const eyeT = this.pos.y + this.curEye() - (this.sliding ? 0.25 : 0);
+    this.eyeSmooth = damp(this.eyeSmooth, eyeT, 18, dt);
+    if (Math.abs(this.eyeSmooth - eyeT) > 1) this.eyeSmooth = eyeT;
+    this.landDip = damp(this.landDip, 0, 8, dt);
+    this.punchV = damp(this.punchV, 0, 10, dt);
+    let sx = 0, sy = 0;
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      const a = this.shakeAmt * (this.shakeT / 0.6);
+      sx = (Math.random() - 0.5) * a * 0.05; sy = (Math.random() - 0.5) * a * 0.05;
+    }
+    const spd = Math.hypot(this.vel.x, this.vel.z);
+    const bob = this.onGround ? Math.sin(ws.bobPhase * 2) * 0.02 * Math.min(1, spd / 6) * (1 - ws.adsT) : 0;
+    cam.position.set(this.pos.x, this.eyeSmooth - this.landDip + bob, this.pos.z);
+    cam.rotation.order = 'YXZ';
+    cam.rotation.y = this.yaw + sx;
+    cam.rotation.x = this.pitch + ws.rp + this.punchV + sy;
+    cam.rotation.z = this.sliding ? -0.06 : (ws.sprintT * Math.sin(ws.bobPhase) * 0.01);
+    const zoom = lerp(1, ws.w ? ws.w.stats.zoom : 1, ws.adsT * ws.adsT);
+    const base = this.game.settings.fov;
+    const f = 2 * Math.atan(Math.tan(base * DEG / 2) / zoom) / DEG;
+    cam.fov = f + (this.sprinting ? 4 : 0) * (1 - ws.adsT);
+    cam.updateProjectionMatrix();
+    this.game.audio.setListener(cam.position, this.yaw);
+  }
+}
