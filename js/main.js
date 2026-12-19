@@ -521,6 +521,8 @@ class Game {
     }
     this.mode.start();
     this.state = 'play'; this.paused = false; this.dead = false; this.ending = false;
+    document.getElementById('deathScreen')?.classList.add('hidden');
+    document.getElementById('respawnText').textContent = '';
     // 丢掉菜单里按下的键（大写锁定常被顺手按到），否则进场第一帧就会触发蹲下/跳跃
     this.input.buttons = 0; this.input.mdx = 0; this.input.mdy = 0; this.input.wheel = 0;
     for (const k of Object.keys(this.input.keys)) this.input.keys[k] = false;

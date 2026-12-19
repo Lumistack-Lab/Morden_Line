@@ -376,7 +376,7 @@ export class Menu {
     const L = this.lobby, P = this.game.profile;
     const cls = P.classes[P.selClass || 0];
     const seg = (key, vals, labels) => `<div class="seg" data-k="${key}">${vals.map((v, i) => `<div data-v="${v}" class="${L[key] == v ? 'sel' : ''}">${labels ? labels[i] : v}</div>`).join('')}</div>`;
-    const num = (key, min, max, label) => `<label style="display:flex;align-items:center;gap:8px;margin:8px 0"><span style="min-width:96px">${label}</span><input class="lobby-num" data-k="${key}" type="number" min="${min}" max="${max}" step="1" value="${L[key]}" style="width:100px;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:7px 9px"><span style="color:#888">${key === 'time' ? '分钟' : '名'}</span></label>`;
+    const num = (key, min, max, label) => `<label class="lobby-setting"><span class="lobby-setting-name">${label}</span><span class="lobby-number"><input class="lobby-num" data-k="${key}" type="number" min="${min}" max="${max}" step="1" value="${L[key]}"><span class="lobby-setting-unit">${key === 'time' ? '\u5206\u949f' : '\u540d'}</span></span></label>`;
     const r = this.render(`
       <div class="lobby">
         <div class="hdr">多人对战<small>对战 AI · 本地对局</small></div>
