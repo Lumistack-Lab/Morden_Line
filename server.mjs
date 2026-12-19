@@ -5,6 +5,7 @@
 // 局域网玩家用浏览器打开 http://<本机局域网IP>:<端口> 即可加入房间。
 
 import http from 'node:http';
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -293,6 +294,17 @@ for (const ip of ips) console.log(`  局域网访问： http://${ip}:${port}`);
 console.log('  其他玩家在浏览器地址栏输入上面的「局域网访问」地址加入。');
 console.log('  停止请在终端按 Ctrl+C。');
 console.log('==========================================');
+  if (process.env.MF_OPEN_BROWSER === '1' && process.platform === 'win32') {
+    const url = `http://localhost:${port}`;
+    try {
+      const browser = spawn('cmd.exe', ['/d', '/c', 'start', '', url], {
+        detached: true, stdio: 'ignore', windowsHide: true,
+      });
+      browser.unref();
+    } catch (error) {
+      console.error('无法自动打开浏览器，请手动访问 ' + url + '：' + error.message);
+    }
+  }
 }
 
 function listenOnAvailablePort(port) {

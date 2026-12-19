@@ -2,9 +2,9 @@
 
 ## Windows startup
 
-1. Install Node.js 18 or later (first run only).
-2. Double-click `launch.cmd` in the project root.
-3. Open `http://localhost:8080` in Chrome or Edge. Keep the command window open while playing; close it or press Ctrl+C to stop the server.
+1. Double-click `launch.cmd` in the project root.
+2. If Node.js 18 or later is not available, the launcher shows a prompt and automatically downloads the official Node.js LTS Windows x64 runtime into the ignored `runtime/node/` folder.
+3. The launcher starts `server.mjs`; once the server is ready it automatically opens `http://localhost:8080` (or the next free port) in the default browser. Keep the command window open while playing; close it or press Ctrl+C to stop the server.
 
 The launcher runs the bundled `server.mjs` directly. You do not need to run `npm install`.
 
@@ -210,7 +210,7 @@ AI 从基础的找掩体、投雷和定点射击，扩展为按难度使用不�
 
 ### 从 Git 源码运行
 
-需要 Node.js 18 或更高版本。游戏模块必须由 HTTP 服务提供，不能直接双击 `index.html`：
+Windows 用户可以直接双击 `launch.cmd`：脚本会检查 Node.js 18 或更高版本，缺失时提示并从 Node.js 官方网站自动下载官方 LTS 运行时到被 Git 忽略的 `runtime/node/`，随后启动服务器并自动打开浏览器。游戏模块必须由 HTTP 服务提供，不能直接双击 `index.html`。也可以手动运行：
 
 ```bash
 node server.mjs
@@ -291,7 +291,7 @@ js/keybinds.js / wheel.js / zoneDial.js
 js/audio.js                    全程序化 Web Audio 音效与环境循环
 ```
 
-Git 源码仓库不提交 Node.js 二进制、`runtime/` 或 `node_modules/`。如需制作免安装的 Windows x64 包，应把运行时、启动器和许可文本放入 GitHub Release 附件，而不是普通源码提交。
+Git 源码仓库不提交 Node.js 二进制、`runtime/` 或 `node_modules/`。`launch.cmd` 会在首次缺少运行环境时自动下载 Node.js 官方 LTS Windows x64 包并校验 SHA-256；下载内容保存在本机的 `runtime/node/`，不会进入 Git 提交。若制作离线免安装的 Windows x64 包，则应把运行时、启动器和许可文本放入 GitHub Release 附件，而不是普通源码提交。
 
 ## 验证状态与已知限制
 
@@ -319,7 +319,7 @@ Git 源码仓库不提交 Node.js 二进制、`runtime/` 或 `node_modules/`。�
 ## 致谢
 
 - Three.js，本地固定版本 r169。
-- Node.js，用于零依赖联机服务器；Windows 便携二进制不属于 Git 源码树。
+- Node.js，用于零依赖联机服务器；源码仓库不提交 Windows 便携二进制，启动脚本会在需要时自动下载官方 LTS 运行时。
 - OPUS 5.5-COD 原始快照提供的基础战役、四种多人玩法、武器框架和程序化美术方向。
 
 原始快照 README 记录的实机视频：[Bilibili BV1poaP6YEKy](https://www.bilibili.com/video/BV1poaP6YEKy)。
