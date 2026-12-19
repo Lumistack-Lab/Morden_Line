@@ -525,8 +525,10 @@ html, body { position: fixed; inset: 0; }
 
 .knifeEntry{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;text-align:left;color:var(--acc)}.knifeGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(166px,1fr));gap:10px;overflow:auto;min-height:60px;margin:16px 0;padding:4px 8px}
 .knifeGrid button{color:#eaf0f4;background:linear-gradient(145deg,#0b121bd9,var(--a));border:1px solid #39434b;padding:10px;cursor:pointer;font:600 14px system-ui;text-align:left}.knifeGrid svg{width:100%;max-height:68px;display:block}.knifeGrid button:hover,.knifeGrid [aria-pressed=true]{outline:1px solid var(--c);border-color:var(--b)}.bladeApply{align-self:flex-end}
-#scope.heavyGlass .scope-dot{display:none}#scope.heavyGlass .scope-hole{box-shadow:0 0 0 220vmax #010304,inset 0 0 32px 16px #050908b0;border:2px solid #000}
-#scope.heavyGlass:after{content:attr(data-magnification);position:absolute;top:69%;left:50%;font:600 13px monospace;letter-spacing:2px;color:#080d0caa;transform:translateX(-50%)}
+#scope.heavyGlass{--arm:47vmin;--ret:#070707}
+#scope.heavyGlass .scope-dot{display:none}
+#scope.heavyGlass .scope-hole{width:94vmin;height:94vmin;border:2px solid #050505;box-shadow:0 0 0 220vmax #000,inset 0 0 1vmin .25vmin #000,inset 0 0 4vmin 1.3vmin #0009}
+#scope.heavyGlass .scope-hole:before{content:"";position:absolute;inset:0;border:1px solid #b6cacf22;border-radius:50%;background:radial-gradient(circle,transparent 70%,#0b151f33 87%,#0009)}
 #scope.heavyGlass .scope-reticle{transition:filter .08s}#scope.unsteady .scope-reticle{filter:blur(1px);opacity:.78}#hitmarker.awpConfirmed i{background:#ffdf8e!important;box-shadow:0 0 6px #ff8f4a}
 
 .ops{align-self:center;margin:auto;width:min(92%,760px);max-height:94%;overflow:auto;background:#0b1319ee;border:1px solid #3e545f;padding:clamp(16px,3vw,35px)}
@@ -544,3 +546,11 @@ html, body { position: fixed; inset: 0; }
 #scope.reflex .scope-hole{width:43vh;height:43vh;box-shadow:0 0 0 5px #141d20b8,inset 0 0 16px 1px #19363550}
 #scope.reflex .scope-reticle{display:none}
 #scope.reflex .scope-dot{box-shadow:0 0 6px #ff6636;background:#ff553c}
+/* Keep two-finger motion inside the current gunsmith panel. */
+#menu>.screen:has(>[data-workbench]){overflow:clip;overscroll-behavior:none}
+#menu .bench{min-height:0;min-width:0;overflow:hidden;grid-template-rows:auto minmax(0,1fr) auto auto}
+.bench nav,.bench aside,.bench article,.bench-parts{overscroll-behavior:contain;min-width:0}
+.bench-parts{min-height:0;overflow-y:auto;flex:1 1 auto}
+.bench-filter,.bench-help{flex:none}
+.bench-stage{min-height:0;overflow:hidden}
+@media(max-width:490px){#menu .bench{grid-template-rows:auto minmax(68px,20vh) minmax(0,1fr) auto auto}.bench-help{max-height:8vh;overflow:auto}}

@@ -20,9 +20,11 @@ test('reload signatures vary by feed; insertion is not the same event as cycling
  const ws={w,state:'reload',stateT:1.8,stateDur:2,game:{audio:{reload(){}}},reloadStage:0};
  motion.advanceReload(ws,{});assert.equal(w.mag,8);assert.equal(w.reserve,0);assert.equal(ws.state,'reload');ws.stateT=2.1;motion.advanceReload(ws,{});assert.equal(w.mag,8);assert.equal(ws.state,'idle');
 });
-test('AWP toggles two zoom levels, unscopes to cycle then resumes prior level',()=>{
- const ws=Object.create(WeaponSystem.prototype);Object.assign(ws,{slots:[{id:'awp',stats:{zoom:6},info:{optic:'sniper'}}],cur:0,owner:{},game:{audio:{click(){}}},cycleT:0,state:'idle'});
- assert.equal(typeof ws.aimInput,'function');assert.ok(ws.aimInput({adsPressed:true}));const z=ws.zoomPower;assert.ok(ws.aimInput({adsPressed:true}) && ws.zoomPower>z);ws.cycleT=1;assert.ok(!ws.aimInput({}));ws.cycleT=0;assert.ok(ws.aimInput({}));assert.ok(!ws.aimInput({adsPressed:true}));
+test('hold or toggle aim stays up through the bolt cycle; B changes magnification',()=>{
+ const ws=Object.assign(Object.create(WeaponSystem.prototype),{slots:[{id:'awp',stats:{zoom:6},info:{optic:'sniper'}}],cur:0,game:{settings:{},audio:{click(){}}},cycleT:1,state:'idle'});
+ assert.ok(ws.aimInput({ads:true}));assert.equal(ws.zoomPower,3.2);assert.ok(ws.toggleOptic());assert.equal(ws.zoomPower,8);assert.ok(!ws.aimInput({}));
+ for(const id of ['awp','m4']){ws.w.id=id;ws.game.settings.toggleAim=true;assert.ok(ws.aimInput({adsPressed:true}));assert.ok(ws.aimInput({}));assert.ok(!ws.aimInput({adsPressed:true}));}
+
 });
 
 import {NetPlayer} from '../js/netplayer.js';
@@ -31,4 +33,10 @@ test('remote blade swaps are reversible and ignore unknown appearance keys',()=>
  assert.equal(typeof remote.syncBlade,'function');remote.syncBlade('k45');assert.equal(remote.model.gun.visible,false);
  const old=remote.blade;remote.syncBlade('k45');assert.equal(old,remote.blade);
  remote.syncBlade('invalid');assert.equal(remote.model.gun.visible,true);assert.equal(old.parent,null);
+});
+test('knife edge points up and forward, with opposite cuts and stable recovery',()=>{
+ const ws={knifeRig:new THREE.Group(),state:'idle',stateDur:.39,stateT:0,bladeEquipped:true,bobPhase:0};
+ const tip=()=>{blade.poseBlade(ws,.01);return ws.knifeRig.localToWorld(new THREE.Vector3(.3,0,0));};
+ const rest=tip(),axis=rest.clone().sub(ws.knifeRig.position);assert.ok(axis.y>.12&&axis.z<-.15);
+ for(const backhand of [false,true]){Object.assign(ws,{state:'melee',backhand,stateT:.07});const a=tip();ws.stateT=.17;const b=tip();assert.ok((b.x-a.x)*(backhand?1:-1)>.22);ws.stateT=.39;assert.ok(tip().distanceTo(rest)<.001);}
 });

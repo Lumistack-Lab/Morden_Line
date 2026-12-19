@@ -192,7 +192,7 @@ for (const row of ROSTER) {
   if (!legacy) slots.push('kit');
   const sockets=socketsFor(family,id,model,fire);
   const [ammo,target,trajectory,lockTime,blastRadius]=payloads[id] || [family==='SG'?'buck':'ball'];
-  const sound=['ak','qbz03'].includes(id)?'rifle_heavy':pistol && near>=50?'pistol_heavy':voice;
+  const sound=id==='awp'?'awp':['ak','qbz03'].includes(id)?'rifle_heavy':pistol && near>=50?'pistol_heavy':voice;
   catalog[id]={id,ref,legacy,family,name,cls,type,slot,model,role,weight,slots,sockets,
     ammo,target,trajectory,lockTime,blastRadius,dmg:[near,far],range:[start,end],rpm,mag,reserve,reload,ads:ms/1000,
     recoil:[v/100,h/100],spread:hip/10,mobility:speed/100,fire,headMul:id==='f2000'?1.32:headMul,sound,sprintFire:ms*.00078,suppressed,

@@ -88,7 +88,13 @@ export class Menu {
     this.el.addEventListener('pointerdown', e => { if (this.screen==='gunsmith' && e.target.closest('.bench-stage') && !e.target.closest('button')) { drag = { x: e.clientX, y: e.clientY }; this.gunSpin = false; } });
     window.addEventListener('pointermove', e => { if (drag) { this.gunRotY += (e.clientX - drag.x) * 0.01; this.gunRotX = Math.max(-0.6, Math.min(0.6, this.gunRotX + (e.clientY - drag.y) * 0.006)); drag.x = e.clientX; drag.y = e.clientY; } });
     window.addEventListener('pointerup', () => { drag = null; });
-    this.el.addEventListener('wheel', e => { if(this.screen==='gunsmith' && e.target.closest('.bench-stage')) { this.gsZoom = Math.max(.8, Math.min(4.2,(this.camTarget.pos.z||2) + Math.sign(e.deltaY) * 0.1)); this.camTarget.pos.z = this.gsZoom; } }, { passive: true });
+    this.el.addEventListener('wheel', e => {
+      if(this.screen!=='gunsmith'||!e.target.closest('.bench-stage')||e.ctrlKey)return;
+      e.preventDefault();
+      const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?240:1);
+      this.gsZoom=Math.max(.8,Math.min(4.2,this.camTarget.pos.z+Math.max(-.16,Math.min(.16,dy*.001))));
+      this.camTarget.pos.z=this.gsZoom;
+    }, { passive:false });
     // 局域网联机：对局控制信号（任何界面下收到即开局）
     game.net.on('start', cfg => this.game.startGame('net', cfg));
     game.net.on('err', msg => { if (this.screen === 'netLobby' || this.screen === 'netRoom') this.showNetMsg(msg); });
@@ -350,7 +356,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.2.0 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.2.1 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r, '[data-a]', el => {
       const a = el.dataset.a;
@@ -922,6 +928,7 @@ export class Menu {
         ${rng('sens', '鼠标灵敏度', 0.2, 3, 0.05, fmts.sens)}
         ${rng('adsSens', '开镜灵敏度倍率', 0.3, 1.5, 0.05, fmts.adsSens)}
         ${rng('volume', '主音量', 0, 1, 0.01, fmts.volume)}
+        <div class="set-row"><span>瞄准方式</span><div class="seg" data-t="toggleAim"><div data-v="0" class="${S.toggleAim?'':'sel'}">长按瞄准</div><div data-v="1" class="${S.toggleAim?'sel':''}">切换瞄准</div></div></div>
         ${tog('invertY', '反转 Y 轴')}
         ${tog('voice', '语音播报')}
         <div class="set-row"><span>播报音色</span><div class="voiceSelect"><select aria-label="播报音色" data-bank><option value="field">前线 · 沉稳男声</option><option value="tower">塔台 · 清晰女声</option></select><button type="button" class="btn ghost small" data-listen>试听</button></div></div>

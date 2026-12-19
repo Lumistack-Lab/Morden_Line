@@ -1,5 +1,5 @@
 import {acoustics,warmth,updateLock,hideDevice,updateDevices,pointOf} from './devices.js';
-import { buildBlade, finish, poseBlade } from './blade.js';
+import { buildBlade, buildGrip, finish, poseBlade } from './blade.js';
 import { advanceReload, reloadPose, reloadSpec, rigGun, resetRig } from './motion.js';
 // 玩家武器系统 + 第一人称视图模型
 import * as THREE from 'three';
@@ -49,11 +49,15 @@ export class WeaponSystem {
   get factoryScope(){return this.w?.id==='awp' && this.w.info.optic==='sniper' && !this.w.att?.optic;}
   get viewOptic(){return this.w?.alt ? this.w.stats.altOptic : this.w?.info.optic;}
   toggleOptic(){
+    if(this.factoryScope && !this.bladeEquipped && this.state==='idle'){
+      this.scopeStage=this.scopeStage===2?1:2;
+      this.game.audio.click(this.scopeStage===2?1430:910,.045,.13);return true;
+    }
     if(!this.w?.stats.altOptic || this.bladeEquipped || this.state!=='idle')return false;
     this.w.alt=!this.w.alt;this.scopeStage=0;
     this.game.audio.click(this.w.alt?850:1320,.05,.13);return true;
   }
-  clearZoom(){this.mark=null;this.lockProgress=0;this.scopeStage=0;this.adsT=0;this.game.scopeState=null;}
+  clearZoom(){this.aimLatched=false;this.mark=null;this.lockProgress=0;this.scopeStage=0;this.adsT=0;this.game.scopeState=null;}
   get zoomPower(){
     if(this.bladeEquipped)return 1;
     if(this.w?.alt)return this.w.stats.altZoom;
@@ -61,13 +65,12 @@ export class WeaponSystem {
     return this.w?.stats.zoom || 1;
   }
   aimInput(input){
-    if(this.bladeEquipped || ['melee','throw','cook','use','switch','reload'].includes(this.state)){this.scopeStage=0;return false;}
-    if(!this.factoryScope)return !!input.ads;
-    if(input.adsPressed){
-      this.scopeStage=((this.scopeStage||0)+1)%3;
-      this.game.audio.click(this.scopeStage===2?1430:910,.045,.13);
+    if(this.bladeEquipped || ['melee','throw','cook','use','switch','reload'].includes(this.state)){
+      this.aimLatched=false;return false;
     }
-    return !!this.scopeStage && this.cycleT<=0;
+    if(!this.game.settings?.toggleAim){this.aimLatched=false;return !!input.ads;}
+    if(input.adsPressed)this.aimLatched=!this.aimLatched;
+    return !!this.aimLatched;
   }
   confirmAWP(head){
     if(performance.now()-(this.lastConfirm??-1000)<90)return;
@@ -81,10 +84,11 @@ export class WeaponSystem {
     const entry=finish(skin);if(this.knife && entry.id===this.skinId)return;
     if(!this.knifeRig){
       this.knifeRig=new THREE.Group();this.pivot.add(this.knifeRig);this.knifeRig.visible=false;
-      const glove=this.buildNadeHand();glove.position.set(.019,-.02,.015);glove.rotation.z=-.62;this.knifeRig.add(glove);
+      this.knifeArm=buildGrip(this.knifeRig,mat('glove'),mat(this.game.playerSleeve||'fab_ally'));
+      this.pivot.add(this.knifeArm);
     }
     this.skinId=entry.id;this.knife?.userData.dispose();this.knife=buildBlade(entry.id);
-    this.knife.rotation.set(.15,2.11,-.08,'YXZ');this.knife.position.set(-.01,.027,-.072);this.knife.scale.setScalar(1.15);this.knifeRig.add(this.knife);
+    this.knife.position.set(.082,0,0);this.knifeRig.add(this.knife);
   }
   drawBlade(){
     if(this.state==='throw'||this.state==='melee'||this.bladeEquipped)return;
@@ -147,7 +151,7 @@ export class WeaponSystem {
   showCurrent() {
     this.bladeEquipped=false;this.reloadSeq=null;this.clearZoom();
     this.cycleT=this.w?.remainingCycle??0;this.cool=this.w?.remainingCool??0;
-    if(this.knifeRig)this.knifeRig.visible=false;
+    if(this.knifeRig)this.knifeArm.visible=this.knifeRig.visible=false;
     this.sprintWait=0;this.pendingTap=false;this.flashT=0;
     this.burstLeft=0; this.burstGap=0; this.lastShot=-Infinity; this.shotsInRow=0;
     this.slots.forEach((s, i) => { if (i === this.cur) { if (!s.group.parent) this.holder.add(s.group); } else if (s.group.parent) this.holder.remove(s.group); hideDevice(s); });
@@ -247,8 +251,8 @@ export class WeaponSystem {
     const wantAds=this.aimInput(input) && !sprinting;
     if(st.lockTime)updateLock(this,dt,wantAds);
     updateDevices(this,dt);
-    const aimTime=this.factoryScope?Math.max(.19,st.ads*.52):st.ads;
-    this.adsT=clamp(this.adsT+(wantAds?dt/aimTime:-dt/(aimTime*.78)),0,1);
+    const aimTime=st.ads;
+    this.adsT=clamp(this.adsT+(wantAds?dt/aimTime:-dt/(aimTime*.8)),0,1);
     this.sprintT = damp(this.sprintT, sprinting ? 1 : 0, 10, dt);
     // 射击
     const burst=st.fire==='burst';
@@ -298,7 +302,7 @@ export class WeaponSystem {
     const condition=(this.w.braced?.73:1)*(1+Math.max(0,(this.w.heat||0)-.6)*.44);
     if (!precision) return lerp(hip,ads,this.adsT)*condition;
     // 镜片显现时不再混入腰射散布；镜心不吸附目标。精确类急速补射会有额外散布。
-    const steady=pl.onGround && spd<(this.w.id==='awp' ? .52 : .18) && !pl.sliding && !pl.ride;
+    const steady=pl.onGround && spd<.18 && !pl.sliding && !pl.ride;
     const recovery=st.fire==='bolt' ? 0 : Math.max(0,1-(performance.now()-this.lastShot)/410);
     const cone=(steady?0:ads+(pl.onGround?0:.65))+recovery*st.recoilV*.105;
     return lerp(hip,cone,Math.min(1,this.adsT/.85))*condition;
@@ -357,10 +361,6 @@ export class WeaponSystem {
       if (game.onNetShot) game.onNetShot(origin, fwd, rHit ? Math.min(600, rHit.t) : 60, st);
     }
     // 特效
-    if(w.id==='awp'){
-      this.adsT=0;game.scopeState=null;this.sprintT=0;this.vmKick+=.054;
-      if(!st.suppressed){game.audio.tone(87,.32,.19,'triangle',null,.2);game.audio.tone(46,.49,.18,'sine',null,.3);}
-    }
     this.flashT = st.flashHide?0:st.suppressed?.012:.035;
     if (!st.suppressed && !st.flashHide) game.effects.flashLight(muzzleW, 0xffb060, 4, 0.05, 8);
     if (st.type !== 'launcher' && st.type !== 'shotgun') {

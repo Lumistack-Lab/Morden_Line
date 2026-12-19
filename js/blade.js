@@ -60,16 +60,58 @@ export function buildBlade(id,detailed=true){
   root.userData.dispose=()=>{root.removeFromParent();root.traverse(o=>o.geometry?.dispose());map?.dispose();for(const m of [face,edge,accent,wrap])m.dispose();};
   return root;
 }
+// The fist and blade share a grip axis (+X). The sleeve pivots separately at the wrist.
+export function buildGrip(hand,glove,sleeve){
+  const arm=new THREE.Group();arm.visible=false;
+  const pad=(x,y,z,rx,ry,rz,roll=0)=>{
+    const o=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),glove);
+    o.position.set(x,y,z);o.scale.set(rx,ry,rz);o.rotation.z=roll;hand.add(o);
+  };
+  pad(-.006,-.008,-.024,.061,.044,.034);
+  for(let i=0;i<4;i++){
+    const x=.042-i*.028;
+    pad(x,-.028,.002,.016,.024,.032);
+    pad(x,-.006,.022,.015,.032-i*.002,.016);
+  }
+  pad(.018,.025,.025,.045,.019,.018,.24);
+  pad(-.026,-.026,-.016,.044,.04,.039);
+  for(const [r,R,len,y,material] of [[.039,.062,1,-.5,sleeve],[.047,.048,.13,-.064,glove]]){
+    const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,R,len,14),material);
+    mesh.position.y=y;arm.add(mesh);
+  }
+  arm.userData.up=new THREE.Vector3(0,1,0);arm.userData.dir=new THREE.Vector3();return arm;
+}
+// Cock, cut through the aim line at the hit frame, follow through, settle.
+const cuts=[
+ [[.28,-.106,-.31,.94,.78,-.36],[.041,-.058,-.508,2.02,.18,-.6],[-.174,-.152,-.42,2.69,-.26,-.81]],
+ [[-.115,-.194,-.35,2.61,-.13,.68],[.014,-.105,-.525,1.58,.31,.66],[.265,-.065,-.36,.78,.57,.24]]
+];
+const ease=x=>x*x*(3-2*x);
 export function poseBlade(ws,dt){
-  const hand=ws.knifeRig,slash=ws.state==='melee',holding=ws.bladeEquipped;
+  const hand=ws.knifeRig,arm=ws.knifeArm,slash=ws.state==='melee';
   if(!hand)return;
-  hand.visible=slash||holding&&!['cook','throw','use'].includes(ws.state);
+  hand.visible=slash||ws.bladeEquipped&&!['cook','throw','use'].includes(ws.state);
+  if(arm)arm.visible=hand.visible;
   if(!hand.visible)return;
-  const t=Math.min(1,ws.stateT/ws.stateDur||0),s=slash?Math.sin(Math.PI*t):0,phase=slash?Math.sin(Math.PI*Math.min(1,t*1.44)):0;
-  const pull=ws.state==='switch'?1-t:0;
-  const flip=ws.backhand?-1:1;
-  hand.position.set(.167-.31*phase+.008*Math.sin(ws.bobPhase),-.151+.065*s-.18*pull+.01*Math.cos(ws.bobPhase),-.39-.17*s);
-  hand.rotation.set(-.16+flip*s*.7,.65-1.16*phase,-.16+s*.54*flip+pull*.5,'YXZ');
+  const phase=ws.bobPhase||0,run=ws.sprintT||0;
+  const rest=[.178+.006*Math.sin(phase),-.174+.006*Math.cos(phase)-.026*run,-.365,2.04+.09*run,.79-.21*run,-.2];
+  const pull=ws.state==='switch'?ease(1-Math.min(1,ws.stateT/ws.stateDur)):0;
+  let from=rest,to=rest,f=0;
+  if(slash){
+    const [wind,hit,end]=cuts[ws.backhand?1:0],t=ws.stateT,impact=.115;
+    if(t<.058){to=wind;f=ease(t/.058);}
+    else if(t<impact){from=wind;to=hit;f=((t-.058)/.057)**1.6;}
+    else if(t<.192){from=hit;to=end;f=1-((.192-t)/.077)**2;}
+    else {from=end;f=ease(Math.min(1,(t-.192)/(ws.stateDur-.192)));}
+  }
+  const at=i=>from[i]+(to[i]-from[i])*f;
+  hand.position.set(at(0)+pull*.06,at(1)-pull*.23,at(2)+pull*.08);
+  hand.rotation.set(at(5)-pull*.35,at(3),at(4)-pull*.66,'YZX');
+  if(arm){
+    arm.position.set(-.027,-.028,-.018).applyQuaternion(hand.quaternion).add(hand.position);
+    const {dir,up}=arm.userData;dir.set(.32,-.43,.035).sub(arm.position);
+    arm.scale.y=dir.length();arm.quaternion.setFromUnitVectors(up,dir.normalize().negate());
+  }
 }
 export function bladeDrawer(menu,ci){
   const c=menu.game.profile.classes[ci];let current=finish(c.blade);

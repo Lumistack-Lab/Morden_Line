@@ -37,6 +37,9 @@ try{
  await page.locator('[data-finish=k45]').click();await page.locator('.bladeApply').click();
  assert.equal(await page.evaluate(()=>game.profile.classes[game.menu.selClass].blade),'k45');
  await page.locator('[data-g=primary]').click();assert.equal(await page.locator('[data-workbench]').count(),1);
+ const stage=page.locator('.bench-stage');await stage.hover();await page.mouse.wheel(14,95);
+ await page.waitForFunction(()=>game.menu.camTarget.pos.z>2);
+ assert.equal(await page.locator('#menu>.screen').evaluate(el=>el.scrollTop+el.scrollLeft),0);
  const original=await page.evaluate(()=>JSON.stringify(game.profile.classes[game.menu.selClass].patt));
  if(process.env.MF_CAPTURE){
    await page.setViewportSize({width:1350,height:810});await page.waitForTimeout(1500);
@@ -48,6 +51,7 @@ try{
  await page.locator('[data-bay=optic]').click();await page.locator('[data-part]:not([disabled])').first().click();
  await page.locator('[data-save-kit]').click();assert.ok(await page.evaluate(()=>game.profile.classes[game.menu.selClass].patt.optic));
  await page.evaluate(()=>game.menu.showSettings('main'));
+ await page.locator('[data-t=toggleAim] [data-v="1"]').click();
  await page.evaluate(()=>speechSynthesis.getVoices());await page.waitForTimeout(350);
  const voices=await page.evaluate(()=>speechSynthesis.getVoices().filter(v=>v.lang.startsWith('zh')).map(v=>v.name));
  await page.locator('[data-bank]').selectOption('tower');await page.locator('[data-a=back]').click();
@@ -55,6 +59,7 @@ try{
  const checkpoint=await page.evaluate(()=>({profile:game.profile,binds:game.settings.binds,voice:game.settings.voiceBank}));
  await page.reload();await page.waitForFunction(()=>window.game?.state==='menu',null,{timeout:48000});
  const restored=await page.evaluate(()=>({profile:game.profile,binds:game.settings.binds,voice:game.settings.voiceBank}));
+ assert.ok(await page.evaluate(()=>game.settings.toggleAim));await page.evaluate(()=>{game.settings.toggleAim=false;});
  assert.deepEqual(restored,checkpoint);console.log('legacy → save → reload: profile, blade, loadout, custom shortcuts and voice match');
  for(const size of [{width:800,height:510},{width:1280,height:720}]){
    await page.setViewportSize(size);
@@ -137,8 +142,8 @@ try{
    reset();p.hp=p.maxHp;equip('m4');
    step({blade:true});for(let j=0;j<17;j++)step();step({fire:true});const knife=w.knifeRig.visible&&!w.holder.visible&&w.state==='melee';
    for(let j=0;j<40;j++)step();step({slot1:true});for(let j=0;j<36;j++)step();
-   const result=order(g,'/weapon awp');for(let j=0;j<32;j++)step();step({adsPressed:true});for(let j=0;j<33;j++)step();const scope=[g.scopeState,w.zoomPower];
-   step({adsPressed:true});step();scope.push(w.zoomPower);step({fire:true,firePressed:true});const cycle=w.cycleT;
+   g.settings.toggleAim=true;const result=order(g,'/weapon awp');for(let j=0;j<32;j++)step();step({adsPressed:true});advance(60);const scope=[g.scopeState,w.zoomPower];
+   step({changeOptic:true});step();scope.push(w.zoomPower);step({fire:true,firePressed:true});const cycle=w.cycleT;advance(8);if(g.scopeState!=='sniper'||w.adsT<.99)throw Error('开火退镜');g.settings.toggleAim=false;
    for(let j=0;j<112;j++)step();step({reloadPressed:true});for(let j=0;j<50;j++)step();const hand=w.w.rig.active;for(let j=0;j<260;j++)step();const reloaded=w.w.mag===w.w.stats.mag;
    p.lethal={id:'frag',name:'破片',count:2,max:2};step({lethalPressed:true});step({fire:true,firePressed:true});for(let j=0;j<40;j++)step({fire:true});
    const pin=document.querySelector('#pinTimer b').textContent,arc=g.throwArc.points;step();const fuse=g.projectiles.at(-1)?.fuse;
