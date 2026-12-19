@@ -146,7 +146,7 @@ const GradeShader = {
 class Game {
   constructor() {
     const storedSettings = readJSON('mf_settings', {});
-    this.settings = Object.assign({ sens: 1.0, adsSens: 0.9, fov: 78, quality: 'high', volume: 0.8, voice: true, invertY: false, showFps: true, damageNumbers: true, renderScale: 1, frameLimit: 0, buttonScale: 1, weaponNamesFull: false, binds: { ...DEFAULT_BINDS } }, storedSettings && typeof storedSettings === 'object' ? storedSettings : {});
+    this.settings = Object.assign({ sens: 1.0, adsSens: 0.9, fov: 78, quality: 'high', volume: 0.8, voice: true, invertY: false, showFps: true, damageNumbers: true, renderScale: 1, frameLimit: 0, buttonScale: 1, weaponNamesFull: false, crosshairSize: 9, crosshairGap: 4, crosshairThickness: 2, crosshairColor: '#ffffff', binds: { ...DEFAULT_BINDS } }, storedSettings && typeof storedSettings === 'object' ? storedSettings : {});
     this.settings.renderScale = Math.max(0.5, Math.min(1, Number(this.settings.renderScale) || 1));
     this.settings.buttonScale = Math.max(0.75, Math.min(1.25, Number(this.settings.buttonScale) || 1));
     this.settings.frameLimit = [0, 30, 60, 90, 120, 144, 165, 240].includes(Number(this.settings.frameLimit)) ? Number(this.settings.frameLimit) : 0;

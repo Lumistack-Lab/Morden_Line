@@ -57,7 +57,7 @@ export class NetMatch extends MPMatch {
     if (this.type === 'dom') this.flags = def ? this.initFlags() : null;
     const mname = { tdm: '团队死斗', dom: '占领', ffa: '自由混战' }[this.type];
     game.hud.reset();
-    game.hud.announce(mname, `局域网 · ${def.name} · ${this.ffa ? '率先达到 ' + this.scoreLimit + ' 次击杀' : '目标分数 ' + this.scoreLimit}`, 4);
+    game.hud.announce(mname, '\u5c40\u57df\u7f51 \u00b7 ' + def.name + ' \u00b7 \u5bf9\u5c40\u7ed3\u675f\u65f6\u95f4\u4ee5\u5012\u8ba1\u65f6\u4e3a\u51c6', 4);
     game.audio.say(mname + '，行动开始');
     this.updateStreakHUD();
     // 向别人通报自己的出生点，远端立即渲染
@@ -243,7 +243,6 @@ export class NetMatch extends MPMatch {
         const victimEnt = this.players.get(m.v.c) || Object.assign(Object.create(null), { pos: pl.pos.clone() });
         this.playerKill(victimEnt, m.w, m.h, m.i || {});
 
-        if (this.ffa && pl.stats.kills >= this.scoreLimit) this.end(pl);
       }
     }
     const vnp = this.players.get(m.v.c);
@@ -547,10 +546,6 @@ export class NetMatch extends MPMatch {
     if (this.flags) for (const f of this.flags) markers.push({ id: 'f' + f.name, pos: f.pos.clone().setY(f.mesh.position.y + 3.6), label: f.name, cls: 'flag ' + (f.owner === pl.team ? 'ally' : f.owner ? 'enemy' : 'neutral') });
     game.hud.setMarkers(markers);
     // 结束
-    if (!this.ffa) {
-      if (this.scores.A >= this.scoreLimit) this.end('A');
-      else if (this.scores.B >= this.scoreLimit) this.end('B');
-    }
     if (this.timeLeft <= 0) {
       if (this.ffa) { const all = this.ranking(); this.end(all[0].e); }
       else this.end(this.scores.A > this.scores.B ? 'A' : this.scores.B > this.scores.A ? 'B' : 'draw');
@@ -593,7 +588,7 @@ export function buildNetCfg(room, o) {
   const bots = [];
   const v = Number(o.diff ?? 1);
   const diff = Number.isFinite(v) ? clamp(Math.trunc(v),-1,4) : 1;
-  const aiN = o.mode === 'ffa' && diff !== -1 ? Math.max(0,Math.min(12,Math.trunc(+o.ai || 0))) : 0;
+  const aiN = o.mode === 'ffa' && diff !== -1 ? Math.max(0,Math.min(2147483647,Math.trunc(+o.ai || 0))) : 0;
   const pool = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   for (let i = 0; i < aiN; i++) bots.push({ c: 'ai:'+i, n: pool[i % pool.length], t: 'F' + i, s: 'enemy', d: diff });
   const hostCid = ((room.players || []).find(p => p.h) || {}).c ?? null;

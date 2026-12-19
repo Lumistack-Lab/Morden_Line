@@ -15,7 +15,7 @@ export class Player {
     this.vel = new THREE.Vector3();
     this.yaw = opts.yaw || 0; this.pitch = 0;
     this.maxHp = 100; this.hp = 100; this.alive = true;
-    this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sprinting = false; this.sliding = false; this.slideT = 0;
+    this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sprinting = false; this.sprintFov = 0; this.sliding = false; this.slideT = 0;
     this.onGround = true; this.eyeH = 1.62; this.eyeSmooth = this.pos.y + 1.62;
     this.dmgT = 99; this.shakeT = 0; this.shakeAmt = 0; this.punchV = 0; this.landDip = 0;
     this.stepDist = 0; this.revealT = 0;
@@ -431,7 +431,8 @@ export class Player {
     const zoom = lerp(1, ws.w ? ws.w.stats.zoom : 1, ws.adsT * ws.adsT);
     const base = this.game.settings.fov;
     const f = 2 * Math.atan(Math.tan(base * DEG / 2) / zoom) / DEG;
-    cam.fov = f + (this.sprinting ? 4 : 0) * (1 - ws.adsT);
+    this.sprintFov = damp(this.sprintFov, this.sprinting ? 4 : 0, 8, dt);
+    cam.fov = f + this.sprintFov * (1 - ws.adsT);
     cam.updateProjectionMatrix();
     this.game.audio.setListener(cam.position, this.yaw);
   }

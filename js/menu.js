@@ -390,9 +390,9 @@ export class Menu {
           <div class="lobby-col" style="flex:1;max-width:460px">
             <div class="panel"><div class="opts">
               <div>AI 强度</div>${seg('diff', AI_LEVELS.map(a=>a[0]),AI_LEVELS.map(a=>a[1]))}<div></div><div class="ai-help">${aiHelp(L.diff)}</div>
-              <div class="tm-only">${num('allies', 0, 10, '队友 AI')}</div>
-              ${num('enemies', 0, 20, '敌人 AI')}
-              ${num('time', 1, 60, '时间限制')}
+              <div class="tm-only">${num('allies', 0, 2147483647, '队友 AI')}</div>
+              ${num('enemies', 0, 2147483647, '敌人 AI')}
+              ${num('time', 0, 60, '时间限制')}
               <div>胜利条件</div><div id="limitTxt" style="color:var(--acc)"></div>
             </div></div>
             <div class="panel">
@@ -408,8 +408,7 @@ export class Menu {
         </div>
       </div>`, 'solid', 'lobby');
     const upd = () => {
-      const lim = L.mode === 'dom' ? '先达到 200 分' : L.mode === 'ffa' ? '先达到 25 击杀' : '先达到 50 击杀';
-      r.querySelector('#limitTxt').textContent = `${lim}，或时间结束时领先`;
+      r.querySelector('#limitTxt').textContent = '\u4ec5\u5728\u5bf9\u5c40\u65f6\u95f4\u7ed3\u675f\u65f6\u7ed3\u7b97\u80dc\u8d1f';
       r.querySelectorAll('.tm-only').forEach(e => e.style.opacity = L.mode === 'ffa' ? 0.3 : 1);
       const allies = r.querySelector('.lobby-num[data-k=allies]');
       if (allies) allies.disabled = L.mode === 'ffa';
@@ -419,19 +418,27 @@ export class Menu {
     this.on(r, '.mapc', el => { L.map = el.dataset.map; r.querySelectorAll('.mapc').forEach(d => d.classList.toggle('sel', d === el)); });
     r.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => { L[sg.dataset.k] = +d.dataset.v; if(sg.dataset.k==='diff') r.querySelector('.ai-help').textContent=aiHelp(L.diff); sg.querySelectorAll('div').forEach(x => x.classList.toggle('sel', x === d)); })));
     r.querySelectorAll('.lobby-num').forEach(inp => {
-      const apply = () => {
-        const n = Math.round(Number(inp.value));
-        if (!Number.isFinite(n)) return;
-        L[inp.dataset.k] = Math.max(+inp.min, Math.min(+inp.max, n));
-        inp.value = L[inp.dataset.k];
+      // Preserve the user's edit while typing; normalize after leaving the field.
+      inp.addEventListener('change', () => {
+        const key = inp.dataset.k;
+        const entered = inp.value.trim();
+        let n = entered === '' ? 0 : Number(entered);
+        if (!Number.isFinite(n)) { inp.value = String(L[key]); return; }
+        n = Math.trunc(n);
+        if (key === 'time' && n === 0) {
+          n = 1;
+          this.game.hud.popup('\u5bf9\u5c40\u65f6\u95f4\u4e0d\u80fd\u4e3a 0\uff0c\u5df2\u6539\u4e3a 1 \u5206\u949f', '#fc9');
+        }
+        L[key] = Math.max(+inp.min, Math.min(+inp.max, n));
+        inp.value = String(L[key]);
         upd();
-      };
-      inp.addEventListener('input', apply);
-      inp.addEventListener('change', apply);
+      });
     });
     this.on(r, '[data-a=back]', () => this.showMain());
     this.on(r, '[data-a=loadout]', () => this.showLoadouts('lobby'));
     this.on(r, '[data-a=go]', () => {
+      const aiTotal = (L.mode === 'ffa' ? 0 : L.allies) + L.enemies;
+      if (aiTotal > 30 && !window.confirm('AI \u6570\u91cf\u4e3a ' + aiTotal + ' \uff0c\u8d85\u8fc7 30 \u4e2a\uff0c\u53ef\u80fd\u5bfc\u81f4\u5361\u987f\u3002\u4ecd\u8981\u5f00\u59cb\u5417\uff1f')) return;
       const scoreLimit = L.mode === 'dom' ? 200 : L.mode === 'ffa' ? 25 : 50;
       this.showLoadingOverlay('正在匹配对局…');
       setTimeout(() => this.game.startGame('mp', { mode: L.mode, map: L.map, diff: L.diff, allies: L.mode === 'ffa' ? 0 : L.allies, enemies: L.enemies, scoreLimit, timeLimit: L.time }), 600);
@@ -565,8 +572,8 @@ export class Menu {
             <div style="display:flex;gap:8px;margin-bottom:10px"><input id="netRName" placeholder="房间名称（留空自动命名）" maxlength="16" style="flex:1;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:8px 12px;font-size:14px;outline:none"></div>
             ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}
             ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
-            ${this.netCfgNum('time', 1, 60, S.time ?? 10, '对局时间', '分钟')}
-            ${this.netCfgNum('ai', 0, 20, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
+            ${this.netCfgNum('time', 0, 60, S.time ?? 10, '对局时间', '分钟')}
+            ${this.netCfgNum('ai', 0, 2147483647, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
             <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
             ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
             <div style="color:#888;font-size:12px;margin:6px 0 12px">AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 占领 200 分 · 自由混战 25 杀</div>
@@ -602,15 +609,23 @@ export class Menu {
       })));
       r.querySelectorAll('.netnum').forEach(inp => {
         const apply = () => {
-          const n = Math.round(Number(inp.value));
-          if (!Number.isFinite(n)) return;
-          S[inp.dataset.k] = Math.max(+inp.min, Math.min(+inp.max, n));
-          inp.value = S[inp.dataset.k];
+          const key = inp.dataset.k;
+          const text = inp.value.trim();
+          let value = text === '' ? 0 : Number(text);
+          if (!Number.isFinite(value)) { inp.value = String(S[key]); return; }
+          value = Math.trunc(value);
+          if (key === 'time' && value === 0) {
+            value = 1;
+            this.game.hud.popup('\u5bf9\u5c40\u65f6\u95f4\u4e0d\u80fd\u4e3a 0\uff0c\u5df2\u6539\u4e3a 1 \u5206\u949f', '#fc9');
+          }
+          S[key] = Math.max(+inp.min, Math.min(+inp.max, value));
+          inp.value = String(S[key]);
+
         };
-        inp.addEventListener('input', apply);
         inp.addEventListener('change', apply);
       });
       r.querySelector('#netCreate').addEventListener('click', () => {
+        if (S.mode === 'ffa' && S.ai > 30 && !window.confirm('AI \u6570\u91cf\u4e3a ' + S.ai + ' \uff0c\u8d85\u8fc7 30 \u4e2a\uff0c\u53ef\u80fd\u5bfc\u81f4\u5361\u987f\u3002\u4ecd\u8981\u521b\u5efa\u5417\uff1f')) return;
         const nameEl = r.querySelector('#netRName');
         const name = (nameEl.value || '').trim() || ((net.name || '指挥官') + ' 的房间');
         const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
@@ -660,8 +675,8 @@ export class Menu {
             ${host ? `
               ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}
               ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
-              ${this.netCfgNum('time', 1, 60, S.time ?? 10, '对局时间', '分钟')}
-              ${this.netCfgNum('ai', 0, 20, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
+              ${this.netCfgNum('time', 0, 60, S.time ?? 10, '对局时间', '分钟')}
+              ${this.netCfgNum('ai', 0, 2147483647, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
               <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
               ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
               <div style="color:#888;font-size:12px;margin:6px 0">AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 占领 200 分 · 自由混战 25 杀</div>` : `
@@ -684,18 +699,25 @@ export class Menu {
       })));
       r.querySelectorAll('.netnum').forEach(inp => {
         const apply = () => {
-          const n = Math.round(Number(inp.value));
-          if (!Number.isFinite(n)) return;
-          S[inp.dataset.k] = Math.max(+inp.min, Math.min(+inp.max, n));
-          inp.value = S[inp.dataset.k];
+          const key = inp.dataset.k;
+          const text = inp.value.trim();
+          let value = text === '' ? 0 : Number(text);
+          if (!Number.isFinite(value)) { inp.value = String(S[key]); return; }
+          value = Math.trunc(value);
+          if (key === 'time' && value === 0) {
+            value = 1;
+            this.game.hud.popup('\u5bf9\u5c40\u65f6\u95f4\u4e0d\u80fd\u4e3a 0\uff0c\u5df2\u6539\u4e3a 1 \u5206\u949f', '#fc9');
+          }
+          S[key] = Math.max(+inp.min, Math.min(+inp.max, value));
+          inp.value = String(S[key]);
           pushCfg();
         };
-        inp.addEventListener('input', apply);
         inp.addEventListener('change', apply);
       });
     }
     this.on(r, '[data-a=start]', () => {
       if (!host || !net.room.players.length) return;
+      if (S.mode === 'ffa' && S.ai > 30 && !window.confirm('AI \u6570\u91cf\u4e3a ' + S.ai + ' \uff0c\u8d85\u8fc7 30 \u4e2a\uff0c\u53ef\u80fd\u5bfc\u81f4\u5361\u987f\u3002\u4ecd\u8981\u5f00\u59cb\u5417\uff1f')) return;
       const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
       const cfg = buildNetCfg(net.room, { mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1 });
       net.start(cfg);
@@ -898,7 +920,7 @@ export class Menu {
     if (!inGame) this.setCam('lobby');
     const rng = (k, label, min, max, step, fmt = v => v) => `<div class="set-row"><span>${label}</span><div style="display:flex;align-items:center;gap:12px"><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"><span class="val" data-v="${k}">${fmt(S[k])}</span></div></div>`;
     const tog = (k, label) => `<div class="set-row"><span>${label}</span><div class="seg" data-t="${k}"><div data-v="1" class="${S[k] ? 'sel' : ''}">开</div><div data-v="0" class="${!S[k] ? 'sel' : ''}">关</div></div></div>`;
-    const fmts = { sens: v => (+v).toFixed(2), adsSens: v => (+v).toFixed(2), fov: v => v, volume: v => Math.round(v * 100), renderScale: v => Math.round(v * 100) + '%', buttonScale: v => Math.round(v * 100) + '%' };
+    const fmts = { crosshairSize: v => v + ' px', crosshairGap: v => v + ' px', crosshairThickness: v => v + ' px', sens: v => (+v).toFixed(2), adsSens: v => (+v).toFixed(2), fov: v => v, volume: v => Math.round(v * 100), renderScale: v => Math.round(v * 100) + '%', buttonScale: v => Math.round(v * 100) + '%' };
     const r = this.render(`
       <div class="settings">
         <div class="hdr" style="margin-bottom:20px">设置<small>画面 · 操作 · 音频</small></div>
@@ -929,6 +951,9 @@ export class Menu {
       this.game.saveSettings();
     }));
     r.querySelector('[data-setting="frameLimit"]').value = String(S.frameLimit);
+    const colorSelect = r.querySelector('[data-setting="crosshairColor"]');
+    colorSelect.value = S.crosshairColor || '#ffffff';
+    colorSelect.addEventListener('change', e => { S.crosshairColor = e.target.value; this.game.saveSettings(); });
     r.querySelector('[data-setting="frameLimit"]').addEventListener('change', e => {
       S.frameLimit = Number(e.target.value) || 0; this.game._lastRenderedAt = 0; this.game.saveSettings();
     });

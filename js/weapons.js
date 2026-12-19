@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { computeStats, WEAPONS } from './data.js';
 import { buildGun, buildArms } from './gunmodel.js';
 import { mat } from './materials.js';
-import { fireHitscan, Projectile, throwVelocity } from './combat.js';
+import { fireHitscan, traceBullet, Projectile, throwVelocity } from './combat.js';
 import { clamp, damp, lerp, rand, spreadDir, DEG } from './util.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -74,6 +74,8 @@ export class WeaponSystem {
   }
   switchTo(i) {
     if (i === this.cur || !this.slots[i] || this.state === 'throw') return;
+    // Grenades return to inventory when the player switches before throwing.
+    if (this.state === 'cook') this.cancelThrow();
     this.cur = i; this.showCurrent();
     this.state = 'switch'; this.stateT = 0;
     this.stateDur = this.owner.hasPerk('amped') ? 0.3 : 0.55;
@@ -105,10 +107,8 @@ export class WeaponSystem {
     // 开火或开镜会立即收枪退出冲刺；视角模型同步结束冲刺姿势，避免长按左键时在两种姿势间来回抽动。
     if (pl.sprinting && (input.fire || input.ads)) {
       pl.cancelSprint();
-      if (input.firePressed || input.adsPressed) this.sprintT = 0;
     }
     const sprinting = pl.sprinting;
-    if (!sprinting && (input.fire || input.ads)) this.sprintT = 0;
     // 状态机
     if (this.state === 'reload') {
       const k = this.stateT / this.stateDur;
@@ -221,9 +221,16 @@ export class WeaponSystem {
     this.shotsInRow++;
     pl.stats.shots++;
     const cam = game.camera;
-    const origin = cam.position.clone();
-    const fwd = cam.getWorldDirection(new THREE.Vector3());
+    const cameraOrigin = cam.position.clone();
+    const cameraForward = cam.getWorldDirection(new THREE.Vector3());
     const muzzleW = this.muzzleWorld(new THREE.Vector3());
+    // Aim through the exact screen-center ray, then send the shot from the muzzle
+    // toward that same world-space point. This removes the camera/muzzle parallax.
+    const reach = st.type === 'sniper' || st.type === 'marksman'
+      ? Math.max(400, Math.hypot(game.world.def.size, game.world.def.size, 80)) : 400;
+    const aimPoint = traceBullet(game, pl, cameraOrigin, cameraForward, reach).point;
+    const origin = muzzleW.clone();
+    const fwd = aimPoint.sub(muzzleW).normalize();
     if (st.projectile === 'rocket') {
       const p = new Projectile(game, 'rocket', origin, fwd.clone().multiplyScalar(55), pl, 10, {launcher:st.id});
       game.projectiles.push(p);

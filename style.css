@@ -203,9 +203,9 @@ html, body { position: fixed; inset: 0; }
 #flashOverlay { position: absolute; inset: 0; background: #fff; opacity: 0; }
 #fade { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 1s; }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-#crosshair i { position: absolute; background: rgba(255,255,255,.9); box-shadow: 0 0 2px #000; }
-#crosshair .ct, #crosshair .cb { width: 2px; height: 9px; left: -1px; }
-#crosshair .cl, #crosshair .cr { width: 9px; height: 2px; top: -1px; }
+#crosshair i { position: absolute; background: var(--crosshair-color, rgba(255,255,255,.9)); box-shadow: 0 0 2px #000; }
+#crosshair .ct, #crosshair .cb { width: var(--crosshair-thickness, 2px); height: var(--crosshair-length, 9px); left: calc(var(--crosshair-thickness, 2px) / -2); }
+#crosshair .cl, #crosshair .cr { width: var(--crosshair-length, 9px); height: var(--crosshair-thickness, 2px); top: calc(var(--crosshair-thickness, 2px) / -2); }
 #hitmarker { position: absolute; left: 50%; top: 50%; opacity: 0; }
 #hitmarker i { position: absolute; width: 2px; height: 10px; background: #fff; box-shadow: 0 0 2px #000; }
 #hitmarker i:nth-child(1) { transform: translate(-8px,-14px) rotate(-45deg); }
@@ -413,7 +413,7 @@ html, body { position: fixed; inset: 0; }
 #radial strong {color:white}
 #radial div {width:30%;padding:9px 3px;background:#111c29ed;border:1px solid #667484;border-radius:5px}
 #radial .chosen {background:#283b43;outline:2px solid var(--acc);box-shadow:0 3px 22px #0009;z-index:1}
-#radial .radial-center {width:31%;height:31%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:#080b10dd;border:1px solid #ff5147;border-radius:50%;z-index:2;color:#ff6259;font-size:clamp(9px,1.25vh,13px);pointer-events:none}
+#radial .radial-center {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:31%;height:31%;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:#080b10dd;border:1px solid #ff5147;border-radius:50%;z-index:2;color:#ff6259;font-size:clamp(9px,1.25vh,13px);pointer-events:none}
 #radial .radial-center b {font-size:clamp(20px,4vh,34px);line-height:1}
 #radial .radial-pointer {position:absolute;left:50%;top:50%;width:12px;height:12px;border:2px solid #fff;border-radius:50%;background:#d4f24a77;box-shadow:0 0 0 2px #0009;z-index:4;pointer-events:none}
 .marker.ping.attack .dia {border-color:#ff8635;color:#ff8635}

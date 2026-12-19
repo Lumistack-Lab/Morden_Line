@@ -75,7 +75,7 @@ export class MPMatch {
       this.flags = w.flagPos.map((p, i) => ({ name: 'ABC'[i], pos: p.clone(), owner: null, prog: 0, capTeam: null, mesh: this.flagMesh(p) }));
     }
     game.hud.reset();
-    game.hud.announce(mname, `${def.name} · ${this.ffa ? '率先达到 ' + this.scoreLimit + ' 次击杀' : '目标分数 ' + this.scoreLimit}`, 4);
+    game.hud.announce(mname, def.name + ' \u00b7 \u5bf9\u5c40\u7ed3\u675f\u65f6\u95f4\u4ee5\u5012\u8ba1\u65f6\u4e3a\u51c6', 4);
     game.audio.say(mname + '，行动开始');
     this.updateStreakHUD();
   }
@@ -230,10 +230,6 @@ export class MPMatch {
       this.respawns.push({ e: victim, t: 4 + Math.random() * 2 });
     }
     // FFA 分数
-    if (this.ffa && killer && killer !== victim) {
-      const k = killer.isPlayer ? pl.stats.kills : killer.kills;
-      if (k >= this.scoreLimit) this.end(killer);
-    }
   }
   playerKill(victim, weapon, head, info) {
     const game = this.game, pl = game.player;
@@ -243,7 +239,11 @@ export class MPMatch {
     if (head) { pl.stats.headshots++; pts += 50; game.hud.popup('爆头 +50', '', true); }
     if (info && info.melee) { pts += 50; game.hud.popup('近战击杀', '', true); }
     const dist = victim.pos.distanceTo(pl.pos);
-    if (dist > 40 && !info.explosive) { pts += 50; game.hud.popup('远距离击杀 +50', '', true); }
+    if (!info?.explosive) {
+      const distanceBonus = Math.max(0, Math.round(dist));
+      pts += distanceBonus;
+      game.hud.popup(dist.toFixed(0) + 'm \u51fb\u6740 \u00b7 \u8ddd\u79bb\u5956\u52b1 +' + distanceBonus, '', true);
+    }
     const now = game.time;
     this.lastKillTimes = this.lastKillTimes.filter(t => now - t < 4); this.lastKillTimes.push(now);
     const n = this.lastKillTimes.length;
@@ -502,10 +502,6 @@ export class MPMatch {
     if (this.flags) for (const f of this.flags) markers.push({ id: 'f' + f.name, pos: f.pos.clone().setY(f.mesh.position.y + 3.6), label: f.name, cls: 'flag ' + (f.owner === pl.team ? 'ally' : f.owner ? 'enemy' : 'neutral') });
     game.hud.setMarkers(markers);
     // 结束
-    if (!this.ffa) {
-      if (this.scores.A >= this.scoreLimit) this.end('A');
-      else if (this.scores.B >= this.scoreLimit) this.end('B');
-    }
     if (this.timeLeft <= 0) {
       if (this.ffa) { const all = this.ranking(); this.end(all[0].e); }
       else this.end(this.scores.A > this.scores.B ? 'A' : this.scores.B > this.scores.A ? 'B' : 'draw');

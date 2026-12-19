@@ -174,14 +174,20 @@ export class HUD {
     // 准星
     const ch = $('crosshair');
     const scoped = game.scopeState;
-    const hideCross = ws.adsT > 0.4 || pl.sprinting || !pl.alive || (w && w.stats.type === 'sniper');
+    const hideCross = ws.adsT > 0.4 || pl.sprinting || !pl.alive;
     ch.style.display = hideCross ? 'none' : 'block';
+    ch.style.setProperty('--crosshair-length', (game.settings.crosshairSize ?? 9) + 'px');
+    ch.style.setProperty('--crosshair-gap', (game.settings.crosshairGap ?? 4) + 'px');
+    ch.style.setProperty('--crosshair-thickness', (game.settings.crosshairThickness ?? 2) + 'px');
+    ch.style.setProperty('--crosshair-color', game.settings.crosshairColor || '#ffffff');
     if (w && !hideCross) {
       const spread = ws.currentSpread();
-      const px = 4 + spread * (window.innerHeight / game.camera.fov) * 0.5;
+      const gap = game.settings.crosshairGap ?? 4;
+      const length = game.settings.crosshairSize ?? 9;
+      const px = gap + spread * (window.innerHeight / game.camera.fov) * 0.5;
       const cs = ch.children;
-      cs[0].style.top = (-px - 9) + 'px'; cs[1].style.top = px + 'px';
-      cs[2].style.left = (-px - 9) + 'px'; cs[3].style.left = px + 'px';
+      cs[0].style.top = (-px - length) + 'px'; cs[1].style.top = px + 'px';
+      cs[2].style.left = (-px - length) + 'px'; cs[3].style.left = px + 'px';
     }
     // 瞄准镜
     const sc = $('scope');
