@@ -1,3 +1,5 @@
+import {armorFactor,hideDevice} from './devices.js';
+import {carryFactor} from './field.js';
 import { catchLadder, nearLink, startRide, advanceRide } from './traversal.js';
 // 玩家控制器
 import * as THREE from 'three';
@@ -38,7 +40,7 @@ export class Player {
     this.perks = new Set(loadout.perks || []);
     const list = [loadout.primary];
     if (loadout.secondary) list.push(loadout.secondary);
-    this.ws.setLoadout(list);
+    this.ws.setLoadout(list);if(loadout.blade)this.ws.setBlade(loadout.blade);
     const L = LETHALS.find(l => l.id === loadout.lethal), T = TACTICALS.find(t => t.id === loadout.tactical);
     // 投掷物：基础数量 + 配装加成 + 技能加成（军需官 +1 致命，战术投掷 +2 战术）
     const extraLethal = (loadout.extraLethal || 0) + (this.hasPerk('quartermaster') ? 1 : 0);
@@ -65,7 +67,8 @@ export class Player {
     this.vault = null;
     if (this.chute) this.stowChute();
     if (this.ws.nadeRig) this.ws.hideNade();
-    this.ws.grenade = null; this.ws.state = 'idle';
+    this.ws.grenade = null;this.ws.cooking=false; this.ws.state = 'idle';
+    this.ws.clearZoom();this.ws.showCurrent();
     this.ws.fullAmmo();
     if (this.lethal) this.lethal.count = this.lethal.max;
     if (this.tactical) this.tactical.count = this.tactical.max;
@@ -87,9 +90,10 @@ export class Player {
     return null;
   }
   takeDamage(dmg, info) {
-    if (!this.alive || this.game.godMode) return false;
+    if (!this.alive || this.game.godMode || this.game.playMode==='spectator') return false;
     // 头盔挡爆头、防弹衣挡躯干（爆炸与燃烧按躯干结算）
-    this.hp -= dmg * this.dmgMul * (info.head ? this.headMul : this.bodyMul);
+    if(this.game.infiniteHealth)this.hp=this.maxHp;
+    else this.hp -= dmg * this.dmgMul * armorFactor(info.head ? this.headMul : this.bodyMul,info.penetration);
     this.dmgT = 0;
     this.lastAttacker = info.attacker;
     if (info.attacker && info.attacker.pos) this.game.hud.damageFrom(info.attacker.pos);
@@ -98,6 +102,8 @@ export class Player {
     this.punch(0.02);
     if (this.hp <= 0) {
       this.hp = 0; this.alive = false; this.stats.deaths++;
+      hideDevice(this.ws.w);
+      this.ws.cancelThrow();
       if (this.mounted) this.game.mode?.stations?.leave(this);
       this.game.onKill(info.attacker, this, info.weapon, info.head);
       return true;
@@ -193,7 +199,7 @@ export class Player {
     if (!this.alive) return;
     // 视角
     const ws = this.ws;
-    const zoom = lerp(1, ws.w ? ws.w.stats.zoom : 1, ws.adsT);
+    const zoom = lerp(1, ws.zoomPower, ws.adsT);
     const sens = game.settings.sens * 0.0022 * (ws.adsT > 0.5 ? game.settings.adsSens / Math.pow(zoom, 0.85) : 1);
     this.yaw -= input.mdx * sens;
     this.pitch -= input.mdy * sens * (game.settings.invertY ? -1 : 1);
@@ -284,12 +290,12 @@ export class Player {
       if (c < this.pos.y + 1.85) this.crouching = true;
     }
     this.crouchT = damp(this.crouchT, this.crouching ? 1 : 0, 12, dt);
-    const mob = ws.w ? ws.w.stats.mobility : 1;
+    const mob = ws.bladeEquipped?1.06:ws.w?.stats.mobility??1;
     let speed = 4.7 * mob;
     if (this.sprinting) speed = 7.1 * mob * (this.hasPerk('doubletime') ? 1.08 : 1);
     else if (this.prone) speed = 1.1;
     else if (this.crouchT > 0.5) speed = 2.4 * (this.hasPerk('doubletime') ? 1.3 : 1);
-    speed *= lerp(1, 0.55, ws.adsT) * this.gearSpeed;
+    speed *= carryFactor(ws.bladeEquipped ? .45:ws.w?.stats.weight)*lerp(1,0.55,ws.adsT)*this.gearSpeed;
     if (this.stunT > 0) { this.stunT -= dt; speed *= 0.5; }
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     let wx = fx * cy - fz * sy, wz = -fx * sy - fz * cy;
@@ -392,6 +398,7 @@ export class Player {
     if (input.swapPressed) ws.switchTo((ws.cur + 1) % ws.slots.length);
     if (input.slot1) ws.switchTo(0);
     if (input.slot2) ws.switchTo(1);
+    if (input.blade) ws.drawBlade();
     if (input.meleePressed) ws.melee();
     if (input.throwSlot) {
       const previous = ws.grenade?.kind;
@@ -428,7 +435,7 @@ export class Player {
     cam.rotation.x = this.pitch + ws.rp + this.punchV + sy;
     const rollTarget = this.sliding ? -0.06 : (ws.sprintT * Math.sin(ws.bobPhase) * 0.01);
     cam.rotation.z += (rollTarget - cam.rotation.z) * (1 - Math.exp(-9 * dt));
-    const zoom = lerp(1, ws.w ? ws.w.stats.zoom : 1, ws.adsT * ws.adsT);
+    const zoom = lerp(1, ws.zoomPower, ws.adsT * ws.adsT);
     const base = this.game.settings.fov;
     const f = 2 * Math.atan(Math.tan(base * DEG / 2) / zoom) / DEG;
     this.sprintFov = damp(this.sprintFov, this.sprinting ? 4 : 0, 8, dt);

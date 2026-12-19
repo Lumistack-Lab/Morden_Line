@@ -1,3 +1,4 @@
+import { buildBlade,finish } from './blade.js';
 // 远端玩家的本地实体：复制士兵模型 + 状态插值 + 命中上报（伤害由受害者本地结算）
 // 与 Bot / Player 共享 game.entities 接口：chestPos/eyePos/hitTest/pos/team/name/alive
 import * as THREE from 'three';
@@ -43,13 +44,23 @@ export class NetPlayer {
     this.hp = d[6]; const alive = !!d[7];
     this.kills = d[8]; this.deaths = d[9]; this.score = d[10];
     if (this.weaponId !== d[11] && d[11]) this.setWeapon(d[11]);
+    this.syncBlade(alive?d[15]:null);
     if (alive) { if (!this.alive) this.revive(); }
     else if (this.alive) this.die();
     this.hasState = true;
     this.tposT = this.game.time;
   }
+  syncBlade(id) {
+    const key=typeof id==='string' && id===finish(id).id?id:null;
+    if(this.model.gun)this.model.gun.visible=!key;
+    if(this.bladeId===key)return;
+    this.blade?.userData.dispose();this.blade=null;this.bladeId=key;
+    if(!key)return;
+    this.blade=buildBlade(key,false);this.blade.rotation.y=1.35;
+    this.blade.position.set(.103,.405,-.36);this.model.torso.add(this.blade);
+  }
   setWeapon(id) {
-    if (!WEAPONS[id]) return;
+    if (!Object.hasOwn(WEAPONS,id))return;
     this.weaponId = id; this.stats = computeStats(id, {});
     const previous=this.gunGroup || this.model.gun;
     previous?.removeFromParent();
@@ -111,7 +122,7 @@ export class NetPlayer {
     if (net && (attacker === pl || hostBot)) {
       net.dm(this.hitTo || this.cid, {
         e: 'hit', attackerBot: hostBot ? attacker.netCid : null, dmg: Math.round(dmg * 10) / 10, part: info.part || 'body',
-        w: info.weapon || '', head: !!info.head, exp: !!info.explosive, burn: !!info.burn, melee: !!info.melee,
+        w: info.weapon || '', pen: info.penetration, h: !!info.head, exp: !!info.explosive, burn: !!info.burn, melee: !!info.melee,
         bot: this.hitBot != null ? this.hitBot : null,
         from: info.attacker ? [info.attacker.pos.x, info.attacker.pos.y, info.attacker.pos.z] : (info.point ? [info.point.x, info.point.y, info.point.z] : [0, 0, 0]),
       });
@@ -152,6 +163,7 @@ export class NetPlayer {
       A.deadT += dt;
     }
     animateSoldier(this.model, A, dt);
+    if(this.blade){this.model.gun.visible=false;this.blade.visible=this.alive&&A.ride!=='ladder';}
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = this.yaw;
   }
@@ -161,5 +173,5 @@ export class NetPlayer {
     while (d < -Math.PI) d += Math.PI * 2;
     return a + d * (1 - Math.exp(-k * dt));
   }
-  dispose() { this.game.scene.remove(this.model.root); }
+  dispose() { this.blade?.userData.dispose();this.game.scene.remove(this.model.root); }
 }

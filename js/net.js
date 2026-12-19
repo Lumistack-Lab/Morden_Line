@@ -1,3 +1,4 @@
+import {store} from './storage.js';
 // 局域网联机：连接、房间、消息总线
 // 协议（与 server.mjs 对应）：
 //   C→S {t:'name'|'rooms'|'create'|'join'|'leave'|'cfg'|'playing'|'start'|'bc'|'dm'}
@@ -7,8 +8,8 @@ export class Net {
     this.game = game;
     this.state = 'off';        // off / connecting / on
     this.cid = 0;
-    this.name = localStorage.getItem('mf_netname') || '';
-    this.address = localStorage.getItem('mf_netaddress') || ''; // 空值表示当前页面所在服务器
+    this.name = store.getItem('mf_netname') || '';
+    this.address = store.getItem('mf_netaddress') || ''; // 空值表示当前页面所在服务器
     this.room = null;          // {id, name, players:[{c,n,h}], playing, cfg}
     this.error = null;
     this.handlers = new Map(); // kind -> Set<fn>
@@ -31,8 +32,8 @@ export class Net {
     if (old && old.readyState < 2) { old.onclose = null; try { old.close(); } catch { } }
     this.state = 'off'; this.ws = null; this.room = null; this.cid = 0; this.pend = null;
     this.address = raw;
-    if (raw) localStorage.setItem('mf_netaddress', raw);
-    else localStorage.removeItem('mf_netaddress');
+    if (raw) store.setItem('mf_netaddress', raw);
+    else store.removeItem('mf_netaddress');
   }
   normalizeAddress(value) {
     let raw = String(value || '').trim();
@@ -92,7 +93,7 @@ export class Net {
   send(obj) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(obj)); }
   setName(n) {
     this.name = String(n).slice(0, 10);
-    localStorage.setItem('mf_netname', this.name);
+    store.setItem('mf_netname', this.name);
     this.send({ t: 'name', n: this.name });
     if (this.room) this.room.players.forEach(p => { if (p.c === this.cid) p.n = this.name; });
   }

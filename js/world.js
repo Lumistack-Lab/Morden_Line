@@ -7,7 +7,10 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { mat } from './materials.js';
 import { blizzard } from './blizzard.js';
 import { fixture, ladder } from './mapKit.js';
-import { rayAABB, BinaryHeap, TileNoise, mulberry32, clamp, rand } from './util.js';
+import { oriented, drum, intersects, rayCover, coverNormal, resolveCover } from './artCover.js';
+import { placard, trimOpenings, billow } from './artSet.js';
+import { addShell, rimDetail } from './artForms.js';
+import { BinaryHeap, TileNoise, mulberry32, clamp, rand } from './util.js';
 
 function boxGeo(w, h, d, s) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -85,14 +88,24 @@ export class World {
       const g = boxGeo(w, h, d, opt.texScale || m.userData.texScale || 2);
       if (opt.rotY) g.rotateY(opt.rotY);
       g.translate(cx, y0 + h / 2, cz);
+      // Align the courses and formwork across adjacent cutouts instead of
+      // restarting the entire pattern at every door, sill, stair or floor slab.
+      if (!opt.rotY && /^(brick|plaster|concrete|tiles|sidewalk)/.test(matName)) {
+        const scale=opt.texScale||m.userData.texScale||2;
+        const {position:p,normal:n,uv}=g.attributes;
+        for(let i=0;i<p.count;i++) {
+          const ax=n.getX(i), ay=n.getY(i), az=n.getZ(i);
+          const u=ax ? -ax*p.getZ(i) : (az||1)*p.getX(i);
+          const v=ay ? -ay*p.getZ(i) : p.getY(i);
+          uv.setXY(i,u/scale,v/scale);
+        }
+      }
       if (!this.geoLists.has(m)) this.geoLists.set(m, []);
       this.geoLists.get(m).push(g);
     }
     if (opt.collide !== false) {
-      let hw = w / 2, hd = d / 2;
-      if (opt.rotY && Math.abs(Math.sin(opt.rotY)) > 0.7) { hw = d / 2; hd = w / 2; }
-      const b = { x0: cx - hw, x1: cx + hw, y0, y1: y0 + h, z0: cz - hd, z1: cz + hd, mat: matName, pen: opt.pen };
-      this.boxes.push(b);
+      const b=oriented(this,cx,cz,opt.rotY||0,0,0,y0,y0+h,w,d,matName);
+      b.pen=opt.pen;
       return b;
     }
     return null;
@@ -139,7 +152,7 @@ export class World {
       }
       seg(cur,edge,y,h); cur=edge;
     }
-
+    trimOpenings(this,ops,horiz,sx,sz,len,h,t,y0,matName);
   }
 
   // 可进入建筑 doors/windows: {n:[offset...], s:[], e:[], w:[]}, offset 以墙中心为0
@@ -238,8 +251,8 @@ export class World {
       bz.position.set(sx * inner, py, sz * (o + ct / 2 + 0.002)); g.add(bz);
     }
     // 前面的喷漆标识
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(s * 0.34, s * 0.14), mat('yellowPaint'));
-    label.position.set(0, s * 0.62, o + 0.008); g.add(label);
+    const label=placard(this,Math.abs(Math.floor(x*5+z*3))%4,s*.29,s*.146);
+    label.position.set(.26*s,.5*s,o-.017*s); g.add(label);
     // 正面金属锁扣与背面铰链
     const latchM = mat('darkMetal');
     for (const sx of [-1, 1]) {
@@ -286,6 +299,10 @@ export class World {
       // 沿外壁布置窄框，避免叠箱的上下两块大平板重叠。
       for(const v of [.012,2.473]) part(0,1.243*s,v,5.84,.047,.115,'darkMetal');
       for(let i=-6;i<=6;i++) part(i*.428,s*1.239,.173,.147,.043,2.24,color);
+      const label=placard(this,s<0 ? 4 : 5,1.28,.52);
+      label.position.set(x+(along ? s*1.266 : -1.79),y+1.91,z+(along ? -1.79 : s*1.266));
+      label.rotation.y=(along ? Math.PI/2 : 0)+(s<0 ? Math.PI : 0);
+      label.receiveShadow=true;this.root.add(label);
       for(const c of [-1,1]) {
         part(2.979*s,c*1.17,.009,.16,.19,2.582,'darkMetal');
         for (const off of [.06,2.37]) part(3.071*s,c*1.17,off,.03,.15,.14,'steel');
@@ -340,10 +357,22 @@ export class World {
   car(x, z, rotY = 0, color = 0x8a1c1c, burnt = false) {
     const g = new THREE.Group();
     const paint = burnt ? mat('burnt') : new THREE.MeshPhysicalMaterial({ color, roughness: 0.35, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.15 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 4.2), paint); body.position.y = 0.65;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 2.2), paint); cabin.position.set(0, 1.25, 0.2);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.42, 2.0), burnt ? mat('burnt') : mat('windowDark')); glass.position.set(0, 1.27, 0.2);
-    g.add(body, cabin, glass);
+    if (!burnt) { paint.roughnessMap=mat('steel').roughnessMap; this.ownedArt.push(paint); }
+    // Rolled sills, fenders, belt line, raked glazing and a separate floating roof.
+    addShell(g,paint,[[.30,.82,-2.01,2,.15],[.43,.91,-2.11,2.1,.11],
+      [.78,.916,-2.12,2.11,.13],[.91,.884,-2.08,2.08,.14],[1,.828,-1.52,1.67,.13]]);
+    addShell(g,burnt ? paint : mat('windowDark'),[[.985,.808,-1.12,1.55,.102],[1.455,.685,-.54,1.064,.12]]);
+    addShell(g,paint,[[1.445,.702,-.555,1.08,.114],[1.506,.676,-.505,1.02,.13],[1.53,.52,-.31,.86,.13]]);
+    for (const side of [-1,1]) {
+      for (const [z,width,lean] of [[-.78,.058,.54],[.15,.092,0],[1.23,.14,-.42]]) {
+        const rail=new THREE.Mesh(new THREE.BoxGeometry(.045,Math.hypot(.48,.13,lean),width),paint);
+        rail.position.set(side*.751,1.219,z);
+        rail.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(-side*.13,.47,lean).normalize());
+        g.add(rail);
+      }
+      const sill=new THREE.Mesh(new THREE.BoxGeometry(.043,.105,1.94),mat('darkMetal'));
+      sill.position.set(side*.898,.422,0); g.add(sill);
+    }
     const wg = new THREE.CylinderGeometry(0.34, 0.34, 0.25, 16); wg.rotateZ(Math.PI / 2);
     for (const [wx, wz] of [[-0.85, 1.3], [0.85, 1.3], [-0.85, -1.3], [0.85, -1.3]]) {
       const w = new THREE.Mesh(wg, mat('rubber')); w.position.set(wx, 0.34, wz); g.add(w);
@@ -352,7 +381,7 @@ export class World {
     if (!burnt) {
       for (const lx of [-0.6, 0.6]) {
         const l = new THREE.Mesh(lg, mat('lampCold')); l.position.set(lx, 0.75, -2.11); g.add(l);
-        const r = new THREE.Mesh(lg, new THREE.MeshStandardMaterial({ color: 0x300000, emissive: 0xff1010, emissiveIntensity: 2 })); r.position.set(lx, 0.8, 2.11); g.add(r);
+        const r = new THREE.Mesh(lg, mat('tailLamp')); r.position.set(lx, 0.8, 2.11); g.add(r);
       }
     }
     // 保险杠、格栅、后视镜、轮毂与车牌
@@ -371,15 +400,16 @@ export class World {
     for (const [wx, wz] of [[-0.85, 1.3], [0.85, 1.3], [-0.85, -1.3], [0.85, -1.3]]) {
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.27, 12), mat('steel'));
       hub.rotation.z = Math.PI / 2; hub.position.set(wx, 0.34, wz); g.add(hub);
+      rimDetail(g,wx,wz,.34,.14,trim,mat('steel'));
     }
     // 车门缝、门把手与油箱盖
     for (const sx of [-1, 1]) {
       const seam = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.52, 0.02), mat('burnt'));
-      seam.position.set(sx * 0.902, 0.7, -0.1); g.add(seam);
+      seam.position.set(sx * .916, .7, -.1); g.add(seam);
       const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.028, 0.12), trim);
-      handle.position.set(sx * 0.915, 0.94, 0.25); g.add(handle);
-      const fuel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.022, 10), mat('steel'));
-      fuel.rotation.z = Math.PI / 2; fuel.position.set(sx * 0.905, 0.62, 1.62); g.add(fuel);
+      handle.position.set(sx*.899, .875,.25); g.add(handle);
+      const fuel = new THREE.Mesh(new THREE.CylinderGeometry(0.077, 0.077, 0.022, 12), mat('steel'));
+      fuel.rotation.z = Math.PI / 2; fuel.position.set(sx * .918, .62, 1.62); g.add(fuel);
     }
     if (!burnt) {
       const plate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.11, 0.03), mat('whitePaint')); plate.position.set(0, 0.48, 2.23); g.add(plate);
@@ -389,24 +419,44 @@ export class World {
     mergeGroup(g);
     g.position.set(x, 0, z); g.rotation.y = rotY;
     this.root.add(g);
-    const along = Math.abs(Math.sin(rotY)) > 0.7;
-    const cc = this.collider(x - (along ? 2.1 : 0.95), 0, z - (along ? 0.95 : 2.1), x + (along ? 2.1 : 0.95), 1.5, z + (along ? 0.95 : 2.1));
+    const cols = [
+      oriented(this,x,z,rotY,0,0,0,.973,1.85,4.26,'metal'),
+      oriented(this,x,z,rotY,0,.22,.973,1.22,1.58,2.48,'metal'),
+      oriented(this,x,z,rotY,0,.24,1.22,1.53,1.43,1.93,'metal')
+    ];
     // 油箱弱点：右侧后翼子板的加油口。打中这里伤害 ×3.4，两三枪就能把车打爆
-    const fl = new THREE.Vector3(0.905, 0.62, 1.62).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
-    if (!burnt) this.addProp('car', x, z, 140, g, [cc], 2.4, { x: x + fl.x, y: fl.y, z: z + fl.z, r: 0.5 });
+    const fl = new THREE.Vector3(.918, .62, 1.62).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
+    if (!burnt) this.addProp('car', x, z, 140, g, cols, 2.4, { x: x + fl.x, y: fl.y, z: z + fl.z, r: 0.5 });
     return g;
   }
   truck(x, z, rotY = 0, color = 0xd9d4c4) {
     const g = new THREE.Group();
     const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.3 });
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.1, 1.8), paint); cab.position.set(0, 1.3, -1.6);
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 1.2), paint); hood.position.set(0, 1.0, -2.9);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 1.82), mat('windowDark')); glass.position.set(0, 1.55, -1.6);
+    this.ownedArt.push(paint);
+    paint.roughnessMap=mat('steel').roughnessMap;
+    addShell(g,paint,[[.53,.88,-2.48,-.7,.13],[.77,1,-2.56,-.69,.09],[1.30,1,-2.54,-.69,.095]]);
+    addShell(g,mat('windowDark'),[[1.29,.97,-2.53,-.72,.083],[1.8,.93,-2.28,-.75,.08]]);
+    addShell(g,paint,[[1.79,.99,-2.36,-.7,.1],[1.895,.94,-2.3,-.74,.115]]);
+    addShell(g,paint,[[.59,.91,-3.51,-2.4,.1],[1.19,1,-3.51,-2.4,.13],[1.34,.74,-3.36,-2.4,.08]]);
+    for(const sx of [-1,1]) {
+      for(const front of [false,true]) {
+        const pillar=new THREE.Mesh(new THREE.BoxGeometry(.09,.59,front ? .092 : .20),paint);
+        pillar.position.set(sx*.946,1.55,front ? -2.35 : -.84); pillar.rotation.x=front ? .45 : 0;g.add(pillar);
+      }
+      for(let i=0;i<5;i++) {
+        const brace=new THREE.Mesh(new THREE.BoxGeometry(.046,.53,.088),mat('darkMetal'));
+        brace.position.set(sx*1.054,1.31,-.56+i*.726);g.add(brace);
+      }
+    }
+    for(let i=0;i<5;i++) {
+      const fin=new THREE.Mesh(new THREE.BoxGeometry(1.06,.041,.049),mat('darkMetal'));
+      fin.position.set(0,.82+i*.077,-3.525);g.add(fin);
+    }
     const bed = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.3, 3.2), paint); bed.position.set(0, 0.9, 0.9);
     const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 3.2), paint); s1.position.set(-1.0, 1.3, 0.9);
     const s2 = s1.clone(); s2.position.x = 1.0;
     const tail = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.5, 0.08), paint); tail.position.set(0, 1.3, 2.5);
-    g.add(cab, hood, glass, bed, s1, s2, tail);
+    g.add(bed, s1, s2, tail);
     const wg = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 16); wg.rotateZ(Math.PI / 2);
     for (const [wx, wz] of [[-0.95, -2.7], [0.95, -2.7], [-0.95, 1.4], [0.95, 1.4]]) {
       const w = new THREE.Mesh(wg, mat('rubber')); w.position.set(wx, 0.42, wz); g.add(w);
@@ -417,6 +467,7 @@ export class World {
     for (const [wx, wz] of [[-0.95, -2.7], [0.95, -2.7], [-0.95, 1.4], [0.95, 1.4]]) {
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.32, 12), mat('steel'));
       hub.rotation.z = Math.PI / 2; hub.position.set(wx, 0.42, wz); g.add(hub);
+      rimDetail(g,wx,wz,.42,.165,mat('darkMetal'),mat('steel'));
     }
     for (const sx of [-1, 1]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 3.1), mat('darkMetal')); rail.position.set(sx * 1.04, 1.62, 0.9); g.add(rail);
@@ -438,12 +489,10 @@ export class World {
     mergeGroup(g);
     g.position.set(x, 0, z); g.rotation.y = rotY;
     this.root.add(g);
-    const along = Math.abs(Math.sin(rotY)) > 0.7;
-    const c1 = this.collider(x - (along ? 2.1 : 0.9), 0, z - (along ? 0.9 : 2.1), x + (along ? 2.1 : 0.9), 1.1, z + (along ? 0.9 : 2.1));
-    const c2 = this.collider(x - (along ? 1.1 : 0.8), 1.1, z - (along ? 0.8 : 1.1), x + (along ? 1.1 : 0.8), 1.55, z + (along ? 0.8 : 1.1));
+    const cols=this._truckParts(x,z,rotY);
     // 卡车侧面的油箱也是弱点
     const fl = new THREE.Vector3(-0.98, 0.72, 0.05).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
-    this.addProp('truck', x, z, 320, g, [c1, c2], 3.6, { x: x + fl.x, y: fl.y, z: z + fl.z, r: 0.55 });
+    this.addProp('truck', x, z, 320, g, cols, 3.6, { x: x + fl.x, y: fl.y, z: z + fl.z, r: 0.55 });
     return g;
   }
   // 登记一个可被打爆的东西：碰撞盒上挂引用，子弹命中就能顺着找回它
@@ -489,9 +538,15 @@ export class World {
     }
     if (this.game.onPropBreak) this.game.onPropBreak(p, opts);
   }
-  truckCollider(x, z, rotY) {
-    const along = Math.abs(Math.sin(rotY)) > 0.7;
-    this.collider(x - (along ? 3.5 : 1.05), 0, z - (along ? 1.05 : 3.5), x + (along ? 3.5 : 1.05), 1.6, z + (along ? 1.05 : 3.5));
+  _truckParts(x,z,angle) {
+    const part=(u,v,y0,y1,w,d)=>oriented(this,x,z,angle,u,v,y0,y1,w,d,'metal');
+    return [part(0,-2.995,0,1.30,2.02,1.16), part(0,-1.57,0,1.89,2.02,1.77),
+      part(0,.91,0,1.05,2.12,3.21),part(-1,.9,1.05,1.65,.13,3.2),
+      part(1,.9,1.05,1.65,.13,3.2),part(0,2.49,1.05,1.55,2.1,.1)];
+  }
+  truckCollider(x, z, rotY=0) {
+    // Some old maps call this immediately after truck(), sometimes with rounded yaw.
+    if (!this.props.some(p=>p.kind==='truck' && p.x===x && p.z===z)) this._truckParts(x,z,rotY);
   }
   barrel(x, z, matName = 'containerBlue', fire = false) {
     const g = new THREE.Group();
@@ -522,13 +577,22 @@ export class World {
       g.add(patch);
     }
     // 桶身标识
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2), mat('yellowPaint'));
-    label.position.set(0, 0.58, 0.303); g.add(label);
+    const label=placard(this,Math.abs(Math.floor(x+z))%2+6,.26,.155);
+    // Wrap a subdivided label around the drum, so the corners do not float.
+    const wrapped=new THREE.PlaneGeometry(.26,.155,6,1);
+    const uv=label.geometry.attributes.uv, target=wrapped.attributes.uv;
+    for(let i=0;i<target.count;i++) {
+      const a=wrapped.attributes.position.getX(i)/.304;
+      wrapped.attributes.position.setXYZ(i,Math.sin(a)*.304,wrapped.attributes.position.getY(i),Math.cos(a)*.304);
+      target.setXY(i,uv.getX(0)+target.getX(i)*(uv.getX(1)-uv.getX(0)),i<7?uv.getY(0):uv.getY(2));
+    }
+    wrapped.computeVertexNormals(); label.geometry.dispose(); label.geometry=wrapped;
+    label.position.y=.596;g.add(label);
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     mergeGroup(g);
     g.position.set(x, 0, z);
     this.root.add(g);
-    const bc = this.collider(x - 0.3, 0, z - 0.3, x + 0.3, 0.9, z + 0.3);
+    const bc = drum(this,x,z,0,.945,.304,matName);
     this.addProp('barrel', x, z, 45, g, [bc], 0.5);
     if (fire) {
       this.game.effects && this.game.effects.addFireSource(new THREE.Vector3(x, 0.95, z), 0.4);
@@ -552,18 +616,28 @@ export class World {
     // 顶部人孔 + 侧壁爬梯
     const hatch = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.11, r * 0.14, 0.5, 10), mat('darkMetal'));
     hatch.position.y = h + r * 0.2; group.add(hatch);
-    const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.5, h * 0.86, 0.06), mat('darkMetal'));
-    ladder.position.set(0, h * 0.43, r + 0.04); group.add(ladder);
+    // Rungs and hoop cage with real gaps; bundle into the tank's two material batches.
+    const metal=mat('darkMetal');
+    for(const s of [-1,1]) {
+      const rail=new THREE.Mesh(new THREE.CylinderGeometry(.037,.037,h+.42,6),metal);
+      rail.position.set(s*.32,h*.5+.21,r+.12); group.add(rail);
+    }
+    for(let i=.24;i<h+.25;i+=.34) {
+      const rung=new THREE.Mesh(new THREE.CylinderGeometry(.024,.024,.64,6),metal);
+      rung.rotation.z=Math.PI/2; rung.position.set(0,i,r+.12); group.add(rung);
+    }
+    for(let i=2.25;i<h;i+=1.1) {
+      const hoop=new THREE.Mesh(new THREE.TorusGeometry(.42,.024,4,12,Math.PI),metal);
+      hoop.rotation.x=Math.PI/2;hoop.position.set(0,i,r+.12);group.add(hoop);
+    }
+    shell.geometry.attributes.uv.array.forEach((v,i,a)=>{a[i]=v*(i%2 ? h : 2*Math.PI*r)/3;});
+    mergeGroup(group);
     group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.userData.keep = true; } });
     group.position.set(x, 0, z);
     this.root.add(group);
-    // 碰撞：近似为内接方框 + 边角（命中回查靠 col.hitTank）
-    const s = r * 0.85;
-    const cols = [
-      this.collider(x - s, 0, z - s, x + s, h, z + s),
-      this.collider(x - r, 0, z - r * 0.5, x + r, h, z + r * 0.5),
-      this.collider(x - r * 0.5, 0, z - r, x + r * 0.5, h, z + r),
-    ];
+    // The shallow dome is approximated by two climbable concentric steps.
+    const cols=[drum(this,x,z,0,h,r,matName),drum(this,x,z,h,h+r*.14,r*.91,matName),
+      drum(this,x,z,h+r*.14,h+r*.24,r*.59,matName)];
     const tk = {
       x, z, r, h, alive: true, group, cols, matName,
       maxHp: 300 + r * 20, hp: 0, smokeAcc: 0, hitT: 0,
@@ -610,8 +684,7 @@ export class World {
     g.position.set(tk.x, 0, tk.z);
     this.root.add(g);
     // 残骸留一个矮碰撞：还能当掩体 / 爬上去
-    const s = tk.r * 0.85;
-    this.collider(tk.x - s, 0, tk.z - s, tk.x + s, stumpH, tk.z + s);
+    drum(this,tk.x,tk.z,0,stumpH,tk.r,'metal');
     // 余火
     if (this.game.effects) {
       this.game.effects.addFireSource(new THREE.Vector3(tk.x, stumpH + 0.25, tk.z), tk.r * 0.6, 20);
@@ -649,19 +722,40 @@ export class World {
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12 * s, 0.2 * s, 3 * s, 8), mat('trunk'));
     trunk.position.y = 1.5 * s; g.add(trunk);
     if (kind === 'pine' || kind === 'pineSnow') {
-      for (let i = 0; i < 4; i++) {
-        const c = new THREE.Mesh(new THREE.ConeGeometry((1.8 - i * 0.35) * s, 2.2 * s, 9), mat(i % 2 && kind === 'pineSnow' ? 'pineSnow' : 'pine'));
-        c.position.y = (2.2 + i * 1.2) * s; c.rotation.y = i; g.add(c);
+      const rng=mulberry32(Math.floor(x*11+z*17));
+      for (let i=0;i<5;i++) {
+        const size=(1.67-i*.293)*s;
+        const geo=new THREE.ConeGeometry(size,2.08*s,14,3, false);
+        const p=geo.attributes.position;
+        for(let j=0;j<p.count;j++) {
+          const a=Math.atan2(p.getZ(j),p.getX(j)), v=.5-p.getY(j)/(2.08*s);
+          const scallop=Math.cos(a*7)*.15+Math.sin(3*a+i)*.12;
+          const k=1+scallop*v;
+          p.setXYZ(j,p.getX(j)*k,p.getY(j)-scallop*v*s,p.getZ(j)*k);
+        }
+        geo.computeVertexNormals();
+        const boughs=new THREE.Mesh(geo,mat('pine'));
+        boughs.position.y=(2.3+i*.93)*s; boughs.rotation.y=i*.74+rng()*.35; g.add(boughs);
+        if(kind==='pineSnow') {
+          const cap=boughs.clone(); cap.material=mat('pineSnow');
+          cap.scale.set(.94,.813,.94);cap.position.y+=.26*s; g.add(cap);
+        }
       }
     } else if (kind === 'palm') {
-      trunk.scale.set(0.8, 2, 0.8); trunk.position.y = 3 * s; trunk.rotation.z = 0.08;
-      for (let i = 0; i < 8; i++) {
-        const lg = new THREE.PlaneGeometry(0.7 * s, 3.2 * s, 1, 4);
-        const pos = lg.attributes.position;
-        for (let v = 0; v < pos.count; v++) { const yy = pos.getY(v) + 1.6 * s; pos.setY(v, yy); pos.setZ(v, -yy * yy * 0.12 / s); }
-        lg.rotateX(-Math.PI / 2 + 0.6);
-        const l = new THREE.Mesh(lg, mat('palm'));
-        l.position.y = 6 * s; l.rotation.y = i / 8 * Math.PI * 2; g.add(l);
+      trunk.scale.set(.8,2,.8); trunk.position.y=3*s;
+      const count=qualityOf(this.game.settings.quality).ao ? 12 : 8;
+      for (let i=0;i<count;i++) {
+        const lg=new THREE.PlaneGeometry(.94*s,3.4*s,2,10);
+        const pos=lg.attributes.position;
+        for(let v=0;v<pos.count;v++) {
+          const t=pos.getY(v)/(3.4*s)+.5, edge=Math.abs(pos.getX(v))>.01;
+          const spread=(.13+.91*Math.sin(Math.PI*t))*(Math.floor(v/3)%2 ? .72 : 1);
+          const lift=t*(i%3===0 ? 3.65 : 2.65)-t*t*3.18;
+          pos.setXYZ(v,pos.getX(v)*spread,(lift-(edge ? spread*.126 : 0))*s,-t*3.19*s);
+        }
+        lg.computeVertexNormals();
+        const leaf=new THREE.Mesh(lg,mat('palm')); leaf.position.y=6*s;
+        leaf.rotation.y=i/count*2*Math.PI;g.add(leaf);
       }
     } else {
       const r = mulberry32(Math.floor(x * 13 + z * 7));
@@ -674,16 +768,26 @@ export class World {
     mergeGroup(g);
     g.position.set(x, 0, z);
     this.root.add(g);
-    this.collider(x - 0.25 * s, 0, z - 0.25 * s, x + 0.25 * s, 4 * s, z + 0.25 * s);
+    drum(this,x,z,0,(kind==='palm'?6:3)*s,(kind==='palm' ? .148 : .185)*s,'wood');
   }
   rock(x, z, s = 1, matName = 'rock', collide = true) {
     const g = new THREE.DodecahedronGeometry(s, 1);
     const p = g.attributes.position; const r = mulberry32(Math.floor(x * 31 + z * 17));
-    for (let i = 0; i < p.count; i++) { const k = 0.75 + r() * 0.45; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.7, p.getZ(i) * k); }
+    // DodecahedronGeometry is non-indexed. A per-index RNG splits the seams;
+    // evaluate the strata at the undeformed position so neighbouring triangles agree.
+    const phase=r()*6.28;
+    for(let i=0;i<p.count;i++) {
+      const a=p.getX(i)/s,b=p.getY(i)/s,c=p.getZ(i)/s;
+      const k=s*(.956+.112*Math.sin(5*a+3*b+phase)*Math.cos(4*c-phase)+.08*Math.cos(7*b-3*a));
+      p.setXYZ(i,a*k,Math.min(b*.7*k,s*(.56+.13*c)),c*k);
+    }
     g.computeVertexNormals();
     const m = this.mesh(g, matName, x, s * 0.25, z);
     m.rotation.y = r() * 6;
-    if (collide) this.collider(x - s * 0.7, 0, z - s * 0.7, x + s * 0.7, s * 0.8, z + s * 0.7);
+    if(collide) {
+      drum(this,x,z,0,s*.5,s*.88,matName);
+      drum(this,x,z,s*.5,s*.8,s*.64,matName);
+    }
   }
   lampPost(x, z, color = 0xffd8a0, rotY = 0, intensity = 18, light = true) {
     // 底座 + 基座 + 分段灯杆
@@ -727,24 +831,27 @@ export class World {
     const vt = new THREE.Mesh(new THREE.BoxGeometry(0.08, h - 0.2, 0.1), m); vt.position.set(-w / 2 + 0.12, 0, 0.05);
     const vt2 = vt.clone(); vt2.position.x = w / 2 - 0.12;
     g.add(frame, tube, tube2, vt, vt2);
-    // 文字条
-    for (let i = 0; i < 3; i++) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry((w - 0.8) * (0.5 + 0.5 * ((i * 7) % 3) / 2), 0.06, 0.1), m);
-      bar.position.set(0, (i - 1) * h * 0.22, 0.05); g.add(bar);
-    }
+    const sign=placard(this,8+Math.abs(Math.floor(x*7+z*3))%8,w-.36,h-.32,color);
+    sign.position.z=.052;g.add(sign);
     g.position.set(x, y, z); g.rotation.y = rotY;
     this.root.add(g); this.ownedArt.push(m);
-    const flick = Math.random() < 0.3;
-    if (flick) this.animated.push(t => { m.emissiveIntensity = Math.sin(t * 23 + x) > 0.93 ? 0.3 : 5; });
+    const flick=Math.cos(x+z)>.4;
+    if(flick) this.animated.push(t=>{
+      const pulse=Math.sin(t*23+x)>.93 ? .3 : 3.45+.25*Math.sin(t*4);
+      m.emissiveIntensity=sign.material.emissiveIntensity=pulse;
+    });
     return g;
   }
   awning(x, z, w, d, y, matName, rotY = 0) {
-    const g = new THREE.PlaneGeometry(w, d);
-    const m = this.mesh(g, matName, x, y, z);
-    m.rotation.set(-Math.PI / 2 + 0.25, rotY, 0, 'YXZ');
-    // 支柱
-    this.box(x - w / 2 + 0.1, 0, z + d / 2 - 0.1, 0.08, y - 0.1, 0.08, 'wood', { collide: false });
-    this.box(x + w / 2 - 0.1, 0, z + d / 2 - 0.1, 0.08, y - 0.1, 0.08, 'wood', { collide: false });
+    const m=this.mesh(new THREE.PlaneGeometry(w,d,16,6),matName,x,y,z);
+    m.rotation.set(-Math.PI/2+.25,rotY,0,'YXZ');
+    billow(this,m,x,z,w,d);
+    const c=Math.cos(rotY),s=Math.sin(rotY),front=d*.5*Math.cos(.25);
+    for(const side of [-1,1]) {
+      const u=side*(w*.5-.055);
+      this.box(x+c*u+s*front,0,z-s*u+c*front,.08,y-d*.5*Math.sin(.25),.08,'wood',{collide:false});
+    }
+    return m;
   }
   stairs(x, z, w, len, h, dir = 'n', matName = 'concrete', y0 = 0) {
     const n = Math.ceil(h / 0.3), sh = h / n, sl = len / n;
@@ -980,7 +1087,11 @@ export class World {
   }
   ground(matName, size) {
     const s = size || this.def.size*1.5 + 160;
-    this.box(0, -1, 0, s, 1, s, matName, { texScale: mat(matName).userData.texScale });
+    const surface = mat(matName), scale = surface.userData.texScale;
+    this.box(0,-1,0,s,1,s,matName,{texScale:scale});
+    if (matName==='asphaltWet') {
+      this.streetMap=surface.roughnessMap; this.streetScale=scale; this.streetOffset=s/(2*scale);
+    }
   }
   bounds() {
     const h = this.half;
@@ -1093,17 +1204,13 @@ export class World {
     const bx = this.boxes;
     for (let i = 0; i < bx.length; i++) {
       const b = bx[i];
-      const t = rayAABB(o.x, o.y, o.z, d.x, d.y, d.z, b, best);
+      const t = rayCover(o.x, o.y, o.z, d.x, d.y, d.z, b, best);
       if (t >= 0 && t < best) { best = t; hit = b; }
     }
     if (!hit) return null;
     const px = o.x + d.x * best, py = o.y + d.y * best, pz = o.z + d.z * best;
-    const e = 0.002;
-    let nx = 0, ny = 0, nz = 0;
-    if (Math.abs(px - hit.x0) < e) nx = -1; else if (Math.abs(px - hit.x1) < e) nx = 1;
-    else if (Math.abs(py - hit.y0) < e) ny = -1; else if (Math.abs(py - hit.y1) < e) ny = 1;
-    else if (Math.abs(pz - hit.z0) < e) nz = -1; else nz = 1;
-    return { t: best, point: new THREE.Vector3(px, py, pz), normal: new THREE.Vector3(nx, ny, nz), box: hit };
+    const point=new THREE.Vector3(px,py,pz);
+    return { t:best, point, normal:coverNormal(hit,point,new THREE.Vector3()), box:hit };
   }
   // 两点之间是否有遮挡
   lineBlocked(a, b) {
@@ -1113,7 +1220,7 @@ export class World {
     const ix = dx / L, iy = dy / L, iz = dz / L;
     const bx = this.boxes;
     for (let i = 0; i < bx.length; i++) {
-      if (rayAABB(a.x, a.y, a.z, ix, iy, iz, bx[i], L - 0.05) >= 0) return true;
+      if (rayCover(a.x, a.y, a.z, ix, iy, iz, bx[i], L - 0.05) >= 0) return true;
     }
     return false;
   }
@@ -1125,6 +1232,7 @@ export class World {
         const b = bx[i];
         if (b.y1 <= pos.y + step || b.y0 >= pos.y + height) continue;
         if (pos.x + radius < b.x0 || pos.x - radius > b.x1 || pos.z + radius < b.z0 || pos.z - radius > b.z1) continue;
+        if (b.frame) { resolveCover(b.frame,pos,vel,radius); continue; }
         const cx = clamp(pos.x, b.x0, b.x1), cz = clamp(pos.z, b.z0, b.z1);
         let dx = pos.x - cx, dz = pos.z - cz;
         const d2 = dx * dx + dz * dz;
@@ -1153,6 +1261,7 @@ export class World {
       const b = bx[i];
       if (b.y1 > feetY + step || b.y1 <= g) continue;
       if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue;
+      if (b.frame && !intersects(b.frame,x,z,r)) continue;
       g = b.y1;
     }
     return g;
@@ -1163,6 +1272,7 @@ export class World {
     for (const b of this.boxes) {
       if (b.y0 < feetY + 0.5 || b.y0 >= c) continue;
       if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue;
+      if (b.frame && !intersects(b.frame,x,z,r)) continue;
       c = b.y0;
     }
     return c;
@@ -1175,6 +1285,7 @@ export class World {
       if (b.y1 - b.y0 < 0.2) continue;                 // 地毯/薄板不算
       if (y + 0.15 < b.y0 || y - 0.15 > b.y1) continue;
       if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue;
+      if (b.frame && !intersects(b.frame,x,z,r)) continue;
       return b;
     }
     return null;
@@ -1221,7 +1332,7 @@ export class World {
           // 细检查：单元中心是否在膨胀盒内
           const wx = (x + 0.5) * cs - this.half, wz = (z + 0.5) * cs - this.half;
           if (wx > b.x0 - inf - 0.5 && wx < b.x1 + inf + 0.5 && wz > b.z0 - inf - 0.5 && wz < b.z1 + inf + 0.5) {
-            if (wx >= b.x0 - inf && wx <= b.x1 + inf && wz >= b.z0 - inf && wz <= b.z1 + inf) this.grid[z * n + x] = 1;
+            if (wx >= b.x0 - inf && wx <= b.x1 + inf && wz >= b.z0 - inf && wz <= b.z1 + inf && intersects(b.frame,wx,wz,inf)) this.grid[z * n + x] = 1;
           }
         }
     }

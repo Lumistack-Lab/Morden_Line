@@ -276,10 +276,10 @@ setInterval(() => {
     if (now - (x.seen || 0) > 75000) { removeSocket(socket); try { socket.destroy(); } catch { } continue; }
     try { socket.write(Buffer.from([0x89, 0x00])); } catch { }
   }
-}, 25000);
+}, 25000).unref();
 
 // 即使没人刷新页面也持续盯着文件变化，改完就推
-setInterval(() => getBuild(), 3000);
+setInterval(() => getBuild(), 3000).unref();
 
 const ips = [];
 for (const [_, ifs] of Object.entries(os.networkInterfaces()))
@@ -290,7 +290,7 @@ console.log('==========================================');
 console.log('  现代战线 · 局域网联机服务器已启动');
   if (fallback) console.log('  Port ' + PORT + ' was busy; switched to ' + port + '.');
 console.log(`  本机访问：  http://localhost:${port}`);
-for (const ip of ips) console.log(`  局域网访问： http://${ip}:${port}`);
+if(process.env.MF_BIND_LOCAL!=='1')for (const ip of ips) console.log(`  局域网访问： http://${ip}:${port}`);
 console.log('  其他玩家在浏览器地址栏输入上面的「局域网访问」地址加入。');
 console.log('  停止请在终端按 Ctrl+C。');
 console.log('==========================================');
@@ -310,11 +310,11 @@ console.log('==========================================');
 function listenOnAvailablePort(port) {
   const onListening = () => {
     server.removeListener('error', onError);
-    printStartup(port, port !== PORT);
+    printStartup(server.address().port, port !== PORT);
   };
   const onError = err => {
     server.removeListener('listening', onListening);
-    if (err.code === 'EADDRINUSE' && port < PORT + 20) {
+    if (err.code === 'EADDRINUSE' && port < Math.min(65535,PORT + 20)) {
       listenOnAvailablePort(port + 1);
       return;
     }
@@ -323,7 +323,7 @@ function listenOnAvailablePort(port) {
   };
   server.once('listening', onListening);
   server.once('error', onError);
-  server.listen(port, '0.0.0.0');
+  server.listen(port,process.env.MF_BIND_LOCAL==='1'?'127.0.0.1':'0.0.0.0');
 }
 
 listenOnAvailablePort(PORT);

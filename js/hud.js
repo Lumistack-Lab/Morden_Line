@@ -1,3 +1,5 @@
+import {finish} from './blade.js';
+import {canNight} from './field.js';
 import { pingInfo } from './wheel.js';
 // HUD 显示
 import * as THREE from 'three';
@@ -189,10 +191,23 @@ export class HUD {
       cs[0].style.top = (-px - length) + 'px'; cs[1].style.top = px + 'px';
       cs[2].style.left = (-px - length) + 'px'; cs[3].style.left = px + 'px';
     }
+    const pin=$('pinTimer'),gr=ws.grenade;
+    pin.classList.toggle('hidden',!(gr && pl.alive && ws.state==='cook'));
+    if(gr && ws.state==='cook'){
+      const countdown=gr.type==='frag'&&ws.cooking;
+      pin.firstElementChild.textContent=countdown ? (game.throwArc?.hasBlast?'空爆 · 松开投掷':'松开投掷') : gr.type==='frag'?'按住鼠标拔销 · 松开投掷':'左键高抛 · 右键低抛';
+      pin.querySelector('b').textContent=countdown?`${gr.fuse.toFixed(2)} s`:'';
+      pin.lastElementChild.style.transform=`scaleX(${countdown ? gr.fuse/3:1})`;
+      pin.classList.toggle('imminent',!!countdown&&gr.fuse<1);
+    }
     // 瞄准镜
     const sc = $('scope');
     if (scoped) { sc.classList.remove('hidden'); sc.className = scoped; }
     else sc.classList.add('hidden');
+    const awp=w?.id==='awp'&&scoped==='sniper';
+    sc.classList.toggle('heavyGlass',awp);sc.classList.toggle('unsteady',awp&&ws.currentSpread()>.045);
+    sc.dataset.magnification=awp?`${ws.zoomPower.toFixed(1)}×`:'';
+    $('hitmarker').classList.toggle('awpConfirmed',game.awpMark>game.time);
     // 命中
     if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) $('hitmarker').style.opacity = 0; }
     // 闪光
@@ -217,14 +232,26 @@ export class HUD {
     $('alertEdge').style.opacity = this.alertT > 0 ? 1 : 0;
     // 弹药
     if (w) {
-      $('weaponName').textContent = w.stats.name + (w.stats.suppressed ? ' · 消音' : '');
+      $('weaponName').textContent=ws.bladeEquipped?'战术刀 · '+finish(ws.skinId).name:w.stats.name+(w.stats.suppressed?' · 消音':'');
       const m = $('ammoMag'); m.textContent = w.mag; m.classList.toggle('low', w.mag <= Math.ceil(w.stats.mag * 0.25));
-      $('ammoRes').textContent = '/ ' + w.reserve;
-      let eq = '';
+      if(ws.bladeEquipped){m.textContent='35';m.classList.remove('low');}
+      $('ammoRes').textContent=ws.bladeEquipped?'近战':'/ '+w.reserve;
+      let eq = `<span>[${game.bindLabel('blade')}] 近战刀</span>`;
       if (pl.lethal) eq += `<span>[${game.bindLabel('lethal')}] ${pl.lethal.name}<b>×${pl.lethal.count}</b></span>`;
       if (pl.tactical) eq += `<span>[${game.bindLabel('tactical')}] ${pl.tactical.name}<b>×${pl.tactical.count}</b></span>`;
-      if (game.mode && game.mode.nvgAvailable) eq += `<span>[N] 夜视仪</span>`;
-      $('equipRow').innerHTML = eq;
+      if (canNight(game)) eq += `<span>[${game.bindLabel('nvg')}] 夜视仪 · ${game.nvg ? (scoped==='thermal'?'热像优先':'开'):'关'}</span>`;
+      const s=w.stats;
+      if(!ws.bladeEquipped){
+        if(s.altOptic)eq+=`<span>[${game.bindLabel('changeOptic')}] ${ws.zoomPower}× · 换镜</span>`;
+        if(w.lamp)eq+=`<span>[${game.bindLabel('light')}] 枪灯 · ${w.lightOn?'开':'关'}</span>`;
+        if(s.bipod)eq+=`<span>脚架 · ${w.braced?'已展开':'蹲卧静止展开'}</span>`;
+        if(w.pairedFeed)eq+=`<span>[${game.bindLabel('device')}] ${w.tube?'独头弹':'鹿弹'} · 左 ${w.leftCount} / 右 ${w.mag-w.leftCount}</span>`;
+        if(s.auxiliary)eq+=`<span>[${game.bindLabel('device')}] 下挂 ×${w.aux}</span>`;
+        if(s.paired)eq+=`<span>${w.firstFired?'可追击':'双发窗口'}</span>`;
+        if(s.lockTime)eq+=`<span>${ws.lockProgress===1?'已锁定':ws.mark?'锁定 '+Math.floor(ws.lockProgress*100)+'%':s.target==='air'?'瞄准敌方空中单位':'瞄准可破坏载具'}</span>`;
+        if(w.heat>.6)eq+='<span>积热 · 散布增加</span>';
+      }
+      if(eq!==this.lastEquip){$('equipRow').innerHTML=eq;this.lastEquip=eq;}
     }
     // 罗盘
     const deg = ((-pl.yaw * 180 / Math.PI) % 360 + 360) % 360;

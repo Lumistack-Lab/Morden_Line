@@ -15,6 +15,9 @@ export const BIND_ACTIONS = [
   { id: 'fire', name: '射击', group: '战斗', def: 'Mouse0' },
   { id: 'ads', name: '瞄准', group: '战斗', def: 'Mouse2' },
   { id: 'reload', name: '换弹', group: '战斗', def: 'KeyR' },
+  { id: 'changeOptic', name: '变倍 / 切换副镜', group: '战斗', def: 'KeyB' },
+  { id: 'device', name: '操作专属套件', group: '战斗', def: 'KeyT' },
+  { id: 'light', name: '切换枪灯', group: '战斗', def: 'KeyL' },
   { id: 'melee', name: '近战', group: '战斗', def: 'KeyV' },
   { id: 'lethal', name: '致命装备', group: '战斗', def: 'KeyE' },
   { id: 'tactical', name: '战术装备', group: '战斗', def: 'KeyQ' },
@@ -22,7 +25,8 @@ export const BIND_ACTIONS = [
   { id: 'slot1', name: '主武器', group: '武器与道具', def: 'Digit1' },
   { id: 'slot2', name: '副武器', group: '武器与道具', def: 'Digit2' },
   { id: 'swap', name: '切换武器', group: '武器与道具', def: '', note: '滚轮' },
-  { id: 'throwSlot', name: '切换投掷物', group: '武器与道具', def: 'Digit3' },
+  { id: 'blade', name: '装备近战刀', group: '武器与道具', def: 'Digit3' },
+  { id: 'throwSlot', name: '切换投掷物', group: '武器与道具', def: 'Digit7' },
   { id: 'support', name: '战略轮盘', group: '武器与道具', def: 'KeyG' },
   { id: 'streak1', name: '战略快捷 1', group: '武器与道具', def: 'Digit6' },
   { id: 'streak2', name: '战略快捷 2', group: '武器与道具', def: 'Digit4' },
@@ -30,8 +34,9 @@ export const BIND_ACTIONS = [
   // 界面
   { id: 'interact', name: '互动 / 拾取', group: '界面', def: 'KeyF' },
   { id: 'ping', name: '标记地点', group: '界面', def: 'Mouse1' },
+  { id: 'commands', name: '演练指令（本地）', group:'界面',def:'Slash' },
   { id: 'map', name: '战术地图', group: '界面', def: 'KeyM' },
-  { id: 'nvg', name: '夜视仪（战役）', group: '界面', def: 'KeyN' },
+  { id: 'nvg', name: '夜视仪（战役 / 霓虹都市）', group: '界面', def: 'KeyN' },
   { id: 'scoreboard', name: '记分板', group: '界面', def: 'Tab' },
   { id: 'changeClass', name: '阵亡后更换装备', group: '界面', def: 'KeyC' },
 ];
@@ -85,10 +90,16 @@ export function sanitizeBinds(raw) {
       if (typeof v === 'string' && v.length <= 32) out[a.id] = v;
     }
   }
-  if (raw && !('support' in raw)) {
-    if (out.lethal === 'KeyG') out.lethal = Object.values(raw).includes('KeyE') ? '' : 'KeyE';
-    if (out.streak1 === 'Digit3') out.streak1 = Object.values(raw).includes('Digit6') ? '' : 'Digit6';
-    for (const id of ['support','throwSlot','prone']) if (Object.entries(raw).some(([k,v]) => k !== id && v === out[id])) out[id] = '';
+  if (raw && typeof raw==='object' && !('support' in raw)) {
+    if (out.lethal === 'KeyG' && !Object.values(raw).includes('KeyE')) out.lethal='KeyE';
+    if (out.streak1 === 'Digit3' && !Object.values(raw).includes('Digit6')) out.streak1='Digit6';
+    for (const id of ['support','throwSlot','prone']) if (!(id in raw) && Object.entries(out).some(([k,v]) => k !== id && v === out[id])) out[id] = '';
   }
+  if(raw && typeof raw==='object' && !('blade' in raw)) {
+    if(out.throwSlot==='Digit3')out.throwSlot=Object.entries(out).some(([k,v])=>k!=='throwSlot'&&v==='Digit7')?'':'Digit7';
+    if(Object.entries(out).some(([k,v])=>k!=='blade'&&v==='Digit3'))out.blade='';
+  }
+  for(const action of ['changeOptic','light','device'])if(raw && typeof raw==='object' && !(action in raw) && Object.values(raw).includes(out[action]))out[action]='';
+  if(raw && typeof raw==='object' && !('commands' in raw) && Object.values(raw).includes('Slash'))out.commands='';
   return out;
 }

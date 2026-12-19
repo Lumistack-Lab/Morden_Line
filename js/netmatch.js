@@ -1,3 +1,4 @@
+import {acoustics} from './devices.js';
 import { Comms } from './comms.js';
 // 局域网联机对局：继承 MPMatch，真人玩家互射
 // 权威模型：每个客户端对自己玩家的位置/血量权威；伤害按「击中者上报 → 受害者本地结算」路由；
@@ -7,10 +8,11 @@ import { MPMatch, Heli, Sentry } from './mp.js';
 import { Player } from './player.js';
 import { NetPlayer } from './netplayer.js';
 import { MAPS } from './maps.js';
-import { KILLSTREAKS, BOT_NAMES, WEAPONS } from './data.js';
+import { BOT_NAMES, WEAPONS } from './data.js';
 import { Projectile } from './combat.js';
 import { clamp } from './util.js';
 
+const validMark = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
 const V3 = a => new THREE.Vector3(a[0], a[1], a[2]);
 const escName = s => String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const rp = v => Math.round(v * 100) / 100;
@@ -29,7 +31,6 @@ export class NetMatch extends MPMatch {
     this.aiBots = [];           // [{c, bot}] 只有房主有
     this.hostCid = cfg.hostCid ?? null;
     this.sendT = 0; this.dropT = 0; this.stResetT = 0;
-    this.wpTeam = null;
     const me = this.roster.find(r => r.c === this.myCid) || {};
     this.nameOf = me.n || game.net.name || '玩家';
   }
@@ -65,7 +66,7 @@ export class NetMatch extends MPMatch {
     // 绑定消息
     this.comms = new Comms(this);
     this.unsub = [];
-    for (const k of ['p', 'stationShot', 'notice', 'area', 'shot', 'nade', 'hit', 'kill', 'drop', 'spawn', 'uav', 'cluster', 'heli', 'helidown', 'sentry', 'wp', 'tank', 'ping', 'end', 'err', 'lobby', 'closed'])
+    for (const k of ['p', 'stationShot', 'notice', 'area', 'shot', 'nade', 'hit', 'kill', 'drop', 'spawn', 'uav', 'cluster', 'heli', 'helidown', 'sentry', 'tank', 'ping', 'end', 'err', 'lobby', 'closed'])
       this.unsub.push(this.net.on(k, m => this.handle(k, m)));
     // 房主生成自由混战 AI（真身），其余端等状态包建镜像
     if (this.isHost && this.botCfg.length) {
@@ -159,18 +160,32 @@ export class NetMatch extends MPMatch {
     if (!np) return;
     if (np !== this.game.player && np.model) {
       np.model.root.rotation.y = np.yaw;
-      np.markShot(!!m.sup);
+      np.markShot(!!m.sup || !!m.hide);
     }
     const p = m.s === this.myCid ? new THREE.Vector3() : (np.model && np.model.muzzle ? np.model.muzzle.getWorldPosition(new THREE.Vector3()) : np.pos.clone());
     const d = V3(m.d);
     this.game.audio.shot(m.sn || 'm4', p, !!m.sup);
-    if (!m.sup) this.game.effects.flashLight(p, 0xffb060, 3, 0.05, 8);
-    if (m.tr) this.game.effects.tracer(p.clone().addScaledVector(d, 0.5), p.clone().addScaledVector(d, m.tr), [1.4, 1.0, 0.55]);
+    if (!m.sup && !m.hide) this.game.effects.flashLight(p, 0xffb060, 3, 0.05, 8);
+    if (m.sup && np.team===this.game.player.team && np.pos.distanceTo(this.game.player.pos)<18)this.game.audio.click(460,.04,.04,p);
+    if(this.net.isHost && np!==this.game.player)this.game.makeNoise(np.pos, Number.isFinite(m.noise)?Math.max(3,Math.min(100,m.noise)):(m.sup?12:70),np.team);
+    if (m.tr) this.game.effects.tracer(p.clone().addScaledVector(d, 0.5), p.clone().addScaledVector(d, m.tr), m.tracer?[4.7,.64,.22]:[1.4,1,.55]);
+  }
+  // 各端直升机轨迹独立，用呼叫者和序号定位；旧包才使用同队顺序。
+  airTargets() {
+    return this.game.entities.filter(e => e.isAir && e.alive && !e.dying);
   }
   on_nade(m) {
     const owner = this.who({ c: m.s===this.hostCid && this.botCfg.some(b=>b.c===m.b) ? m.b : m.s });
     if(m.ty==='rocket' && owner)owner.revealT=1.5;
-    const proj = new Projectile(this.game, m.ty, V3(m.p), V3(m.v), owner, m.f, { netVis: true, launcher:m.launcher });
+    const mark = validMark(m.mark) ? V3(m.mark) : null;
+    const proj = new Projectile(this.game, m.ty, V3(m.p), V3(m.v), owner, m.f,
+      { netVis:true, launcher:m.launcher, kit:m.kit, mark });
+    const air = m.air;
+    if (mark && proj.payload?.target === 'air' && typeof air?.team === 'string' &&
+        air.team !== owner?.team && Number.isSafeInteger(air.index) && air.index >= 0) {
+      const candidates=this.airTargets().filter(e=>e.team===air.team);
+      proj.follow = air.id == null ? candidates[air.index] : candidates.find(e=>e.airId===air.id);
+    }
     this.game.projectiles.push(proj);
   }
   // 别人打爆了储油罐：本端把同一个罐也炸掉（只做表现，伤害由打爆的那一端结算）
@@ -195,6 +210,7 @@ export class NetMatch extends MPMatch {
     if(WEAPONS[m.w])this.game.spawnPickup(m.w, m.att || {}, V3(m.p), m.mag, m.res);
   }
   on_hit(m) {
+    const head = !!(m.h ?? m.head); // 兼容旧版 hit
     const game = this.game, pl = game.player;
     // 打中了 AI：由房主（唯一持有真 Bot 的端）结算
     if (m.bot != null) {
@@ -204,9 +220,9 @@ export class NetMatch extends MPMatch {
       const atk = this.players.get(m.s) || { name: '玩家', team: '?', pos: new THREE.Vector3(m.from[0], m.from[1], m.from[2]), alive: true };
       const point = new THREE.Vector3(m.from[0], m.from[1], m.from[2]);
       const dir = new THREE.Vector3(m.from[0] - bot.pos.x, m.from[1] - (bot.pos.y + 1.2), m.from[2] - bot.pos.z).normalize();
-      const dead = bot.takeDamage(m.dmg, { attacker: atk, dir, weapon: m.w || '', head: m.h, explosive: m.exp, burn: m.burn, melee: m.melee, point });
+      const dead = bot.takeDamage(m.dmg, { attacker: atk, dir, weapon: m.w || '', head, explosive: m.exp, burn: m.burn, melee: m.melee, point });
       if (dead) {
-        this.net.bc({ e: 'kill', k: { c: m.s, n: atk.name || '玩家', t: atk.team }, v: { c: m.bot, n: bot.name, t: bot.team }, w: m.w, h: m.h, i: { melee: !!m.melee, explosive: !!m.exp } });
+        this.net.bc({ e: 'kill', k: { c: m.s, n: atk.name || '玩家', t: atk.team }, v: { c: m.bot, n: bot.name, t: bot.team }, w: m.w, h: head, i: { melee: !!m.melee, explosive: !!m.exp } });
       }
       return;
     }
@@ -215,7 +231,7 @@ export class NetMatch extends MPMatch {
     const atk = this.who({c, t:this.teamOf(c)||'B'});
     const dir = new THREE.Vector3(m.from[0] - pl.pos.x, m.from[1] - (pl.pos.y + 1.2), m.from[2] - pl.pos.z).normalize();
     pl.takeDamage(m.dmg, {
-      attacker: atk, dir, weapon: m.w || '', head: m.h, explosive: m.exp, burn: m.burn, melee: m.melee,
+      penetration:Number.isFinite(m.pen)?m.pen:1, attacker: atk, dir, weapon: m.w || '', head, explosive: m.exp, burn: m.burn, melee: m.melee,
       point: new THREE.Vector3(m.from[0], m.from[1], m.from[2]),
     });
   }
@@ -240,9 +256,9 @@ export class NetMatch extends MPMatch {
       const knp = this.players.get(m.k.c);
       if (knp) { knp.kills++; knp.score += 100; knp.streak = (knp.streak || 0) + 1; }
       if (self) {
+        if (WEAPONS.awp && m.w===WEAPONS.awp.name) pl?.ws?.confirmAWP?.(!!m.h);
         const victimEnt = this.players.get(m.v.c) || Object.assign(Object.create(null), { pos: pl.pos.clone() });
         this.playerKill(victimEnt, m.w, m.h, m.i || {});
-
       }
     }
     const vnp = this.players.get(m.v.c);
@@ -253,22 +269,17 @@ export class NetMatch extends MPMatch {
   on_cluster(m) { this.clusterVisual(V3(m.p), m.a, m.s); }
   on_heli(m) {
     const team = this.teamOf(m.s) || 'B';
-    this.spawnHeliVis(team, m.s);
+    this.spawnHeliVis(team, m.s, Number.isSafeInteger(m.seq)?`${m.s}:${m.seq}`:undefined);
     const pl = this.game.player;
     if (pl && team !== pl.team) { this.game.hud.announce('敌方武装直升机', '可用步枪 / RPG 击落', 3); this.game.audio.say('敌方武装直升机进入战区'); }
   }
   // 有人把直升机打下来了：本端把同一队的直升机也打下来（先炸再坠，各端表现一致）
   on_helidown(m) {
     for (const a of this.active) {
-      if (a instanceof Heli && !a.dying && (!m.t || a.team === m.t)) a.shootDown(null, true);
+      if (a instanceof Heli && !a.dying && (!m.t || a.team === m.t) && (m.airId==null || m.airId===a.airId)) a.shootDown(null, true);
     }
   }
   on_sentry(m) { this.spawnSentryVis(V3(m.p), m.y, m.s); }
-  on_wp(m) {
-    const game = this.game, pl = game.player;
-    game.hud.announce('白磷弹投放', '', 3); game.audio.say('白磷弹来袭');
-    this.wpT = m.d || 10; this.wpTeam = m.t;   // 远端只做表现，伤害由发起端路由
-  }
   on_end(m) {
     // m.w: 'draw' | { t: 'A'|'B' } | { k: cid }   —— t 为绝对战队字母（与 pl.team 直接比较）
     if (this.over) return;
@@ -316,11 +327,18 @@ export class NetMatch extends MPMatch {
       // 远端直接用自己的复制实体模型枪口位置渲染
       d: [+dir.x.toFixed(3), +dir.y.toFixed(3), +dir.z.toFixed(3)],
       tr: tr || 60,
-      sup: st.suppressed ? 1 : 0, sn: st.sound || 'm4',
+      sup: st.suppressed ? 1 : 0, sn: st.sound || 'm4', noise:acoustics(st),tracer:!!st.tracer,hide:!!st.flashHide,
     });
   }
-  netNade(type, pos, vel, fuse, launcher) {
-    this.net.bc({ e: 'nade', launcher, ty: type, p: [rp(pos.x), rp(pos.y), rp(pos.z)], v: [+vel.x.toFixed(2), +vel.y.toFixed(2), +vel.z.toFixed(2)], f: +fuse.toFixed(2) });
+  netNade(type, pos, vel, fuse, launcher,kit,mark) {
+    let air;
+    if (type === 'rocket' && WEAPONS[launcher]?.target === 'air' && validMark(mark)) {
+      const targets = this.airTargets();
+      const point = V3(mark);
+      const target = targets.find(e => e.team !== this.game.player.team && e.pos.equals(point));
+      if (target) air = {id:target.airId, team:target.team, index:targets.filter(e => e.team === target.team).indexOf(target)};
+    }
+    this.net.bc({ e: 'nade', launcher, kit, mark, air, ty: type, p: [rp(pos.x), rp(pos.y), rp(pos.z)], v: [+vel.x.toFixed(2), +vel.y.toFixed(2), +vel.z.toFixed(2)], f: +fuse.toFixed(2) });
   }
   // 房主端 AI 扔出的投掷物：其他端也要看到同一颗雷的飞行与落点
   netBotNade(cid, type, pos, vel, fuse) {
@@ -351,6 +369,7 @@ export class NetMatch extends MPMatch {
       Math.round(pl.hp), pl.alive ? 1 : 0,
       pl.stats.kills, pl.stats.deaths, pl.stats.score,
       w ? w.id : '', +pl.proneT.toFixed(2), pl.ride?.type || '', pl.mounted?.id ?? -1,
+      pl.ws?.bladeEquipped ? pl.ws.skinId ?? null : null, // d[15]：刀具外观，收刀时清空
     ];
     this.net.bc({ e: 'p', d });
   }
@@ -377,18 +396,18 @@ export class NetMatch extends MPMatch {
     this.notice(m.id,bot ? bot.t : this.teamOf(m.s),!!bot);
   }
   on_area(m) {
-    if (!['comet','veil'].includes(m.kind) || !Array.isArray(m.p) || m.p.length!==3 || !m.p.every(Number.isFinite)) return;
+    if (!['comet','veil','wp'].includes(m.kind) || !Array.isArray(m.p) || m.p.length!==3 || !m.p.every(Number.isFinite)) return;
     const pos=V3(m.p), w=this.game.world;
     if(this.over || !w || Math.abs(pos.x)>w.half || Math.abs(pos.z)>w.half || Math.abs(pos.y)>150)return;
     this.areaEffect(m.kind,pos,this.who({c:m.s}),true);
   }
-  spawnHeliVis(team, fromCid) {
+  spawnHeliVis(team, fromCid, airId) {
     const owner = { team, isPlayer: false, name: '武装直升机', alive: true };
-    this.active.push(new Heli(this.game, team, owner, { noFire: true }));
+    this.active.push(new Heli(this.game, team, owner, { noFire: true, airId }));
   }
   // 本端打掉了直升机 → 通知其他人一起收掉
   onHeliDown(heli) {
-    if (this.net && this.net.bc) this.net.bc({ e: 'helidown', t: heli.team });
+    if (this.net && this.net.bc) this.net.bc({ e: 'helidown', t: heli.team, airId:heli.airId });
   }
   spawnSentryVis(pos, yaw, fromCid) {
     const owner = { team: this.teamOf(fromCid) || 'B', isPlayer: false, alive: true, name: '哨戒机枪' };
@@ -531,10 +550,6 @@ export class NetMatch extends MPMatch {
         if (this.uavPing <= 0) this.uavPing = 2.5;
       }
     }
-    if (this.wpT > 0) {
-      this.wpT -= dt; game.grade.uniforms.wp.value = Math.min(1, this.wpT / 3) * 0.6;
-      // 白磷伤害仅由发起端的本地模拟结算（远端玩家走复制实体的 hit 路由）
-    } else game.grade.uniforms.wp.value = 0;
     // 连杀奖励
     this.stations.update(dt);
     this.updateSupport(dt);

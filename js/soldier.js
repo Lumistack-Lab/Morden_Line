@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mat } from './materials.js';
+import { shellGeometry } from './artForms.js';
 import { buildGun } from './gunmodel.js';
 import { textTexture } from './textures.js';
 
@@ -45,7 +46,10 @@ const faceMats = {
   mouth: new THREE.MeshStandardMaterial({ color: 0x7a4a42, roughness: 0.8 }),
 };
 function vestMat(c) {
-  if (!vestMats[c]) vestMats[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.86, metalness: 0.04 });
+  if (!vestMats[c]) {
+    const m=vestMats[c]=mat('tarp').clone();
+    m.color.setHex(c); m.side=THREE.FrontSide; m.roughness=.92; m.metalness=.04;
+  }
   return vestMats[c];
 }
 
@@ -56,17 +60,11 @@ function capsule(r, len, m, seg = 6, rings = 12) {
 
 // 带肌肉起伏的肢体几何：两端半径不同，中段略微隆起
 function limbGeometry(rA, rB, len) {
-  const pts = [];
-  const n = 6;
-  const mid = Math.max(rA, rB) * 1.07;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const r = t < 0.5
-      ? rA + (mid - rA) * (t / 0.5)
-      : mid + (rB - mid) * ((t - 0.5) / 0.5);
-    pts.push(new THREE.Vector2(Math.max(0.012, r), t * len));
-  }
-  return new THREE.LatheGeometry(pts, 9);
+  const radius=Math.max(rA,rB);
+  const profile=[[0,rA*.94],[.09,rA],[.26,radius*1.045],[.53,radius*1.01],
+    [.71,rB*1.16],[.78,rB*.98],[.84,rB*1.12],[.94,rB],[1,rB*.91]];
+  // Origin at the midpoint: the shoulder/elbow transform below is centre-based.
+  return new THREE.LatheGeometry(profile.map(([t,r])=>new THREE.Vector2(r,(t-.5)*len)),10);
 }
 
 export function createSoldierModel(styleName, weaponId, attachments = {}, camo = 'none', gear = {}) {
@@ -93,7 +91,7 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
   const detailGroups = [detailTorso, detailNeck];
   const mkLeg = (side) => {
     const leg = new THREE.Group(); leg.position.set(side * 0.11, 0, 0); hips.add(leg);
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.072, 0.36, 9), cloth); thigh.position.y = -0.22; leg.add(thigh);
+    const thigh = new THREE.Mesh(limbGeometry(.072,.096,.416), cloth); thigh.position.y = -0.22; leg.add(thigh);
     const dLeg = new THREE.Group(); leg.add(dLeg);
     // 大腿外侧杂物袋 + 绑带（近景细节）
     const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.1, 0.075), pouchMat); pocket.position.set(side * 0.065, -0.26, -0.01); dLeg.add(pocket);
@@ -108,10 +106,12 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
     const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 6), cloth); kneeJoint.position.set(0, 0, 0.015); knee.add(kneeJoint);
     const padShell = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.075, 0.03), dark); padShell.position.set(0, 0.005, -0.095); dKnee.add(padShell);
     for (const yy of [0.045, -0.045]) { const band = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.016, 0.13), dark); band.position.set(0, yy, 0); dKnee.add(band); }
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.05, 0.34, 9), cloth); shin.position.y = -0.2; knee.add(shin);
+    const shin = new THREE.Mesh(limbGeometry(.053,.08,.392), cloth); shin.position.y = -0.2; knee.add(shin);
     // 小腿护板 + 战术靴细节
     const shinGuard = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.18, 0.04), vest); shinGuard.position.set(0, -0.2, -0.06); dKnee.add(shinGuard);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.25), boot); b.position.set(0, -0.44, -0.05); knee.add(b);
+    const b = new THREE.Mesh(shellGeometry([
+      [-.055,.063,-.136,.079,.023],[-.024,.064,-.135,.08,.025],[.012,.058,-.11,.078,.025],
+      [.05,.055,-.048,.075,.017],[.091,.053,-.012,.07,.021]],.22),boot); b.position.set(0, -0.44, -0.05); knee.add(b);
     const ankle = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.07, 0.11), boot); ankle.position.set(0, -0.39, 0.0); dKnee.add(ankle);
     const sole = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.03, 0.27), dark); sole.position.set(0, -0.5, -0.05); dKnee.add(sole);
     const heel = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.06, 0.06), boot); heel.position.set(0, -0.465, 0.07); dKnee.add(heel);
@@ -131,7 +131,20 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
   // 防弹衣：无甲时只保留作战服；轻甲薄板；制式/重型加厚
   if (hasVest) {
     const thin = vestKind === 'light';
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(thin ? 0.38 : 0.42, thin ? 0.3 : 0.4, thin ? 0.22 : 0.28), vest);
+    const chest = new THREE.Mesh(shellGeometry([
+      [-.20,.157,-.11,.12,.033],[-.156,.19,-.142,.128,.042],
+      [.038,.215,-.152,.147,.049],[.115,.197,-.143,.138,.035],[.197,.133,-.105,.104,.037]
+    ],.49),vest);
+    if (thin) chest.scale.set(.92,.79,.86);
+    // Stitched load-bearing webbing, with the centre left clear for the zip.
+    for (const sx of [-1,1]) for (let row=0;row<3;row++) {
+      const strip=new THREE.Mesh(new THREE.BoxGeometry(.14,.012,.008),vest);
+      strip.position.set(sx*.081,.358+.031*row,thin ? -.132 : -.155); detailTorso.add(strip);
+      for(const off of [-.038,.038]) {
+        const loop=new THREE.Mesh(new THREE.BoxGeometry(.008,.017,.011),dark);
+        loop.position.copy(strip.position); loop.position.x+=off; detailTorso.add(loop);
+      }
+    }
     chest.position.y = thin ? 0.36 : 0.34; torso.add(chest);
     // 胸前弹匣袋：袋体 + 翻盖 + 卡扣
     for (let i = -1; i <= 1; i++) {
@@ -164,13 +177,21 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
   // 背包：轻甲与无甲不携带
   if (hasPack) {
     const packD = heavyVest ? 0.18 : 0.14;
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.36, packD), vest); pack.position.set(0, 0.36, 0.2); torso.add(pack);
+    const pack = new THREE.Mesh(shellGeometry([
+      [-.175,.131,-packD*.4,packD*.4,.03],[-.126,.168,-packD*.5,packD*.54,.035],
+      [.115,.175,-packD*.5,packD*.5,.034],[.17,.133,-packD*.39,packD*.41,.027]],.41),vest); pack.position.set(0, 0.36, 0.2); torso.add(pack);
     const packLid = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.1, packD + 0.01), vest); packLid.position.set(0, 0.5, 0.2); torso.add(packLid);
     const packStrap = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.025, packD + 0.02), dark); packStrap.position.set(0, 0.4, 0.2); torso.add(packStrap);
     // 背包侧袋、提手与织带
     for (const sx of [-1, 1]) {
       const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.2, 0.1), vest); pouch.position.set(sx * 0.19, 0.36, 0.2); torso.add(pouch);
-      const webbing = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.34, 0.015), dark); webbing.position.set(sx * 0.1, 0.37, 0.275); detailTorso.add(webbing);
+      const webbing = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.34, 0.015), dark); webbing.position.set(sx*.1,.37,.205+packD*.52); detailTorso.add(webbing);
+    }
+    const comm=new THREE.Mesh(new THREE.BoxGeometry(.077,.19,.064),dark);
+    comm.position.set(.173,.446,.239);detailTorso.add(comm);
+    for (let i=0;i<4;i++) {
+      const rib=new THREE.Mesh(new THREE.BoxGeometry(.053,.006,.008),vest);
+      rib.position.set(.173,.447+i*.014,.273); detailTorso.add(rib);
     }
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.03), dark); handle.position.set(0, 0.556, 0.2); torso.add(handle);
   }
@@ -216,7 +237,13 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
   if (helmetKind === 'helmet' || helmetKind === 'standard' || helmetKind === 'nvg' || helmetKind === 'heavy') {
     const heavyHelm = helmetKind === 'heavy';
     const h = new THREE.Mesh(new THREE.SphereGeometry(heavyHelm ? 0.145 : 0.135, 20, 12, 0, Math.PI * 2, 0, Math.PI * (heavyHelm ? 0.6 : 0.55)), helm);
-    h.position.y = heavyHelm ? 0.125 : 0.13; neck.add(h);
+    const shell=h.geometry.attributes.position;
+    for(let i=0;i<shell.count;i++) {
+      const x=shell.getX(i), y=shell.getY(i), z=shell.getZ(i);
+      const brim=Math.max(0,1-y/.11);
+      shell.setXYZ(i,x*.99,y*.94-z*.16*brim,z*1.1-.009*brim);
+    }
+    h.geometry.computeVertexNormals(); h.position.y=heavyHelm ? .125 : .13; neck.add(h);
     const rim = new THREE.Mesh(new THREE.BoxGeometry(heavyHelm ? 0.28 : 0.26, heavyHelm ? 0.045 : 0.03, 0.04), helm); rim.position.set(0, heavyHelm ? 0.135 : 0.14, -0.12); neck.add(rim);
     // 侧轨、后颈护片与顶部织带
     for (const sx of [-1, 1]) {
@@ -267,9 +294,21 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
     const s = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.12, 0.04, 16), helm); s.position.set(0.02, 0.2, 0); s.rotation.z = 0.2; neck.add(s);
     const badge = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.006), mat('brass')); badge.position.set(-0.08, 0.195, -0.12); neck.add(badge);
   }
-  const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.03), dark); goggles.position.set(0, 0.12, -0.1); neck.add(goggles);
-  // 护目镜镜片与绑带（近景细节）
-  const gogLens = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.02, 0.006), mat('glass')); gogLens.position.set(0, 0.12, -0.118); detailNeck.add(gogLens);
+  const bridge=new THREE.Mesh(new THREE.BoxGeometry(.048,.018,.024),dark);
+  bridge.position.set(0,.112,-.12);neck.add(bridge);
+  for(const side of [-1,1]) {
+    const socket=new THREE.Mesh(new THREE.SphereGeometry(1,10,6),dark);
+    socket.scale.set(.058,.037,.023); socket.position.set(side*.049,.109,-.104);
+    socket.rotation.y=-side*.31;neck.add(socket);
+    const lens=socket.clone(); lens.material=mat('lensDark'); lens.scale.set(.049,.028,.016);
+    lens.position.z-=.011; detailNeck.add(lens);
+  }
+  if (hasPack) {
+    const boom=new THREE.CatmullRomCurve3([new THREE.Vector3(-.129,.091,.026),new THREE.Vector3(-.14,.048,-.05),
+      new THREE.Vector3(-.102,.028,-.113),new THREE.Vector3(-.052,.034,-.141)]);
+    detailNeck.add(new THREE.Mesh(new THREE.TubeGeometry(boom,8,.004,5,false),dark));
+    const mic=capsule(.009,.022,dark,2,6);mic.rotation.z=Math.PI/2;mic.position.copy(boom.points.at(-1));detailNeck.add(mic);
+  }
   for (const sx of [-1, 1]) { const gb = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.018, 0.09), dark); gb.position.set(sx * 0.115, 0.12, -0.06); detailNeck.add(gb); }
   const chinStrap = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.1, 0.012), dark); chinStrap.position.set(0.075, 0.02, -0.02); chinStrap.rotation.z = -0.3; detailNeck.add(chinStrap);
   const chinStrap2 = chinStrap.clone(); chinStrap2.position.x = -0.075; chinStrap2.rotation.z = 0.3; detailNeck.add(chinStrap2);
@@ -297,11 +336,15 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
   const shoulderPad = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), vest); shoulderPad.position.copy(shR); torso.add(shoulderPad);
   const sp2 = shoulderPad.clone(); sp2.position.copy(shL); torso.add(sp2);
   // 手套：握把处和护木处各一块，避免手臂末端悬空
-  const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.085), mat('glove')); rHand.position.copy(grip); torso.add(rHand);
-  const lHand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.055, 0.1), mat('glove')); lHand.position.copy(fore); lHand.rotation.z = 0.4; torso.add(lHand);
+  const rHand = capsule(.036,.037,mat('glove'),3,8);rHand.rotation.x=Math.PI/2; rHand.position.copy(grip); torso.add(rHand);
+  const lHand = capsule(.034,.046,mat('glove'),3,8);lHand.rotation.x=Math.PI/2; lHand.position.copy(fore); lHand.rotation.z = 0.4; torso.add(lHand);
   // 袖口
-  const cuffR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 10), dark); cuffR.position.copy(elR).lerp(grip, 0.35); torso.add(cuffR);
-  const cuffL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 10), dark); cuffL.position.copy(elL).lerp(fore, 0.35); torso.add(cuffL);
+  for(const [el,target] of [[elR,grip],[elL,fore]]) {
+    const cuff=new THREE.Mesh(new THREE.CylinderGeometry(.049,.054,.045,10),dark);
+    cuff.position.copy(el).lerp(target,.81);
+    cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),target.clone().sub(el).normalize());
+    torso.add(cuff);
+  }
   // 肘部护具与手套手指（近景）
   for (const el of [elR, elL]) {
     const pad = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), vest); pad.position.copy(el); pad.scale.set(1, 1.15, 1); detailTorso.add(pad);
@@ -320,7 +363,11 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), dark); base.position.set(0.12, 0.45, 0.2); detailTorso.add(base);
   }
   // 水袋软管
-  const hose = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.22, 6), dark); hose.position.set(0.16, 0.5, 0.12); hose.rotation.set(0.4, 0, 0.5); detailTorso.add(hose);
+  if(hasPack) {
+    const line=new THREE.CatmullRomCurve3([new THREE.Vector3(.136,.43,.22),new THREE.Vector3(.153,.574,.048),
+      new THREE.Vector3(.14,.538,-.107),new THREE.Vector3(.11,.394,-.173),new THREE.Vector3(.068,.352,-.17)]);
+    detailTorso.add(new THREE.Mesh(new THREE.TubeGeometry(line,12,.008,5,false),dark));
+  }
 
   torso.add(detailTorso);
   neck.add(detailNeck);
@@ -358,7 +405,8 @@ export function animateSoldier(p, s, dt) {
   p._t = (p._t || 0) + dt;
   // s: {speed, phase, crouch(0..1), pitch, dead, deadT, recoil}
   if (s.dead) {
-    p.hips.position.z = 0;
+    p.hips.position.x = p.hips.position.z = 0;
+    p.hips.rotation.x = p.hips.rotation.y = 0;
     const k = Math.min(1, s.deadT / 0.55);
     const e = 1 - Math.pow(1 - k, 3);
     p.root.rotation.x = e * (Math.PI / 2) * s.fallDir;
@@ -373,6 +421,7 @@ export function animateSoldier(p, s, dt) {
     if (p.gun) { p.gun.rotation.x = 0; p.gun.rotation.z = 0; }
     return;
   }
+  p.root.rotation.x=0; p.root.rotation.z=0;
   const prone = s.prone || 0;
   const c = s.crouch * (1 - prone);
   const moving = s.speed > 0.3;
@@ -386,7 +435,10 @@ export function animateSoldier(p, s, dt) {
   // 待机呼吸 + 行走起伏 / 重心侧移
   const settle = 1 - Math.min(1, s.speed / 4);
   const breathe = Math.sin(p._t * 1.7) * 0.006 * settle;
-  const bob = moving ? Math.abs(Math.cos(s.phase)) * 0.04 * amp : breathe;
+  const stride=amp*(1-prone);
+  const bob = moving ? -Math.cos(2*s.phase)*.017*stride : breathe;
+  p.hips.rotation.y=-sw*.083*stride;
+  p.hips.position.x=sw*.021*stride;
   p.hips.position.y = 0.95 - c * 0.36 + bob - prone * 0.7;
   p.hips.rotation.x = -1.42 * prone;
   p.hips.position.z = 0.62 * prone;
@@ -398,15 +450,22 @@ export function animateSoldier(p, s, dt) {
   p.hips.rotation.z = moving ? Math.sin(s.phase) * 0.025 * amp : Math.sin(p._t * 0.9) * 0.006;
   // 躯干：前倾 + 侧倾 + 后坐
   p.torso.rotation.x = s.pitch * 0.8 - c * 0.1 + (s.recoil || 0) * 0.12 + Math.min(1, s.speed / 6) * 0.05;
-  p.torso.rotation.y = moving ? sw * 0.06 : 0;
+  p.torso.rotation.y=sw*.12*stride;
+  if (s.ride==='ladder') {
+    p.legL.knee.rotation.x=-.78-.45*sw; p.legR.knee.rotation.x=-.78+.45*sw;
+    p.hips.position.x=.038*sw; p.torso.rotation.y=.126*sw;
+  }
   p.torso.rotation.z = (moving ? -Math.sin(s.phase) * 0.03 * amp : 0) + Math.sin(p._t * 1.1) * 0.008;
   // 头部：俯仰跟随，行走时轻微反向摆动，待机时缓慢环视
   p.neck.rotation.x = s.pitch * 0.2 + prone * 1.1;
   p.neck.rotation.y = moving ? -sw * 0.04 : Math.sin(p._t * 0.6) * 0.05;
   // 枪口随呼吸轻晃、受击时枪身回弹
   if (p.gun) {
+    const kick=Math.min(1,Math.max(0,s.recoil||0));
+    p.gun.position.z=-.3+.027*kick;
+    p.gun.position.x=.08+.005*sw*stride;
     p.gun.position.y = 0.4 + Math.sin(p._t * 1.6) * 0.003 * settle - (s.recoil || 0) * 0.01;
-    p.gun.rotation.x = (s.recoil || 0) * 0.03;
+    p.gun.rotation.x=kick*.052+Math.sin(2*s.phase)*.009*stride;
     p.gun.rotation.z = (s.recoil || 0) * 0.04;
   }
 }

@@ -1,9 +1,12 @@
+import {acoustics,warmth,updateLock,hideDevice,updateDevices,pointOf} from './devices.js';
+import { buildBlade, finish, poseBlade } from './blade.js';
+import { advanceReload, reloadPose, reloadSpec, rigGun, resetRig } from './motion.js';
 // 玩家武器系统 + 第一人称视图模型
 import * as THREE from 'three';
-import { computeStats, WEAPONS } from './data.js';
+import { computeStats, WEAPONS, normalizeKit } from './data.js';
 import { buildGun, buildArms } from './gunmodel.js';
 import { mat } from './materials.js';
-import { fireHitscan, traceBullet, Projectile, throwVelocity } from './combat.js';
+import { fireHitscan, traceBullet, Projectile, launchState, FUSES } from './combat.js';
 import { clamp, damp, lerp, rand, spreadDir, DEG } from './util.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -30,11 +33,70 @@ export class WeaponSystem {
     this.reloadStage = 0;
     this.meleeHit = false;
   }
-  dispose() { this.game.vmScene.remove(this.pivot); }
+  dispose() {
+    this.knife?.userData.dispose();
+    for(const w of this.slots)this.dropSlot(w);
+    this.game.vmScene.remove(this.pivot);
+  }
+  dropSlot(w){
+    resetRig(w);w.group.removeFromParent();
+    if(w.laserDot){w.laserDot.removeFromParent();w.laserDot.geometry.dispose();w.laserDot.material.dispose();}
+    if(w.lamp){w.lamp.target.removeFromParent();w.lamp.removeFromParent();w.lamp.dispose();}
+    w.flash.material.dispose();
+    w.group.traverse(o=>{if(o.isMesh && ['charging latch','swing out','feed cover','brass','reload cartridge'].includes(o.name)){o.material.dispose();o.geometry.dispose();}});
+    w.arms.traverse(o=>o.geometry?.dispose());
+  }
+  get factoryScope(){return this.w?.id==='awp' && this.w.info.optic==='sniper' && !this.w.att?.optic;}
+  get viewOptic(){return this.w?.alt ? this.w.stats.altOptic : this.w?.info.optic;}
+  toggleOptic(){
+    if(!this.w?.stats.altOptic || this.bladeEquipped || this.state!=='idle')return false;
+    this.w.alt=!this.w.alt;this.scopeStage=0;
+    this.game.audio.click(this.w.alt?850:1320,.05,.13);return true;
+  }
+  clearZoom(){this.mark=null;this.lockProgress=0;this.scopeStage=0;this.adsT=0;this.game.scopeState=null;}
+  get zoomPower(){
+    if(this.bladeEquipped)return 1;
+    if(this.w?.alt)return this.w.stats.altZoom;
+    if(this.factoryScope)return this.scopeStage===2?8:3.2;
+    return this.w?.stats.zoom || 1;
+  }
+  aimInput(input){
+    if(this.bladeEquipped || ['melee','throw','cook','use','switch','reload'].includes(this.state)){this.scopeStage=0;return false;}
+    if(!this.factoryScope)return !!input.ads;
+    if(input.adsPressed){
+      this.scopeStage=((this.scopeStage||0)+1)%3;
+      this.game.audio.click(this.scopeStage===2?1430:910,.045,.13);
+    }
+    return !!this.scopeStage && this.cycleT<=0;
+  }
+  confirmAWP(head){
+    if(performance.now()-(this.lastConfirm??-1000)<90)return;
+    this.lastConfirm=performance.now();
+    const a=this.game.audio;
+    a.tone(head?1540:970,.09,.093,'triangle',null,.63);a.tone(98,.21,.16,'sine',null,.47);
+    this.game.hud.popup(head?'一击 · 爆头':'一击 · 确认',head?'#ffd682':'#e0eceb',true);
+    this.game.awpMark=this.game.time+.42;
+  }
+  setBlade(skin){
+    const entry=finish(skin);if(this.knife && entry.id===this.skinId)return;
+    if(!this.knifeRig){
+      this.knifeRig=new THREE.Group();this.pivot.add(this.knifeRig);this.knifeRig.visible=false;
+      const glove=this.buildNadeHand();glove.position.set(.019,-.02,.015);glove.rotation.z=-.62;this.knifeRig.add(glove);
+    }
+    this.skinId=entry.id;this.knife?.userData.dispose();this.knife=buildBlade(entry.id);
+    this.knife.rotation.set(.15,2.11,-.08,'YXZ');this.knife.position.set(-.01,.027,-.072);this.knife.scale.setScalar(1.15);this.knifeRig.add(this.knife);
+  }
+  drawBlade(){
+    if(this.state==='throw'||this.state==='melee'||this.bladeEquipped)return;
+    this.cancelThrow();this.clearZoom();resetRig(this.w);this.reloadSeq=null;
+    this.bladeEquipped=true;this.state='switch';this.stateT=0;this.stateDur=.23;this.burstLeft=0;
+    this.game.audio.ui('equip');
+  }
 
   makeSlot(cfg) {
-    const stats = computeStats(cfg.id, cfg.att || {});
-    const info = buildGun(cfg.id, cfg.att || {}, cfg.camo || 'none', { noShadow: true });
+    const att=normalizeKit(cfg.id,cfg.att);
+    const stats = computeStats(cfg.id, att);
+    const info = buildGun(cfg.id, att, cfg.camo || 'none', { noShadow: true });
     const sleeve = mat(this.game.playerSleeve || 'fab_ally');
     const arms = buildArms(info, sleeve);
     const g = new THREE.Group();
@@ -45,14 +107,28 @@ export class WeaponSystem {
     info.muzzle.add(flash);
     // 激光点
     let laserDot = null;
-    if (stats.laser) {
-      laserDot = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(8, 0.5, 0.5) }));
+    let lamp=null;
+    if(stats.flashlight){
+      lamp=new THREE.SpotLight(0xfff4d5,42,cfg.att?.laser==='IL-02'?34:19,.32,.64,1.3);
+      lamp.visible=false;this.game.scene.add(lamp,lamp.target);
+    }
+    if (stats.laser || stats.irLaser) {
+      laserDot = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), new THREE.MeshBasicMaterial({ color: stats.laser?new THREE.Color(8,.5,.5):new THREE.Color(.15,6,.6) }));
       this.game.scene.add(laserDot); laserDot.visible = false;
     }
-    return { id: cfg.id, att: cfg.att || {}, camo: cfg.camo, stats, info, group: g, flash, mag: stats.mag, reserve: stats.reserve, laserDot };
+    const pairedFeed=stats.selectFeed ? [stats,computeStats(cfg.id,{...att,kit:undefined,ammo:'AMM-09'})] : null;
+    if(pairedFeed){
+      // Both tubes belong to one attachment: changing the shell never alters its mass or reload speed.
+      const slug=pairedFeed[1];
+      pairedFeed[1]={...stats,ammo:slug.ammo,pellets:slug.pellets,dmgNear:slug.dmgNear,dmgFar:slug.dmgFar,
+        hip:slug.hip,adsSpread:slug.adsSpread,rangeNear:slug.rangeNear,rangeFar:slug.rangeFar,penetration:slug.penetration};
+    }
+    return rigGun({ id:cfg.id,att,pairedFeed,tube:0,leftCount:Math.ceil(stats.mag/2),aux:stats.auxiliary?1:0, camo:cfg.camo,stats,info,arms,bull:!!WEAPONS[cfg.id].model.bullpup, group:g,flash,mag:stats.mag,reserve:stats.reserve,laserDot,lamp,heat:0 },arms);
   }
   setLoadout(list) {
-    for (const s of this.slots) { this.holder.remove(s.group); if (s.laserDot) this.game.scene.remove(s.laserDot); }
+    this.cancelThrow();this.hideNade();this.clearZoom();this.grenade=null;
+    this.setBlade(this.game.profile?.classes?.[this.game.profile.selClass||0]?.blade);
+    for (const s of this.slots)this.dropSlot(s);
     this.slots = list.map(c => this.makeSlot(c));
     this.cur = 0;
     this.showCurrent();
@@ -60,43 +136,73 @@ export class WeaponSystem {
   }
   replaceSlot(i, cfg, mag, reserve) {
     const old = this.slots[i];
-    if (old) { this.holder.remove(old.group); if (old.laserDot) this.game.scene.remove(old.laserDot); }
+    this.cancelThrow();if(old)this.dropSlot(old);
     const s = this.makeSlot(cfg);
-    if (mag !== undefined) { s.mag = mag; s.reserve = reserve; }
+    if (mag !== undefined) { s.mag = mag; s.reserve = reserve; s.leftCount=Math.ceil(mag/2); }
     this.slots[i] = s;
     this.cur = i; this.showCurrent();
     this.state = 'switch'; this.stateT = 0; this.stateDur = 0.45;
   }
   get w() { return this.slots[this.cur]; }
   showCurrent() {
+    this.bladeEquipped=false;this.reloadSeq=null;this.clearZoom();
+    this.cycleT=this.w?.remainingCycle??0;this.cool=this.w?.remainingCool??0;
+    if(this.knifeRig)this.knifeRig.visible=false;
+    this.sprintWait=0;this.pendingTap=false;this.flashT=0;
     this.burstLeft=0; this.burstGap=0; this.lastShot=-Infinity; this.shotsInRow=0;
-    this.slots.forEach((s, i) => { if (i === this.cur) { if (!s.group.parent) this.holder.add(s.group); } else if (s.group.parent) this.holder.remove(s.group); if (s.laserDot) s.laserDot.visible = false; });
+    this.slots.forEach((s, i) => { if (i === this.cur) { if (!s.group.parent) this.holder.add(s.group); } else if (s.group.parent) this.holder.remove(s.group); hideDevice(s); });
   }
   switchTo(i) {
-    if (i === this.cur || !this.slots[i] || this.state === 'throw') return;
+    if (!this.slots[i] || this.state==='throw' || this.state==='melee') return;
     // Grenades return to inventory when the player switches before throwing.
     if (this.state === 'cook') this.cancelThrow();
+    if(i===this.cur && !this.bladeEquipped)return;
+    resetRig(this.w);this.clearZoom();
+    this.w.remainingCycle=this.cycleT;this.w.remainingCool=this.cool;
     this.cur = i; this.showCurrent();
     this.state = 'switch'; this.stateT = 0;
-    this.stateDur = this.owner.hasPerk('amped') ? 0.3 : 0.55;
+    this.stateDur = (this.owner.hasPerk('amped') ? 0.3 : 0.55)*(this.w.stats.swap||1);
     this.game.audio.ui('equip');
     this.adsT = Math.min(this.adsT, 0.3);
   }
   canAct() { return this.state === 'idle'; }
   startReload() {
     const w = this.w;
-    if (!w || this.state !== 'idle' || w.mag >= w.stats.mag || w.reserve <= 0) return;
+    if (!w || this.bladeEquipped || this.state !== 'idle' || w.mag >= w.stats.mag || w.reserve <= 0) return;
+    this.reloadSeq=reloadSpec(w);this.dry=!w.mag;this.shellIndex=0;this.scopeStage=0;
     this.state = 'reload'; this.stateT = 0; this.reloadStage = 0;
     let t = w.stats.reload;
     if (this.owner.hasPerk('sleight')) t *= 0.65;
     if (w.stats.type === 'launcher' && this.owner.hasPerk('amped')) t *= 0.6;
     if (w.stats.shellReload) t = w.stats.reload * (this.owner.hasPerk('sleight') ? 0.65 : 1);
-    this.stateDur = t;
+    this.stateDur=t*(w.stats.shellReload||this.dry?1:.91);
   }
   refill(frac = 1) {
     for (const s of this.slots) s.reserve = Math.min(s.stats.reserve * 2, s.reserve + Math.ceil(s.stats.reserve * frac));
   }
-  fullAmmo() { for (const s of this.slots) { s.mag = s.stats.mag; s.reserve = s.stats.reserve; } }
+  fullAmmo() {
+    for (const s of this.slots) {
+      s.mag=s.stats.mag; s.reserve=s.stats.reserve; s.leftCount=Math.ceil(s.mag/2);
+      s.firstFired=false;if(s.stats.auxiliary)s.aux=1;
+    }
+  }
+  operateKit() {
+    const w=this.w, g=this.game;
+    if(this.bladeEquipped || this.state!=='idle' || this.cycleT>0 || this.cool>0 || this.owner.sprinting)return;
+    if(w.pairedFeed){
+      w.tube=1-w.tube;w.stats=w.pairedFeed[w.tube];this.clearZoom();
+      this.state='switch';this.stateT=0;this.stateDur=.32;
+      g.audio.reload('bolt');return;
+    }
+    if(!w.stats.auxiliary)return;
+    if(!w.aux){g.hud.popup('下挂已空 · 需要补给','#ffc083');return;}
+    const origin=this.muzzleWorld(new THREE.Vector3()),dir=g.camera.getWorldDirection(new THREE.Vector3());
+    const v=dir.multiplyScalar(30),pl=this.owner;
+    const shot=new Projectile(g,'rocket',origin,v,pl,6,{launcher:w.id,kit:w.att.kit});
+    g.projectiles.push(shot);g.onNetNade?.('rocket',origin,v,6,w.id,w.att.kit);
+    w.aux=0;this.burstLeft=0;this.cool=.65;this.vmKick+=.046;
+    g.audio.shot('rpg',null,false);g.makeNoise(pl.pos,70,pl.team);pl.revealT=1.5;
+  }
 
   update(dt, input) {
     const game = this.game, pl = this.owner, w = this.w;
@@ -104,72 +210,66 @@ export class WeaponSystem {
     const st = w.stats;
     this.stateT += dt;
     this.cool -= dt; this.cycleT -= dt;
+    for(const other of this.slots)if(other!==w){
+      other.remainingCycle=Math.max(0,(other.remainingCycle||0)-dt);
+      other.remainingCool=Math.max(0,(other.remainingCool||0)-dt);
+    }
     // 开火或开镜会立即收枪退出冲刺；视角模型同步结束冲刺姿势，避免长按左键时在两种姿势间来回抽动。
     if (pl.sprinting && (input.fire || input.ads)) {
       pl.cancelSprint();
     }
     const sprinting = pl.sprinting;
+    this.sprintWait=sprinting?st.sprintFire:Math.max(0,(this.sprintWait||0)-dt);
+    if(input.devicePressed)this.operateKit();
     // 状态机
     if (this.state === 'reload') {
-      const k = this.stateT / this.stateDur;
-      if (st.shellReload) {
-        if (this.stateT >= this.stateDur) {
-          w.mag++; w.reserve--; game.audio.reload('shell');
-          if (w.mag < st.mag && w.reserve > 0 && !input.fire) { this.stateT = 0; }
-          else { this.state = 'idle'; game.audio.reload('bolt'); }
-        }
-      } else {
-        if (this.reloadStage === 0 && k > 0.2) { this.reloadStage = 1; game.audio.reload('out'); }
-        if (this.reloadStage === 1 && k > 0.62) { this.reloadStage = 2; game.audio.reload('in'); }
-        if (this.stateT >= this.stateDur) {
-          const need = st.mag - w.mag, take = Math.min(need, w.reserve);
-          w.mag += take; w.reserve -= take;
-          this.state = 'idle';
-          if (st.fire === 'bolt' || st.type === 'lmg') game.audio.reload('bolt');
-        }
-      }
+      advanceReload(this,input);
     } else if (this.state === 'switch' || this.state === 'melee' || this.state === 'throw' || this.state === 'use') {
-      if (this.state === 'melee' && !this.meleeHit && this.stateT > 0.12) { this.meleeHit = true; this.doMelee(); }
-      if (this.state === 'throw' && this.grenade && !this.throwReleased && this.stateT > 0.09) {
-        this.throwReleased = true;
-        this.releaseGrenade(this.pendingThrowStyle);
-      }
+      if (this.state === 'melee' && !this.meleeHit && this.stateT > 0.115) { this.meleeHit = true; this.doMelee(); }
       if (this.stateT >= this.stateDur) {
         this.state = 'idle';
         if (this.nadeRig) this.hideNade();
         this.throwReleased = false;
       }
     }
-    // 手里拿着投掷物：选择投法 / 投出 / 收回
-    if (this.state === 'cook' && this.grenade) {
-      this.throwStyle = this.styleOf(input);
-      this.throwArmT -= dt;
-      const again = input.lethalPressed || input.tacticalPressed;
-      const other = input.swapPressed || input.slot1 || input.slot2 || input.meleePressed || input.reloadPressed;
-      if (this.throwArmT <= 0 && (again || other)) this.cancelThrow();
-      else if (input.firePressed || input.adsPressed) {
-        this.pendingThrowStyle = this.throwStyle;
-        this.state = 'throw'; this.stateT = 0;
-        this.throwReleased = false;
-        // 出手动作 0.3 秒；跳投/疾跑投掷同样走这条链路，速度在 releaseGrenade 里继承
-        this.stateDur = pl.hasPerk('amped') ? 0.24 : 0.32;
-      }
+    if (this.state==='cook' && this.grenade)this.handlePin(dt,input);
+    if(!pl.alive)return;
+    if(this.waitForTriggerRelease){
+      this.pendingTap=false;this.burstLeft=0;
+      if(!input.fire && !input.firePressed)this.waitForTriggerRelease=false;
+      else input={...input,fire:false,firePressed:false};
     }
     // 瞄准
-    const wantAds = input.ads && !sprinting && !['switch', 'melee', 'throw', 'cook', 'use'].includes(this.state) && !(this.state === 'reload' && st.shellReload === false && false);
-    this.adsT = clamp(this.adsT + (wantAds ? dt / st.ads : -dt / (st.ads * 0.8)), 0, 1);
+    if(this.bladeEquipped && this.state==='idle' && (input.fire||input.firePressed))this.melee();
+    if(input.changeOptic && this.toggleOptic())game.hud.popup(`瞄具 · ${this.zoomPower}×`,'#b9e7e9');
+    if(input.lightPressed && w.lamp && !this.bladeEquipped) {w.lightOn=!w.lightOn;game.audio.click(720,.04,.1);}
+    for(const slot of this.slots)slot.heat=Math.max(0,(slot.heat||0)-dt*.21);
+    const wantAds=this.aimInput(input) && !sprinting;
+    if(st.lockTime)updateLock(this,dt,wantAds);
+    updateDevices(this,dt);
+    const aimTime=this.factoryScope?Math.max(.19,st.ads*.52):st.ads;
+    this.adsT=clamp(this.adsT+(wantAds?dt/aimTime:-dt/(aimTime*.78)),0,1);
     this.sprintT = damp(this.sprintT, sprinting ? 1 : 0, 10, dt);
     // 射击
     const burst=st.fire==='burst';
+    const winding=this.sprintWait>0;
+    if(this.bladeEquipped || this.state!=='idle' || game.tacOpen || sprinting)this.pendingTap=false;
+    else if(winding && (input.firePressed || (input.fire && !this.triggerHeld)))this.pendingTap=true;
+    const tap=!winding && this.pendingTap;
+    if(tap)this.pendingTap=false;
     this.burstGap=(this.burstGap||0)-dt;
     if (sprinting || this.state!=='idle' || game.tacOpen) this.burstLeft=0;
-    if (burst && input.fire && !this.triggerHeld && this.cool<=0 && this.burstGap<=0 && this.state==='idle' && !sprinting)
+    if (!this.bladeEquipped && burst && !winding && (tap || ((input.fire || input.firePressed) && !this.triggerHeld)) && this.cool<=0 && this.burstGap<=0 && this.state==='idle' && !sprinting)
       this.burstLeft=Math.min(w.mag,3);
-    const fireInput=burst ? this.burstLeft>0 || (!w.mag && input.fire && !this.triggerHeld) : input.fire && (st.fire==='auto' || !this.triggerHeld);
+    const fireInput=burst ? this.burstLeft>0 || (!w.mag && input.fire && !this.triggerHeld) : tap || (input.fire||input.firePressed) && (st.fire==='auto' || !this.triggerHeld);
     if (input.fire && sprinting) pl.cancelSprint();
-    if (fireInput && this.state === 'idle' && this.cool <= 0 && this.cycleT <= 0 ) {
+    if (!this.bladeEquipped && !winding && fireInput && this.state === 'idle' && this.cool <= 0 && this.cycleT <= 0 ) {
       if (w.mag > 0) {
-        this.fire();
+        if(w.pairedFeed && !(w.tube ? w.mag-w.leftCount : w.leftCount)){
+          game.hud.popup(`当前仓空 · [${game.bindLabel('device')}] 切仓或装填`,'#ffc083');
+        }else if(st.lockTime && this.lockProgress!==1){
+          if(!this.triggerHeld)game.hud.popup(st.target==='air'?'瞄准敌方空中单位并等待锁定':'瞄准可破坏的载具并等待锁定','#ffd580');
+        }else this.fire();
         if (burst && (--this.burstLeft<=0 || !w.mag)) { this.burstLeft=0; this.burstGap=.235; }
       }
       else if (!this.triggerHeld) { game.audio.empty(); if (w.reserve > 0) this.startReload(); }
@@ -177,7 +277,7 @@ export class WeaponSystem {
       this.state = 'idle';
     }
     this.triggerHeld = input.fire;
-    if (w.mag === 0 && this.state === 'idle' && w.reserve > 0 && this.cool < -0.15) this.startReload();
+    if (!this.bladeEquipped && w.mag === 0 && this.state === 'idle' && w.reserve > 0 && this.cool < -0.15) this.startReload();
     // 后坐力恢复
     if (performance.now() - this.lastShot > 120) { this.rp = damp(this.rp, 0, 4, dt); this.shotsInRow = 0; }
     this.vmKick = damp(this.vmKick, 0, 14, dt);
@@ -186,14 +286,6 @@ export class WeaponSystem {
     w.flash.visible = this.flashT > 0;
     if (w.flash.visible) w.flash.material.rotation = Math.random() * 6;
     this.updateViewmodel(dt, input);
-    // 激光
-    if (w.laserDot) {
-      const cam = game.camera;
-      const d = cam.getWorldDirection(_v);
-      const hit = game.world.raycast(cam.position, d, 60);
-      w.laserDot.visible = !!hit && this.adsT < 0.5 && this.sprintT < 0.3;
-      if (hit) w.laserDot.position.copy(hit.point).addScaledVector(hit.normal, 0.02);
-    }
   }
 
   currentSpread() {
@@ -203,20 +295,27 @@ export class WeaponSystem {
     hip *= 1 + Math.min(this.shotsInRow, 10) * 0.03;
     const precision=st.type==='sniper' || st.type==='marksman';
     const ads=st.adsSpread*(1+spd/6*(precision?5:1.2));
-    if (!precision) return lerp(hip,ads,this.adsT);
+    const condition=(this.w.braced?.73:1)*(1+Math.max(0,(this.w.heat||0)-.6)*.44);
+    if (!precision) return lerp(hip,ads,this.adsT)*condition;
     // 镜片显现时不再混入腰射散布；镜心不吸附目标。精确类急速补射会有额外散布。
-    const steady=pl.onGround && spd<.18 && !pl.sliding && !pl.ride;
+    const steady=pl.onGround && spd<(this.w.id==='awp' ? .52 : .18) && !pl.sliding && !pl.ride;
     const recovery=st.fire==='bolt' ? 0 : Math.max(0,1-(performance.now()-this.lastShot)/410);
     const cone=(steady?0:ads+(pl.onGround?0:.65))+recovery*st.recoilV*.105;
-    return lerp(hip,cone,Math.min(1,this.adsT/.85));
+    return lerp(hip,cone,Math.min(1,this.adsT/.85))*condition;
   }
 
   fire() {
     const game = this.game, pl = this.owner, w = this.w, st = w.stats;
     w.mag--;
     this.cool = 60 / st.rpm;
-    if (st.fire === 'bolt' || st.fire === 'pump') { this.cycleT = 60 / st.rpm; }
+    if(w.pairedFeed && !w.tube)w.leftCount--;
+    if(st.paired && !w.firstFired && w.mag){
+      w.firstFired=true;this.cool=.15;this.cycleT=0;
+    }else if(st.fire==='bolt'||st.fire==='pump'){
+      w.firstFired=false;this.cycleT=60/st.rpm;
+    }
     const cone=this.currentSpread();
+    w.heat=Math.min(1.3,(w.heat||0)+warmth(st));
     this.lastShot = performance.now();
     this.shotsInRow++;
     pl.stats.shots++;
@@ -232,9 +331,14 @@ export class WeaponSystem {
     const origin = muzzleW.clone();
     const fwd = aimPoint.sub(muzzleW).normalize();
     if (st.projectile === 'rocket') {
-      const p = new Projectile(game, 'rocket', origin, fwd.clone().multiplyScalar(55), pl, 10, {launcher:st.id});
+      const mark=this.mark?pointOf(this.mark,new THREE.Vector3()):null;
+      const vel=mark?mark.clone().sub(origin).normalize():fwd.clone();
+      if(st.trajectory==='top')vel.y+=.63;
+      vel.normalize().multiplyScalar(st.trajectory==='arc'?35:55);
+      const p=new Projectile(game,'rocket',origin,vel,pl,10,{launcher:st.id,kit:w.att.kit,mark,follow:this.mark});
+      this.mark=null;this.lockProgress=0;
       game.projectiles.push(p);
-      if (game.onNetNade) game.onNetNade('rocket', p.pos, p.vel, 10,st.id);
+      if (game.onNetNade) game.onNetNade('rocket', p.pos, p.vel, 10,st.id,w.att.kit,mark?.toArray());
     } else {
       const spread = cone * DEG * 0.5;
       let anyHit = false, kill = false, head = false, rHit = null;
@@ -247,25 +351,29 @@ export class WeaponSystem {
         }
         if (i === 0) rHit = r;
         if (r.ent) { anyHit = true; if (r.killed) kill = true; if (r.part === 'head') head = true; }
-        if (i < 3 && (this.shotsInRow % 2 === 1 || st.pellets > 1 || st.fire !== 'auto')) game.effects.tracer(muzzleW.clone().addScaledVector(fwd, 0.5), r.point, [1.4, 1.0, 0.55]);
+        if (i < 3 && (st.tracer || this.shotsInRow % 2 === 1 || st.pellets > 1 || st.fire !== 'auto')) game.effects.tracer(muzzleW.clone().addScaledVector(fwd, 0.5), r.point, st.tracer?[4.7,.64,.22]:[1.4, 1.0, 0.55]);
       }
       if (anyHit) { pl.stats.hits++; game.hud.hitmarker(kill, head); game.audio.hit(kill, head); }
       if (game.onNetShot) game.onNetShot(origin, fwd, rHit ? Math.min(600, rHit.t) : 60, st);
     }
     // 特效
-    this.flashT = 0.035;
-    if (!st.suppressed) game.effects.flashLight(muzzleW, 0xffb060, st.flashHide ? 1.5 : 4, 0.05, 8);
+    if(w.id==='awp'){
+      this.adsT=0;game.scopeState=null;this.sprintT=0;this.vmKick+=.054;
+      if(!st.suppressed){game.audio.tone(87,.32,.19,'triangle',null,.2);game.audio.tone(46,.49,.18,'sine',null,.3);}
+    }
+    this.flashT = st.flashHide?0:st.suppressed?.012:.035;
+    if (!st.suppressed && !st.flashHide) game.effects.flashLight(muzzleW, 0xffb060, 4, 0.05, 8);
     if (st.type !== 'launcher' && st.type !== 'shotgun') {
       const right = _v2.set(1, 0, 0).applyQuaternion(cam.quaternion);
       if (st.fire !== 'pump') game.effects.shell(muzzleW.clone().addScaledVector(fwd, -0.4).addScaledVector(right, 0.05), right);
     }
     game.audio.shot(st.sound, null, st.suppressed);
     if (st.fire === 'bolt') setTimeout(() => game.audio.reload('bolt'), 250);
-    if (st.fire === 'pump') setTimeout(() => game.audio.reload('shell'), 200);
-    game.makeNoise(pl.pos, st.suppressed ? 12 : 70, pl.team);
+    if (st.fire === 'pump' && !w.firstFired) setTimeout(() => game.audio.reload('shell'), 200);
+    game.makeNoise(pl.pos, acoustics(st), pl.team);
     if (!st.suppressed) pl.revealT = 1.5;
     // 后坐力
-    const adsMul = lerp(1, 0.75, this.adsT) * (pl.crouchT > 0.5 ? 0.85 : 1);
+    const adsMul = (w.braced?.74:1)*lerp(1, 0.75, this.adsT) * (pl.crouchT > 0.5 ? 0.85 : 1);
     const kick = st.recoilV * 0.55 * DEG * adsMul;
     const side = (Math.random() - 0.4) * st.recoilH * 0.5 * DEG * adsMul;
     pl.pitch += kick * 0.55;
@@ -287,16 +395,16 @@ export class WeaponSystem {
     const fwd = cam.getWorldDirection(new THREE.Vector3());
     let best = null, bd = 2.3;
     for (const e of game.entities) {
-      if (!e.alive || e === pl || e.team === pl.team) continue;
+      if (!e.alive || !e.chestPos || e===pl || e.team===pl.team || e.targetable===false) continue;
       const c = e.chestPos(new THREE.Vector3());
       const d = c.distanceTo(cam.position);
       if (d > bd) continue;
       const dir = c.clone().sub(cam.position).normalize();
-      if (dir.dot(fwd) < 0.6) continue;
+      if (dir.dot(fwd)<.66 || game.world.lineBlocked(cam.position,c))continue;
       best = e; bd = d;
     }
     if (best) {
-      const killed = best.takeDamage(135, { attacker: pl, dir: fwd, weapon: '近战', melee: true });
+      const killed = best.takeDamage(35, { attacker: pl, dir: fwd, weapon: '战术刀', melee: true });
       game.hud.hitmarker(killed, false); game.audio.hit(killed);
       game.effects.blood(best.chestPos(new THREE.Vector3()), fwd, false);
     } else {
@@ -306,7 +414,9 @@ export class WeaponSystem {
   }
   melee() {
     if (this.state !== 'idle' && this.state !== 'reload') return;
-    this.state = 'melee'; this.stateT = 0; this.stateDur = 0.55; this.meleeHit = false;
+    this.backhand=!this.backhand;this.clearZoom();resetRig(this.w);this.reloadSeq=null;
+    this.state = 'melee'; this.stateT = 0; this.stateDur = this.bladeEquipped ? .39:.53; this.meleeHit = false;
+    this.game.audio.swipe?.();
     this.game.audio.whoosh && this.game.audio.click(500, 0.12, 0.25);
   }
   // ---------------- 投掷（CS 式：按键选取 → 鼠标左/右/双键投出） ----------------
@@ -373,6 +483,24 @@ export class WeaponSystem {
     if (this.nadeRig && this.nadeRig.parent) this.nadeRig.parent.remove(this.nadeRig);
     this.nadeVM = null;
   }
+  handlePin(dt,input) {
+    const g=this.grenade;
+    this.throwArmT-=dt;
+    if (this.throwArmT<=0 && (input.lethalPressed||input.tacticalPressed||input.reloadPressed||input.meleePressed)) {this.cancelThrow();return;}
+    const pulling=input.firePressed||input.adsPressed;
+    if(input.fire||input.ads||pulling)this.throwStyle=this.styleOf({fire:input.fire||input.firePressed,ads:input.ads||input.adsPressed});
+    if(g.type==='frag') {
+      if(!this.cooking && pulling){this.cooking=true;g.fuse=FUSES.frag;this.game.audio.click(2740,.066,.24);}
+      if(!this.cooking)return;
+      g.fuse=Math.max(0,g.fuse-dt);this.cookT=FUSES.frag-g.fuse;
+      if(!g.fuse){this.waitForTriggerRelease=true;this.releaseGrenade('low',true);this.state='idle';this.hideNade();return;}
+      if(input.fire||input.ads)return;
+    }else if(!pulling)return;
+    // Freeze the exact position and velocity used by the last preview. Only the arm follows through.
+    this.pendingThrowStyle=this.throwStyle;this.throwReleased=true;
+    this.state='throw';this.stateT=0;this.stateDur=this.owner.hasPerk('amped') ? .24:.32;
+    this.releaseGrenade(this.pendingThrowStyle);
+  }
   beginThrow(kind, id) {
     const pl = this.owner;
     const inv = kind === 'lethal' ? pl.lethal : pl.tactical;
@@ -384,9 +512,9 @@ export class WeaponSystem {
       return false;
     }
     inv.count--;
-    this.grenade = { type: id, kind };
+    this.clearZoom();this.bladeEquipped=false;this.grenade = { type: id, kind };
     this.cooking = false; this.cookT = 0;
-    // 选取后拿在手里，不按时间蓄力；左键高抛、右键低抛、双键力投
+    // 破片手雷在按住鼠标后才启用引信；其他投掷物保留点按出手。
     this.state = 'cook'; this.stateT = 0;
     this.throwArmT = 0.14; this.throwStyle = 'high'; this.pendingThrowStyle = 'high';
     this.throwReleased = false;
@@ -398,25 +526,26 @@ export class WeaponSystem {
   // 再按一次同类键 / 切枪 / 近战 / 换弹：把投掷物收回去
   cancelThrow() {
     if (this.state !== 'cook' || !this.grenade) return;
+    this.waitForTriggerRelease=true;
+    if(this.cooking){this.releaseGrenade('low',true);this.cooking=false;this.state='idle';this.hideNade();return;}
     const inv = this.grenade.kind === 'lethal' ? this.owner.lethal : this.owner.tactical;
-    if (inv) inv.count++;
+    if (inv) inv.count=Math.min(inv.max,inv.count+1);
     this.grenade = null;
     this.state = 'idle';
     this.hideNade();
     this.game.audio.click(1200, 0.05, 0.2);
   }
   styleOf(input) { return (input.fire && input.ads) ? 'power' : input.ads ? 'low' : 'high'; }
-  releaseGrenade(style = 'high') {
-    const g = this.grenade; if (!g) return;
-    this.grenade = null;
-    const game = this.game, pl = this.owner, cam = game.camera;
-    const fwd = cam.getWorldDirection(new THREE.Vector3());
-    const fuse = { frag: 3.0, semtex: 2.0, molotov: 99, flash: 1.4, smoke: 1.3 }[g.type];
-    const pos = cam.position.clone().addScaledVector(fwd, 0.45).add(new THREE.Vector3(0, -0.12, 0));
-    const vel = throwVelocity(style, fwd, pl.vel, pl.onGround, new THREE.Vector3());
-    game.projectiles.push(new Projectile(game, g.type, pos, vel, pl, fuse));
-    if (game.onNetNade) game.onNetNade(g.type, pos, vel, fuse);
-    game.audio.whoosh(pl.pos);
+  releaseGrenade(style='high',drop=false) {
+    const g=this.grenade;if(!g)return;
+    this.grenade=null;this.cooking=false;this.cookT=0;
+    const game=this.game,pl=this.owner;
+    const {p:pos,vel}=launchState(game,style,drop);
+    const fuse=g.fuse??FUSES[g.type];
+    const shell=new Projectile(game,g.type,pos,vel,pl,fuse);
+    game.onNetNade?.(g.type,pos,vel,fuse);
+    if(fuse<=0)shell.detonate();else game.projectiles.push(shell);
+    if(!drop)game.audio.whoosh(pl.pos);
     // 雷已经离手：只隐藏雷体，手继续完成挥臂动作，避免“雷突然消失”的黏滞感
     if (this.nadeVM) this.nadeVM.visible = false;
   }
@@ -460,27 +589,9 @@ export class WeaponSystem {
     if (pl.sliding) { rz -= 0.3; }
     // 状态动画
     const k = this.stateDur ? clamp(this.stateT / this.stateDur, 0, 1) : 1;
-    if (this.state === 'reload') {
-      if (st.shellReload) { rz += 0.25; rx += 0.1 + Math.sin(k * Math.PI) * 0.08; pos.y -= 0.03; }
-      else {
-        const e = Math.sin(k * Math.PI);
-        rz += e * 0.55; rx += e * 0.25; pos.y -= e * 0.05; pos.x -= e * 0.03;
-        if (w.info.mag) {
-          const m = w.info.mag;
-          if (!m.userData.base) m.userData.base = m.position.clone();
-          let off = 0;
-          if (k > 0.2 && k < 0.62) off = Math.min(1, (k - 0.2) / 0.12);
-          if (k >= 0.62 && k < 0.75) off = 1 - (k - 0.62) / 0.13;
-          const feed=w.info.feed;
-          m.position.copy(m.userData.base);
-          if(feed==='top'){m.position.y+=off*.16;m.position.z+=off*.23;rz-=e*.35;}
-          else if(feed==='helical'){m.position.y-=off*.095;m.position.z-=off*.32;}
-          else if(feed==='belt'||feed==='box'){m.position.x-=off*.22;m.position.y-=off*.13;rz+=e*.28;}
-          else {m.position.y-=off*.25;m.position.z+=off*.05;}
-          m.visible = !(k > 0.33 && k < 0.5);
-        }
-      }
-    } else if (w.info.mag && w.info.mag.userData.base) { w.info.mag.position.copy(w.info.mag.userData.base); w.info.mag.visible = true; }
+    if(this.state==='reload'){
+      const gesture=reloadPose(this,k,pos);rx+=gesture.pitch;ry+=gesture.yaw;rz+=gesture.roll;
+    }else resetRig(w);
     if (this.state === 'switch') { const e = 1 - k; pos.y -= e * 0.3; rx -= e * 0.6; }
     if (this.state === 'melee') { const e = Math.sin(k * Math.PI); pos.z -= e * 0.15; pos.x -= e * 0.1; ry += e * 0.8; rz -= e * 0.4; }
     if (this.state === 'throw' || this.state === 'cook' || this.state === 'use') {
@@ -492,9 +603,11 @@ export class WeaponSystem {
     this.holder.position.copy(pos);
     this.holder.rotation.set(rx, ry, rz);
     // 瞄具遮罩：高倍镜隐藏模型
-    const scoped = (w.info.optic === 'sniper' || w.info.optic === 'acog' || w.info.optic === 'thermal') && this.adsT > 0.85;
+    const optic=this.viewOptic;
+    const scoped = (['sniper','acog','thermal'].includes(optic) || w.alt) && this.adsT > 0.85;
     const nadeOut = this.state === 'cook' || (this.state === 'throw' && this.grenade);
-    this.holder.visible = !scoped && !(this.state === 'cook' || this.state === 'throw');
+    poseBlade(this,dt);
+    this.holder.visible = !scoped && !this.bladeEquipped && !['melee','cook','throw'].includes(this.state);
     if (this.nadeRig) {
       // 手里托着雷：右下角、雷体前倾（引信朝前上方），投出时先向后引臂再挥出
       const sty = this.state === 'cook' ? this.throwStyle : this.pendingThrowStyle;
@@ -524,7 +637,7 @@ export class WeaponSystem {
       // 手腕只跟随一点点，避免整条前臂像根棍子一样乱转
       this.nadeHand.rotation.set(rx * 0.12, 0, rz * 0.15);
     }
-    game.scopeState = scoped ? w.info.optic : null;
+    game.scopeState = scoped ? (w.alt && ['iron','reddot'].includes(optic)?'reflex':optic) : null;
     const cone = this.currentSpread();
     const fovHalf = Math.max(0.01, game.camera.fov * DEG * 0.5);
     const gapPx = Math.min(innerHeight * 0.18, innerHeight * 0.5 * Math.tan(cone * DEG * 0.5) / Math.tan(fovHalf));

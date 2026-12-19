@@ -1,3 +1,8 @@
+import {store} from './storage.js';
+import {workbench} from './workbench.js';
+import { consolePanel } from './orders.js';
+import { bladeDrawer, finish } from './blade.js';
+import {selectSpeaker} from './audio.js';
 import { openLocker } from './locker.js';
 import { PRESETS, qualityLabel } from './quality.js';
 // 菜单系统：主菜单、战役简报、多人大厅、配装、枪匠、设置、暂停、结算
@@ -25,7 +30,7 @@ const AI_LEVELS = [
 ];
 const aiHelp = v => (AI_LEVELS.find(x=>x[0]===Number(v)) || AI_LEVELS[2])[2];
 const aiLevelName = v => (AI_LEVELS.find(x => String(x[0]) === String(v)) || AI_LEVELS[1])[1];
-const MAX_ATT = 5;
+
 
 // 地图缩略插画（内联SVG）
 const MAP_ART = {
@@ -80,10 +85,10 @@ export class Menu {
     }, true);
     // 枪匠拖拽旋转
     let drag = null;
-    this.el.addEventListener('pointerdown', e => { if (this.screen === 'gunsmith' && !e.target.closest('.gs-left,.gs-right,.gs-stats,.gs-foot')) { drag = { x: e.clientX, y: e.clientY }; this.gunSpin = false; } });
+    this.el.addEventListener('pointerdown', e => { if (this.screen==='gunsmith' && e.target.closest('.bench-stage') && !e.target.closest('button')) { drag = { x: e.clientX, y: e.clientY }; this.gunSpin = false; } });
     window.addEventListener('pointermove', e => { if (drag) { this.gunRotY += (e.clientX - drag.x) * 0.01; this.gunRotX = Math.max(-0.6, Math.min(0.6, this.gunRotX + (e.clientY - drag.y) * 0.006)); drag.x = e.clientX; drag.y = e.clientY; } });
     window.addEventListener('pointerup', () => { drag = null; });
-    this.el.addEventListener('wheel', e => { if (this.screen === 'gunsmith') { this.gsZoom = Math.max(0.8, Math.min(2.2, (this.gsZoom || 1.45) + Math.sign(e.deltaY) * 0.1)); this.camTarget.pos.z = this.gsZoom; } }, { passive: true });
+    this.el.addEventListener('wheel', e => { if(this.screen==='gunsmith' && e.target.closest('.bench-stage')) { this.gsZoom = Math.max(.8, Math.min(4.2,(this.camTarget.pos.z||2) + Math.sign(e.deltaY) * 0.1)); this.camTarget.pos.z = this.gsZoom; } }, { passive: true });
     // 局域网联机：对局控制信号（任何界面下收到即开局）
     game.net.on('start', cfg => this.game.startGame('net', cfg));
     game.net.on('err', msg => { if (this.screen === 'netLobby' || this.screen === 'netRoom') this.showNetMsg(msg); });
@@ -158,7 +163,10 @@ export class Menu {
     const key = id + JSON.stringify(att) + camo;
     if (this.gunKey === key) return;
     this.gunKey = key;
-    if (this.gun) { this.gunHolder.remove(this.gun); this.gun.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+    if(this.gun)this.gunHolder.remove(this.gun);
+    // Geometries shared by the builder stay alive. Keep a small hot cache for hovering back and forth.
+    const cache=this.gunPreviewCache??=new Map();
+    if(cache.has(key)){this.gun=cache.get(key);this.gunHolder.add(this.gun);return;}
     const info = buildGun(id, att, camo);
     const g = new THREE.Group(); g.add(info.group);
     const box = new THREE.Box3().setFromObject(info.group);
@@ -168,7 +176,8 @@ export class Menu {
     const sc = 1.25 / Math.max(size.x, size.y, size.z);
     g.scale.setScalar(Math.min(2.2, sc));
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
-    this.gun = g; this.gunHolder.add(g);
+    this.gun=g;this.gunHolder.add(g);cache.set(key,g);
+    if(cache.size>8){const oldest=cache.keys().next().value;const evicted=cache.get(oldest);cache.delete(oldest);evicted.traverse(o=>o.geometry?.dispose());}
   }
   setCam(kind) {
     this.camKind = kind;
@@ -204,7 +213,9 @@ export class Menu {
       const locker=this.screen==='locker', aspect=cam.aspect, halfH=Math.tan(cam.fov*Math.PI/360)*T.pos.z;
       this.gunHolder.position.x=locker?halfH*aspect*(innerWidth<830 ? .38 : .31):0;
       this.gunHolder.position.y=1.25+Math.sin(t*1.2)*.01+(locker?halfH*.12:0);
-      this.gunHolder.scale.setScalar(locker?Math.min(1.28,aspect*.54):1);
+      this.gunHolder.scale.setScalar(locker?Math.min(1.28,aspect*.54):Math.min(1.15,aspect*.475));
+      if(this.screen==='gunsmith'){this.gunHolder.position.x=-.065*halfH*aspect;this.gunHolder.position.y=1.24+halfH*.12;}
+
     }
     const p = this.dust.geometry.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -225,7 +236,9 @@ export class Menu {
     this._pickerClose = null;
     this.screen = screen;
     this.el.innerHTML = `<div class="screen ${cls}">${html}</div>`;
-    return this.el.firstChild;
+    const page=this.el.firstChild;
+    this.bindBack(page);
+    return page;
   }
   on(root, sel, fn) { root.querySelectorAll(sel).forEach((el, i) => el.addEventListener('click', e => fn(el, e, i))); }
   hide() {
@@ -235,11 +248,18 @@ export class Menu {
     this.screen = '';
     this.overlayOpen = false;
   }
+  bindBack(page) {
+    const action=page.querySelector('[data-a="back"],[data-a="kbback"],[data-a="leave"],[data-a="close"],[data-action="back"]');
+    if (!action)return;
+    action.type='button';action.title='返回 · Esc';action.classList.add('navReturn');
+    action.addEventListener('click',e=>{e.stopImmediatePropagation();this.back();},true);
+  }
   back() {
     if (this._pickerClose) { this._pickerClose(); return true; }
     const screen = this.screen;
     if (!screen || screen === 'main' || screen === 'loading') return false;
     if (screen === 'campaign' || screen === 'training' || screen === 'lobby' || screen === 'netHelp') { this.showMain(); return true; }
+    if(screen==='orders'){this.closeOrders();return true;}
     if (screen === 'netLobby') {
       if (this._netTimer) clearInterval(this._netTimer);
       this._netTimer = null;
@@ -252,7 +272,7 @@ export class Menu {
     if (screen === 'gunsmith') { this.gsSlot = null; this.showLoadouts(); return true; }
     if (screen === 'locker') { this.showLoadouts(); return true; }
     if (screen === 'settings') { if (this.settingsFrom === 'pause') this.showPause(); else this.showMain(); return true; }
-    if (screen === 'keybinds') { this.showSettings(this.keybindFrom || 'main'); return true; }
+    if (screen === 'keybinds') { this._releaseCapture?.(); this.showSettings(this.keybindFrom || 'main'); return true; }
     if (screen === 'pause') {
       if (performance.now() - this.pauseAt > 300) this.resume();
       return true;
@@ -261,7 +281,29 @@ export class Menu {
     if (screen === 'results') { this.overlayOpen = false; this.game.exitToMenu(); return true; }
     return false;
   }
+  closeOrders(resume=false) {
+    this.overlayOpen=false;
+    if(this.consoleFromPause && !resume)this.showPause();else this.resume();
+  }
+  openFieldKit() {
+    const g=this.game;
+    if(g.mode?.isNet||g.playMode==='spectator'||!g.player?.alive)return;
+    this.overlayOpen=true;g.editingKit=true;this.selClass=g.profile.selClass;
+    g.hud.show(false);this.showLoadouts('field');
+  }
+  closeFieldKit(apply) {
+    const g=this.game;g.editingKit=false;this.overlayOpen=false;this.loadoutFrom='main';
+    if(apply){
+      const c=g.profile.classes[this.selClass];g.profile.selClass=this.selClass;g.saveProfile();
+      g.player.equip({primary:{id:c.primary,att:c.patt,camo:c.pcamo},secondary:{id:c.secondary,att:c.satt,camo:c.scamo},
+        lethal:c.lethal,tactical:c.tactical,gear:{helmet:c.helmet,vest:c.vest},blade:c.blade,perks:[...c.perks]});
+      if(g.mode.nextLoadout)g.mode.nextLoadout=g.player.loadout;
+    }
+    g.hud.show(true);g.renderPass.scene=g.scene;g.renderPass.camera=g.camera;
+    if(apply)this.resume();else this.showPause();
+  }
   backFromLoadout() {
+    if(this.game.editingKit){this.closeFieldKit(false);return;}
     if (this.loadoutFrom === 'lobby') this.showLobby();
     else if (this.loadoutFrom === 'netRoom') this.showNetRoom();
     else if (this.loadoutFrom === 'training') this.showTraining();
@@ -306,9 +348,9 @@ export class Menu {
       </div>
       ${this.playerCard()}
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
-        <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战</div>
+        <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.0 · 程序化实时渲染 · 本作为原创致敬作品</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.2.0 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r, '[data-a]', el => {
       const a = el.dataset.a;
@@ -338,7 +380,6 @@ export class Menu {
       </div>`, 'dim', 'campaign');
     this.on(r, '.diff', el => { this.campDiff = +el.dataset.d; r.querySelectorAll('.diff').forEach(d => d.classList.toggle('sel', d === el)); });
     this.on(r, '[data-a=go]', () => this.game.startGame('campaign', { diff: this.campDiff }));
-    this.on(r, '[data-a=back]', () => this.showMain());
   }
 
   // ---------------- 射击训练场 ----------------
@@ -347,7 +388,7 @@ export class Menu {
     const T = this.training = this.training || { speed: 1 };
     const P = this.game.profile;
     const cls = P.classes[P.selClass || 0];
-    const best = +(localStorage.getItem('mf_range_best') || 0);
+    const best = +(store.getItem('mf_range_best') || 0);
     const r = this.render(`
       <div class="brief">
         <div class="op">TRAINING</div>
@@ -374,7 +415,6 @@ export class Menu {
       setTimeout(() => this.game.startGame('training', { kind: 'training', map: 'range', speed: T.speed }), 500);
     });
     this.on(r, '[data-a=loadout]', () => this.showLoadouts('training'));
-    this.on(r, '[data-a=back]', () => this.showMain());
   }
 
   // ---------------- 多人大厅 ----------------
@@ -399,7 +439,7 @@ export class Menu {
               <div>AI 强度</div>${seg('diff', AI_LEVELS.map(a=>a[0]),AI_LEVELS.map(a=>a[1]))}<div></div><div class="ai-help">${aiHelp(L.diff)}</div>
               <div class="tm-only">${num('allies', 0, 2147483647, '队友 AI')}</div>
               ${num('enemies', 0, 2147483647, '敌人 AI')}
-              ${num('time', 0, 60, '时间限制')}
+              ${num('time', 0, 2147483647, '时间限制')}
               <div>胜利条件</div><div id="limitTxt" style="color:var(--acc)"></div>
             </div></div>
             <div class="panel">
@@ -432,7 +472,7 @@ export class Menu {
         let n = entered === '' ? 0 : Number(entered);
         if (!Number.isFinite(n)) { inp.value = String(L[key]); return; }
         n = Math.trunc(n);
-        if (key === 'time' && n === 0) {
+        if (key === 'time' && n <= 0) {
           n = 1;
           this.game.hud.popup('\u5bf9\u5c40\u65f6\u95f4\u4e0d\u80fd\u4e3a 0\uff0c\u5df2\u6539\u4e3a 1 \u5206\u949f', '#fc9');
         }
@@ -441,7 +481,6 @@ export class Menu {
         upd();
       });
     });
-    this.on(r, '[data-a=back]', () => this.showMain());
     this.on(r, '[data-a=loadout]', () => this.showLoadouts('lobby'));
     this.on(r, '[data-a=go]', () => {
       const aiTotal = (L.mode === 'ffa' ? 0 : L.allies) + L.enemies;
@@ -485,7 +524,6 @@ export class Menu {
       <div style="margin-top:20px"><button class="btn" id="netGo">我已启动，进入联机大厅</button> <button class="btn ghost" data-a="back">返回</button></div>
     </div>`;
     const r = this.render(hint, 'dim', 'netHelp');
-    this.on(r, '[data-a=back]', () => this.showMain());
     this.on(r, '#netGo', () => this.showNetLobbyUI());
     this.on(r, '#netConnect', async () => {
       const input = r.querySelector('#netAddress'), msg = r.querySelector('#netAddrMsg'), button = r.querySelector('#netConnect');
@@ -531,7 +569,6 @@ export class Menu {
         <div style="margin-top:12px"><button class="btn ghost" data-a="back">返回</button></div>
         <div id="netMsg" class="netmsg"></div>
       </div>`, 'solid', 'netLobby');
-    this.on(r, '[data-a=back]', () => { this._netTimer && clearInterval(this._netTimer); this.showMain(); });
     r.querySelector('#netSetName').addEventListener('click', () => net.setName(r.querySelector('#netName').value.trim() || '指挥官'));
     const startRefresh = () => {
       this._netTimer && clearInterval(this._netTimer);
@@ -579,7 +616,7 @@ export class Menu {
             <div style="display:flex;gap:8px;margin-bottom:10px"><input id="netRName" placeholder="房间名称（留空自动命名）" maxlength="16" style="flex:1;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:8px 12px;font-size:14px;outline:none"></div>
             ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}
             ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
-            ${this.netCfgNum('time', 0, 60, S.time ?? 10, '对局时间', '分钟')}
+            ${this.netCfgNum('time', 0, 2147483647, S.time ?? 10, '对局时间', '分钟')}
             ${this.netCfgNum('ai', 0, 2147483647, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
             <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
             ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
@@ -621,7 +658,7 @@ export class Menu {
           let value = text === '' ? 0 : Number(text);
           if (!Number.isFinite(value)) { inp.value = String(S[key]); return; }
           value = Math.trunc(value);
-          if (key === 'time' && value === 0) {
+          if (key === 'time' && value <= 0) {
             value = 1;
             this.game.hud.popup('\u5bf9\u5c40\u65f6\u95f4\u4e0d\u80fd\u4e3a 0\uff0c\u5df2\u6539\u4e3a 1 \u5206\u949f', '#fc9');
           }
@@ -682,7 +719,7 @@ export class Menu {
             ${host ? `
               ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}
               ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
-              ${this.netCfgNum('time', 0, 60, S.time ?? 10, '对局时间', '分钟')}
+              ${this.netCfgNum('time', 0, 2147483647, S.time ?? 10, '对局时间', '分钟')}
               ${this.netCfgNum('ai', 0, 2147483647, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
               <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
               ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
@@ -692,7 +729,6 @@ export class Menu {
         </div>
         <div id="netMsg" class="netmsg"></div>
       </div>`, 'solid', 'netRoom');
-    this.on(r, '[data-a=leave]', () => { net.leave(); this._netWantRoom = false; this.showNetLobbyUI(); });
     this.on(r, '[data-a=loadout]', () => this.showLoadouts('netRoom'));
     if (host) {
       const pushCfg = () => {
@@ -711,7 +747,7 @@ export class Menu {
           let value = text === '' ? 0 : Number(text);
           if (!Number.isFinite(value)) { inp.value = String(S[key]); return; }
           value = Math.trunc(value);
-          if (key === 'time' && value === 0) {
+          if (key === 'time' && value <= 0) {
             value = 1;
             this.game.hud.popup('\u5bf9\u5c40\u65f6\u95f4\u4e0d\u80fd\u4e3a 0\uff0c\u5df2\u6539\u4e3a 1 \u5206\u949f', '#fc9');
           }
@@ -760,6 +796,7 @@ export class Menu {
           <div class="cls-detail" style="max-width:640px">
             <div class="slotc" data-s="primary"><div class="sl">主武器 · ${WEAPONS[c.primary].cls}</div><div class="sv">${WEAPONS[c.primary].name}</div><div class="ss">${attNames(c.primary, c.patt)}</div><div style="margin-top:10px;display:flex;gap:8px"><button class="btn small" data-g="primary">枪匠</button><button class="btn small ghost" data-w="primary">更换武器</button></div></div>
             <div class="slotc" data-s="secondary"><div class="sl">副武器 · ${WEAPONS[c.secondary].cls}</div><div class="sv">${WEAPONS[c.secondary].name}</div><div class="ss">${attNames(c.secondary, c.satt)}</div><div style="margin-top:10px;display:flex;gap:8px"><button class="btn small" data-g="secondary">枪匠</button><button class="btn small ghost" data-w="secondary">更换武器</button></div></div>
+            <button class="slotc wide knifeEntry" type="button" data-knife><span class="sl">近战刀　[${this.game.bindLabel('blade')}] · 35 伤害</span><b>${finish(c.blade).name}　›</b></button>
             <div class="slotc" data-p="lethal"><div class="sl">致命装备</div><div class="sv">${L ? L.name : '无'}</div><div class="ss">${L ? L.desc : ''}</div></div>
             <div class="slotc" data-p="tactical"><div class="sl">战术装备</div><div class="sv">${T ? T.name : '无'}</div><div class="ss">${T ? T.desc : ''}</div></div>
             <div class="slotc" data-p="helmet"><div class="sl">头盔</div><div class="sv">${H.icon} ${H.name}</div><div class="ss">${H.desc}</div><div class="ss" style="color:var(--acc)">头部减伤 ${Math.round(H.headArmor * 100)}% · 机动 ${Math.round(H.mobility * 100)}%</div></div>
@@ -768,28 +805,30 @@ export class Menu {
             <div class="slotc wide" data-p="streaks"><div class="sl">战略支援（全配装通用）</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${streaks.map(k => `<div class="perkpill" style="background:rgba(255,180,0,.12);border-color:rgba(255,180,0,.4)">${k.icon} ${k.name} · ${k.kills * 100}分</div>`).join('')}</div></div>
           </div>
         </div>
+        ${this.game.editingKit?'<button class="btn small fieldApply" data-a="applyKit">立即装备并返回对局</button>':''}
         <button class="btn ghost back" data-a="back">返回</button>
       </div>`, 'dim', 'loadout');
+    this.on(r, '[data-a=applyKit]',()=>this.closeFieldKit(true));
     this.on(r, '.cls', el => { this.selClass = +el.dataset.i; this.showLoadouts(); });
     this.on(r, '[data-a=equip]', () => { P.selClass = ci; this.game.saveProfile(); this.showLoadouts(); });
     this.on(r, '[data-a=rename]', () => { const n = prompt('配装名称', c.name); if (n && n.trim()) { c.name = n.trim().slice(0, 12); this.game.saveProfile(); this.showLoadouts(); } });
     this.on(r, '[data-g]', (el, e) => { e.stopPropagation(); this.showGunsmith(ci, el.dataset.g); });
     this.on(r, '[data-w]', (el, e) => { e.stopPropagation(); this.pickWeapon(ci, el.dataset.w); });
     this.on(r, '.slotc[data-s]', el => this.pickWeapon(ci, el.dataset.s));
+    this.on(r,'[data-knife]',()=>bladeDrawer(this,ci));
     this.on(r, '[data-p=lethal]', () => this.pickSimple(ci, 'lethal'));
     this.on(r, '[data-p=tactical]', () => this.pickSimple(ci, 'tactical'));
     this.on(r, '[data-p=helmet]', () => this.pickGear(ci, 'helmet'));
     this.on(r, '[data-p=vest]', () => this.pickGear(ci, 'vest'));
     this.on(r, '[data-p=perks]', () => this.pickPerks(ci));
     this.on(r, '[data-p=streaks]', () => this.pickStreaks());
-    this.on(r, '[data-a=back]', () => this.backFromLoadout());
   }
   picker(title, sub, inner, onBack) {
     const scr = this.el.firstChild;
     const d = document.createElement('div');
     d.className = 'picker';
     d.innerHTML = `<div class="hdr">${title}<small>${sub}</small></div>${inner}<button class="btn ghost back" data-a="pback">返回</button>`;
-    scr.appendChild(d);
+    scr.appendChild(d);d.querySelector('button[data-a=pback]').classList.add('navReturn');
     const close = () => { d.remove(); this._pickerClose = null; onBack && onBack(); };
     this._pickerClose = close;
     d.querySelector('[data-a=pback]').addEventListener('click', close);
@@ -854,70 +893,7 @@ export class Menu {
   }
 
   // ---------------- 枪匠 ----------------
-  showGunsmith(ci, which) {
-    this.gsCtx = { ci, which };
-    this.gsSlot = this.gsSlot && this.gsCtx.which === which ? this.gsSlot : null;
-    this.setCam('gunsmith');
-    const c = this.game.profile.classes[ci];
-    const id = which === 'primary' ? c.primary : c.secondary;
-    const w = WEAPONS[id];
-    const attKey = which === 'primary' ? 'patt' : 'satt', camoKey = which === 'primary' ? 'pcamo' : 'scamo';
-    const att = c[attKey] = c[attKey] || {};
-    c[camoKey] = c[camoKey] || 'none';
-    if (this.gsSlot!=='camo' && !w.slots.includes(this.gsSlot)) this.gsSlot=w.slots[0] || 'camo';
-    this.showGun(id, att, c[camoKey]);
-    const count = Object.keys(att).length;
-    const slotHtml = [...w.slots, 'camo'].map(s => {
-      const cur = s === 'camo' ? (CAMOS.find(x => x.id === c[camoKey]) || CAMOS[0]).name : att[s] ? (findAttachment(s, att[s]) || {}).name : null;
-      const anyAllowed = s === 'camo' || (ATTACHMENTS[s] || []).some(a => attachmentAllowed(id, s, a));
-      return `<div class="gs-slot ${s === this.gsSlot ? 'sel' : ''} ${anyAllowed ? '' : 'dis'}" data-s="${s}"><div class="k">${s === 'camo' ? '迷彩' : SLOT_NAMES[s]}</div><div class="v ${cur ? '' : 'none'}">${cur || '无'}</div></div>`;
-    }).join('');
-    let right = '';
-    if (this.gsSlot === 'camo') {
-      right = `<div class="gs-att" style="cursor:default"><b>迷彩涂装</b><div class="gs-camos">${CAMOS.map(cm => { const sw = cm.id === 'none' ? null : camoSwatch(cm.id); return `<div class="camo ${c[camoKey] === cm.id ? 'sel' : ''}" data-c="${cm.id}" title="${cm.name}" style="background:${sw ? `url(${sw}) center/cover` : '#26282a'}"></div>`; }).join('')}</div><div style="font-size:12px;color:#999;margin-top:8px">${(CAMOS.find(x => x.id === c[camoKey]) || CAMOS[0]).name}</div></div>`;
-    } else {
-      const list = (ATTACHMENTS[this.gsSlot] || []).filter(a => attachmentAllowed(id, this.gsSlot, a));
-      right = `<div class="gs-att ${!att[this.gsSlot] ? 'sel' : ''}" data-id=""><b>无</b><div class="fx"><span style="color:#999">移除该栏位配件</span></div></div>` +
-        list.map(a => `<div class="gs-att ${att[this.gsSlot] === a.id ? 'sel' : ''}" data-id="${a.id}"><b>${a.name}</b><div class="fx">${fxList(a.fx)}</div>${a.desc ? `<div style="font-size:11px;color:#888;margin-top:4px">${a.desc}</div>` : ''}</div>`).join('');
-    }
-    const r = this.render(`
-      <div class="gunsmith">
-        <div class="gs-left">${slotHtml}</div>
-        <div class="gs-title"><div class="c">枪匠 · ${w.cls}</div><div class="n">${w.name}</div><div class="cnt">配件 ${count}/${MAX_ATT}　·　拖拽旋转 / 滚轮缩放</div></div>
-        <div class="gs-right">${right}<div id="gsMsg" style="color:#ff6a5a;font-size:13px;min-height:18px"></div></div>
-        <div class="gs-stats" id="gsStats"></div>
-        <div class="gs-foot"><button class="btn ghost small" data-a="reset">清空配件</button><button class="btn" data-a="done">完成</button></div>
-      </div>`, '', 'gunsmith');
-    r.style.background = 'radial-gradient(ellipse at 50% 45%, transparent 30%, rgba(0,0,0,.55) 100%)';
-    const statsFor = a => statBars(computeStats(id, a));
-    const drawStats = (preview) => {
-      const base = statsFor(att), pv = preview ? statsFor(preview) : base;
-      const st = computeStats(id, preview || att);
-      r.querySelector('#gsStats').innerHTML = ['精准度', '伤害', '射程', '射速', '机动性', '操控性'].map(k => {
-        const b = base[k], p = pv[k], lo = Math.min(b, p), dlt = p - b;
-        return `<div class="stat">${k}<span style="float:right;color:${dlt > 0.5 ? '#8fe06a' : dlt < -0.5 ? '#ff6a5a' : '#888'}">${Math.round(p)}${Math.abs(dlt) > 0.5 ? ` (${dlt > 0 ? '+' : ''}${Math.round(dlt)})` : ''}</span><div class="bar"><div class="b0" style="width:${lo}%"></div>${Math.abs(dlt) > 0.5 ? `<div class="bd" style="left:${lo}%;width:${Math.abs(dlt)}%;background:${dlt > 0 ? '#8fe06a' : '#ff6a5a'}"></div>` : ''}</div></div>`;
-      }).join('') + `<div class="stat" style="grid-column:span 2;color:#999;display:flex;justify-content:space-between"><span>弹匣 <b style="color:#fff">${st.mag}</b></span><span>射速 <b style="color:#fff">${st.rpm}</b> RPM</span><span>换弹 <b style="color:#fff">${st.reload.toFixed(2)}</b>s</span><span>开镜 <b style="color:#fff">${Math.round(st.ads * 1000)}</b>ms</span><span>射程 <b style="color:#fff">${Math.round(st.rangeFar)}</b>m</span></div>`;
-    };
-    drawStats(null);
-    this.on(r, '.gs-slot', el => { this.gsSlot = el.dataset.s; this.showGunsmith(ci, which); });
-    r.querySelectorAll('.gs-att[data-id]').forEach(el => {
-      el.addEventListener('mouseenter', () => { const p = Object.assign({}, att); if (el.dataset.id) p[this.gsSlot] = el.dataset.id; else delete p[this.gsSlot]; drawStats(p); });
-      el.addEventListener('mouseleave', () => drawStats(null));
-      el.addEventListener('click', () => {
-        const aid = el.dataset.id;
-        if (!aid) delete att[this.gsSlot];
-        else {
-          if (!att[this.gsSlot] && Object.keys(att).length >= MAX_ATT) { r.querySelector('#gsMsg').textContent = `最多装备 ${MAX_ATT} 个配件，请先移除其他配件`; return; }
-          att[this.gsSlot] = aid;
-        }
-        this.game.saveProfile();
-        this.showGunsmith(ci, which);
-      });
-    });
-    this.on(r, '.camo', el => { c[camoKey] = el.dataset.c; this.game.saveProfile(); this.showGunsmith(ci, which); });
-    this.on(r, '[data-a=reset]', () => { c[attKey] = {}; this.game.saveProfile(); this.showGunsmith(ci, which); });
-    this.on(r, '[data-a=done]', () => { this.gsSlot = null; this.showLoadouts(); });
-  }
+  showGunsmith(ci,which) { workbench(this,ci,which,fxList); }
 
   // ---------------- 设置 ----------------
   showSettings(from) {
@@ -948,6 +924,8 @@ export class Menu {
         ${rng('volume', '主音量', 0, 1, 0.01, fmts.volume)}
         ${tog('invertY', '反转 Y 轴')}
         ${tog('voice', '语音播报')}
+        <div class="set-row"><span>播报音色</span><div class="voiceSelect"><select aria-label="播报音色" data-bank><option value="field">前线 · 沉稳男声</option><option value="tower">塔台 · 清晰女声</option></select><button type="button" class="btn ghost small" data-listen>试听</button></div></div>
+        <div class="qualityNote" data-voice-note>优先使用自然普通话音色，可选声音取决于浏览器和系统语音包。</div>
         ${tog('showFps', '显示帧数')}
         ${tog('damageNumbers', '伤害数字')}
         <div style="font-size:11px;color:#777;margin-top:8px">阴影、过滤和泛光立即生效。天气密度在换图后生效，纹理分辨率在刷新页面后生效。</div>
@@ -962,6 +940,14 @@ export class Menu {
       this.game.saveSettings();
     }));
     r.querySelector('[data-setting="frameLimit"]').value = String(S.frameLimit);
+    const bank=r.querySelector('[data-bank]'), audio=this.game.audio;
+    bank.value=audio.bank;
+    bank.onchange=()=>{audio.stopVoice();S.voiceBank=audio.bank=bank.value;this.game.saveSettings();};
+    r.querySelector('[data-listen]').onclick=()=>{audio.stopVoice();
+      const ok=audio.say(bank.value==='field'?'前线收到。保持警戒，准备行动。':'这里是塔台。信号清晰，祝你好运。',1,1,true);
+      const who=selectSpeaker(window.speechSynthesis?.getVoices()||[],bank.value);
+      r.querySelector('[data-voice-note]').textContent=!ok?'当前浏览器不支持语音合成。':who?'当前语音：'+who.name:'使用系统默认声线；可在系统中添加普通话语音包。';
+    };
     const colorSelect = r.querySelector('[data-setting="crosshairColor"]');
     if (colorSelect) {
       S.crosshairColor = /^#[0-9a-f]{6}$/i.test(S.crosshairColor || '') ? S.crosshairColor : '#ffffff';
@@ -974,7 +960,7 @@ export class Menu {
     r.querySelectorAll('.seg[data-t]').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
       const k = sg.dataset.t; S[k] = d.dataset.v === '1';
       sg.querySelectorAll('div').forEach(x => x.classList.toggle('sel', x === d));
-      if (k === 'voice') this.game.audio.voice = S[k];
+      if (k === 'voice') {audio.voice=S[k];if(!audio.voice)audio.stopVoice();}
       if (k === 'showFps') { const f = document.getElementById('fps'); if (f) f.classList.toggle('hidden', !S[k]); }
       if (k === 'damageNumbers' && !S[k]) this.game.hud.clearDamageNumbers();
       this.game.saveSettings();
@@ -984,9 +970,8 @@ export class Menu {
       r.querySelector('.qualityNote').textContent=qualityLabel(S.quality);
       this.game.saveSettings(); this.game.applyQuality();
     }));
-    this.on(r, '[data-a=back]', () => { if (inGame) this.showPause(); else this.showMain(); });
     this.on(r, '[data-a=keybinds]', () => this.showKeybinds(from));
-    this.on(r, '[data-a=resetp]', () => { if (confirm('确定要重置所有配装与经验值吗？')) { localStorage.removeItem('mf_profile'); location.reload(); } });
+    this.on(r, '[data-a=resetp]', () => { if (confirm('确定要重置所有配装与经验值吗？')) { store.removeItem('mf_profile'); location.reload(); } });
   }
 
   // ---------------- 自定义键位 ----------------
@@ -1059,6 +1044,7 @@ export class Menu {
         finish(e.code);
       };
       const onMouse = e => {
+        if(e.target.closest?.('.navReturn')) { stopCapture(); return; }
         e.preventDefault(); e.stopImmediatePropagation();
         const block = ev => { ev.preventDefault(); ev.stopImmediatePropagation(); };
         window.addEventListener('click', block, true);
@@ -1090,7 +1076,6 @@ export class Menu {
         tip(`已解绑「${BIND_ACTIONS.find(a => a.id === btn.dataset.bind).name}」`);
       });
     });
-    this.on(r, '[data-a=kbback]', () => { stopCapture(); this.showSettings(source); });
     this.on(r, '[data-a=kbreset]', () => { stopCapture(); g.resetBinds(); this.showKeybinds(source); });
   }
 
@@ -1102,7 +1087,8 @@ export class Menu {
     const training = g.mode && g.mode.kind === 'training';
     const r = this.render(`
       <div class="pause">
-        <div class="hdr" style="margin-bottom:30px">已暂停<small>${camp ? '战役 · 午夜清道夫' : training ? '训练场' : '多人对战'}</small></div>
+        <div class="hdr" style="margin-bottom:30px">${g.mode?.isNet?'仅本机暂停 · 对局继续':'已暂停'}<small>${camp ? '战役 · 午夜清道夫' : training ? '训练场' : '多人对战'}</small></div>
+        ${!g.mode?.isNet&&g.player?.alive?'<div class="mbtn" data-a="commands"><div class="ico">/</div><div class="mt">演练指令与局内改装</div></div>':''}
         <div class="mbtn" data-a="resume"><div class="ico">▶</div><div class="mt">继续游戏</div></div>
         ${camp ? '<div class="mbtn" data-a="cp"><div class="ico">↺</div><div class="mt">读取检查点</div></div>' : '<div class="mbtn" data-a="class"><div class="ico">⚙</div><div class="mt">更换配装</div></div>'}
         ${(camp || !(g.mode && g.mode.isNet && !g.net.isHost)) ? `<div class="mbtn" data-a="restart"><div class="ico">⟲</div><div class="mt">${camp ? '重新开始任务' : training ? '重新开始训练' : '重新开始对局'}</div></div>` : ''}
@@ -1110,6 +1096,7 @@ export class Menu {
         <div class="mbtn" data-a="quit"><div class="ico">✕</div><div class="mt">退出到主菜单</div></div>
         <div style="margin-top:20px;font-size:12px;color:#777">按 Esc 继续</div>
       </div>`, 'solid', 'pause');
+    this.on(r,'[data-a=commands]',()=>consolePanel(this,true));
     this.on(r, '[data-a=resume]', () => this.resume());
     this.on(r, '[data-a=cp]', () => { g.paused = false; this.hide(); if (g.player.alive) { g.player.alive = false; g.dead = true; } g.mode.respawn(); });
     this.on(r, '[data-a=class]', () => this.showClassSelect(true));
@@ -1156,7 +1143,6 @@ export class Menu {
       g.hud.popup(g.mode && g.mode.kind === 'training' ? `已更换为「${P.classes[i].name}」` : `配装「${P.classes[i].name}」将在下次部署时生效`, '#d4f24a');
       this.hideClassSelect();
     });
-    this.on(r, '[data-a=close]', () => this.hideClassSelect());
   }
   hideClassSelect() {
     if (this.screen !== 'classSelect') return;

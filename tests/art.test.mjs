@@ -1,0 +1,282 @@
+// node --test tests/art.test.mjs — real geometry, images, shader pass configuration; no DOM or GPU required.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { MAPS } from '../js/maps.js';
+import { World } from '../js/world.js';
+import { initTextures, mat, tuneMaterials, camoMaterial } from '../js/materials.js';
+import { genTexture, setTextureSize } from '../js/textures.js';
+import { qualityOf, PRESETS } from '../js/quality.js';
+import { LightField } from '../js/lightField.js';
+import { Effects } from '../js/effects.js';
+import { STYLES, createSoldierModel, animateSoldier } from '../js/soldier.js';
+import { PRIMARY_ORDER } from '../js/armory.js';
+
+// Only stub canvas drawing. Keep the actual generated PBR bytes.
+globalThis.window = { innerWidth: 1280, innerHeight: 720 };
+globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, {data,width,height}); } };
+globalThis.document = { createElement() {
+  const canvas = {};
+  const ctx = new Proxy({
+    putImageData(image) { canvas.data = image.data; },
+    createRadialGradient: () => ({addColorStop(){}}), createLinearGradient: () => ({addColorStop(){}}),
+    measureText: () => ({width: 20})
+  }, {get: (target,key) => target[key] ?? (() => {})});
+  canvas.getContext = () => ctx;
+  return canvas;
+}};
+const V = T.Vector3;
+const high = qualityOf('high');
+function scene(def = MAPS.dune) {
+  const game = { camera: new T.PerspectiveCamera(74,1.6,.05,500), scene:new T.Scene(), settings:{quality:'high'},
+    mat, renderer:{capabilities:{maxTextureSize:4096}}, state:'play', time:1.25 };
+  game.world = new World(game,def);
+  return game;
+}
+setTextureSize(128);
+await initTextures();
+tuneMaterials(high, 4);
+
+test('porous surfaces, equipment and weapons use separate PBR channels instead of flat colours', () => {
+  for (const name of ['concrete','brick','plaster','sand','snow','dirt','asphalt','asphaltWet','wood','crate',
+    'metal','rubber','steel','gunPoly','gunMetal','fab_ally','glove','tarp','sandbag']) {
+    const m = mat(name);
+    assert.ok(m.map && m.normalMap && m.roughnessMap && m.aoMap, name);
+    assert.equal(m.map.colorSpace,T.SRGBColorSpace);
+    assert.equal(m.normalMap.colorSpace,T.NoColorSpace);
+    assert.equal(m.aoMap,m.roughnessMap);
+    assert.equal(m.roughnessMap.colorSpace,T.NoColorSpace);
+    assert.equal(m.roughnessMap.anisotropy,4);
+    const data = m.roughnessMap.image.data, levels = [new Set(),new Set()];
+    for(let i=0; i<data.length; i+=4) { levels[0].add(data[i]); levels[1].add(data[i+1]); }
+    assert.ok(levels.every(s => s.size >= 8), name + ' cavity / roughness');
+    assert.ok(m.normalMap.image.data.some((v,i) => i%4===0 && Math.abs(v-128)>3), name + ' normals');
+  }
+  assert.equal(mat('metal').metalnessMap,mat('metal').roughnessMap);
+  assert.notEqual(mat('asphalt').roughnessMap,mat('asphaltWet').roughnessMap);
+  assert.ok(camoMaterial('digital',mat('gunPoly')).normalMap);
+  assert.deepEqual(genTexture('concrete',{size:128}).map.image.data,mat('concrete').map.image.data);
+});
+
+test('depth pass budgets view-space sun rays on every day map, and confines reflections to wet streets', () => {
+  const rt = () => new T.WebGLRenderTarget(96,64);
+  const composer = {renderTarget1:rt(),renderTarget2:rt()};
+  const pass = new LightField(composer);
+  const game = scene();
+  Object.assign(game.world,{env:MAPS.dune.env,sunDir:new V(1,.5,0).normalize(),sun:new T.DirectionalLight()});
+  game.camera.rotation.y = 1.2;
+  for (const q of PRESETS) {
+    pass.configure(q,game.world); pass.prepare(game);
+    assert.equal(pass.enabled,q.ao>0);
+    if (!pass.enabled) continue;
+    assert.ok(q.contactSteps>0);
+    assert.equal(pass.material.defines.CONTACT_STEPS,q.contactSteps);
+    assert.equal(pass.material.defines.REFLECT_STEPS,0);
+    const expected = game.world.sunDir.clone().transformDirection(game.camera.matrixWorldInverse);
+    assert.ok(pass.uniforms.sunView.value.distanceTo(expected)<1e-6);
+    assert.ok(composer.renderTarget1.depthTexture && composer.renderTarget2.depthTexture);
+  }
+  game.world.def=MAPS.neon; game.world.env=MAPS.neon.env;
+  const cinema=qualityOf('cinema');
+  assert.ok(cinema.contactSteps>high.contactSteps && cinema.reflections>0);
+  pass.configure(cinema,game.world); pass.prepare(game);
+  assert.equal(pass.material.defines.REFLECT_STEPS,cinema.reflections);
+  game.state='menu'; pass.prepare(game); assert.equal(pass.enabled,false);
+  pass.configure(qualityOf('lite'),null); assert.equal(pass.ready,false);
+  pass.dispose(); composer.renderTarget1.dispose(); composer.renderTarget2.dispose();
+});
+
+const up = new V(0,1,0);
+const local = (angle,x,y,z) => new V(x,y,z).applyAxisAngle(up,angle);
+test('sloped car body, separate cabin and roof, yaw-aware cover and fuel hits share coordinates', () => {
+  for (const angle of [0,.48,Math.PI/2,2.55]) {
+    const w = scene().world;
+    const car = w.car(0,0,angle);
+    const prop = w.props[0];
+    const p = (x,y,z) => local(angle,x,y,z);
+    assert.ok(prop.cols.length>=2);
+    const hood = w.raycast(p(0,3,-1.76),p(0,-1,0),5);
+    assert.ok(hood.point.y < 1.08 && hood.point.y > .8);
+    assert.ok(hood.box.hitProp===prop);
+    assert.equal(w.lineBlocked(p(-2,1.28,-1.76),p(2,1.28,-1.76)),false);
+    assert.ok(w.lineBlocked(p(-2,1.28,0),p(2,1.28,0)));
+    assert.ok(w.groundHeight(0,0,1.6,.05)>1.45);
+    assert.ok(!w.solidAt(...p(1.45,.63,1.65).toArray(),.1));
+    const hit = w.raycast(p(3,.62,1.62),p(-1,0,0),6);
+    assert.ok(hit.box.hitProp===prop);
+    assert.ok(hit.point.distanceTo(new V(prop.fuel.x,prop.fuel.y,prop.fuel.z))<prop.fuel.r);
+    assert.ok(hit.normal.distanceTo(p(1,0,0))<.001);
+    const pos=p(1.08,0,1.62), vel=p(-1,0,0);
+    w.collide(pos,vel,.32,1.7);
+    assert.ok(pos.dot(p(1,0,0))>1.2 && vel.length()<1e-6);
+    const paint=car.children.find(o=>o.material.isMeshPhysicalMaterial);
+    const normal=paint.geometry.attributes.normal;
+    assert.ok(normal.array.some(v => Math.abs(v)>.2 && Math.abs(v)<.91));
+    w.breakProp(prop); assert.ok(w.raycast(p(3,.62,1.62),p(-1,0,0),6).box.hitProp===prop);
+    w.dispose();
+  }
+});
+
+test('truck deck is open between side rails; legacy truckCollider must not swallow hits', () => {
+  const w=scene().world;
+  w.truck(0,0,.37); const prop=w.props[0]; w.truckCollider(0,0,0);
+  const drop = (x,z) => w.raycast(local(.37,x,3,z),new V(0,-1,0),4);
+  assert.ok(drop(0,-3.18)?.box.hitProp===prop);
+  assert.ok(drop(0,-1.6).point.y>1.78);
+  assert.ok(drop(0,1.5).point.y<1.12 && drop(.99,1.5).point.y>1.5);
+  assert.ok(w.boxes.every(b=>b.hitProp===prop));
+});
+
+test('round tanks and barrels do not have invisible square corners and still break', () => {
+  const w=scene().world, tank=w.tank(0,0,2,4);
+  const ray=(x,z) => w.raycast(new V(x,6,z),new V(0,-1,0),10);
+  assert.ok(!ray(1.62,1.62));
+  assert.ok(ray(0,0).point.y>4);
+  const side=w.raycast(new V(3,1,1),new V(-1,0,0),5);
+  assert.ok(side.box.hitTank===tank);
+  assert.ok(Math.abs(side.normal.z-.5)<.001);
+  assert.ok(!w.solidAt(1.63,1,1.63,.06));
+  w.barrel(8,0);
+  assert.ok(!ray(8.26,.26));
+  assert.ok(ray(8,0).box.hitProp===w.props[0]);
+  w.breakProp(w.props[0]); assert.ok(!ray(8,0));
+});
+
+test('action effects work with no flash lights and pool physical fragments without stale draw ranges', () => {
+  const g=scene(), fx=new Effects(g);
+  const p=new V(0,1,0);
+  for(const q of PRESETS) {
+    fx.setBudget(q);
+    fx.muzzle(p,up); fx.explosion(p); fx.tracer(p,new V(0,1,-20));
+    fx.impact(p,up,'metal'); fx.impact(p,up,'crate'); fx.spark(p,up);
+    fx.update(.016,p);
+    assert.equal(fx.lights.filter(s=>s.l.visible).length,q.flashes);
+    assert.equal(fx.tgeo.drawRange.count,2);
+    const inst=g.scene.children.find(o=>o.isInstancedMesh);
+    if(q.chips) {
+      assert.ok(inst?.count>0 && inst.count<=q.chips);
+      const first=inst.instanceMatrix.array.slice(0,16);
+      fx.update(.045,p);assert.notDeepEqual(inst.instanceMatrix.array.slice(0,16),first);
+      assert.ok(inst.instanceMatrix.array.every(Number.isFinite));
+    } else assert.ok(!inst?.count);
+    fx.clear();
+    assert.equal(fx.tgeo.drawRange.count,0);
+    assert.ok(!inst?.count && !fx.smoke.geo.drawRange.count && !fx.add.geo.drawRange.count);
+    assert.ok(fx.lights.every(s=>!s.l.intensity));
+  }
+});
+
+function triCount(node) {
+  let total=0;
+  node.traverseVisible(m=>{ if(m.isMesh) total+=(m.geometry.index||m.geometry.attributes.position).count/3; });
+  return total;
+}
+test('soldier near kit, tapered silhouettes, gait counter-rotation, recoil and pose reset', () => {
+  for(const [idx,style] of Object.keys(STYLES).entries()) {
+    const p=createSoldierModel(style,PRIMARY_ORDER[0],{},'none',idx===1 ? {helmet:'heavy',vest:'heavy'} : {});
+    const near=triCount(p.root); p.setDetail(false); assert.ok(near>triCount(p.root)); p.setDetail(true);
+    const mats=[]; p.torso.traverse(m=>{if(m.isMesh)mats.push(m.material);});
+    assert.ok(mats.some(m=>m.color.getHex()===STYLES[style].vest && m.normalMap && m.roughnessMap));
+    const state={speed:5,phase:Math.PI*.5,crouch:0,pitch:0,recoil:0};
+    animateSoldier(p,state,.05);
+    assert.ok(p.hips.rotation.y*p.torso.rotation.y<0);
+    const z=p.gun.position.z;
+    animateSoldier(p,{...state,recoil:1},.02); assert.ok(p.gun.position.z>z);
+    animateSoldier(p,{...state,dead:true,deadT:.4,fallDir:1,fallRoll:.15},.03);
+    animateSoldier(p,{...state,speed:0},.03);
+    assert.equal(p.root.rotation.x,0);assert.equal(p.root.rotation.z,0);
+    for (const pose of [{prone:1},{crouch:1},{ride:'ladder'}]) {
+      animateSoldier(p,{...state,...pose},.03);
+      p.root.updateMatrixWorld(true);
+      assert.ok(p.muzzle.matrixWorld.elements.every(Number.isFinite));
+    }
+  }
+});
+
+test('wall detail follows real aperture edges; world-space masonry runs through the sill', () => {
+  const w=scene().world;
+  w.wall(0,0,6,0,3,.3,'brick',[{c:1.4,w:1.4},{c:4,w:1.4,y0:1,y1:2.1}]);
+  assert.ok(!w.lineBlocked(new V(1.4,1,-1),new V(1.4,1,1)));
+  assert.ok(!w.lineBlocked(new V(4,1.4,-1),new V(4,1.4,1)));
+  assert.ok(w.lineBlocked(new V(4,.4,-1),new V(4,.4,1)));
+  assert.ok(w.geoLists.size>1);
+  for(const geo of w.geoLists.get(mat('brick'))) {
+    const {position,normal,uv}=geo.attributes;
+    for(let i=0;i<position.count;i++) if(normal.getZ(i)>.99) {
+      assert.ok(Math.abs(uv.getX(i)*3-position.getX(i))<.0001);
+      assert.ok(Math.abs(uv.getY(i)*3-position.getY(i))<.0001);
+    }
+  }
+});
+
+test('signs and stock labels share an atlas, awnings billow without creating bodies', () => {
+  const w=scene(MAPS.neon).world;
+  const crate=w.crate(0,0); w.container(5,0,0,'containerRed',0,true);
+  const placard=crate.children.find(m=>m.material.map?.name==='field-markings');
+  assert.ok(placard);
+  assert.ok(w.root.children.some(m=>m.material===placard.material));
+  assert.ok(!w.lineBlocked(new V(1.5,1.6,0),new V(9,1.6,0)));
+  const before=w.boxes.length;
+  const awning=w.awning(2,4,3,2,4,'clothRed');
+  const pts=awning.geometry.attributes.position;
+  assert.ok(pts.count>12 && awning.userData.keep);
+  const start=pts.array.slice();w.update(.1,.1); w.update(.1,.2);
+  assert.notDeepEqual(pts.array,start);
+  assert.equal(w.boxes.length,before);
+  const sign=w.neon(0,4,0,4,1.3,0xff4499);
+  assert.ok(sign.children.some(m=>m.material.emissiveMap));
+  const tex=placard.material.map; let disposed=0;
+  tex.addEventListener('dispose',()=>disposed++);
+  w.dispose();assert.equal(disposed,1);
+});
+
+test('all maps build with real batches; consistent spawn queries, sky and map teardown', () => {
+  for(const def of Object.values(MAPS)) {
+    const game=scene(def), w=game.world;
+    game.effects={addFireSource(){},smoke:{emit(){}}};
+    def.build(w,game); w.finalize(); w.update(.016,1,game.camera.position);
+    assert.ok(w.boxes.length && w.topDown && w.grid.length && w.spawns.A.length && w.spawns.B.length,def.id);
+    for(const b of w.boxes) assert.ok(b.x1>b.x0 && b.y1>b.y0 && b.z1>b.z0,def.id);
+    for(const p of [...w.spawns.A,...w.spawns.B]) {
+      const spawn=p.clone();
+      w.collide(spawn,new V(),.3,1.76);
+      assert.ok(spawn.distanceTo(p)<.001,`${def.id} ${p.x},${p.z} spawns inside cover`);
+      const h=w.groundHeight(p.x,p.z,.3,.3);
+      assert.ok(h>=0 && h<=.45,`${def.id} ${p.x},${p.z} has floor ${h}`);
+    }
+    w.root.traverse(o=>{
+      if(!o.isMesh) return;
+      assert.ok(o.geometry?.attributes?.position,def.id);
+      for(const attr of Object.values(o.geometry.attributes)) assert.ok(attr.array.every(Number.isFinite),def.id);
+    });
+    assert.ok(!window.__matMiss,Array.from(window.__matMiss||[]).join(','));
+    if(def.id==='neon') assert.ok(w.streetMap===mat('asphaltWet').roughnessMap);
+    w.dispose(); assert.ok(!w.ownedArt.length && !game.scene.children.length);
+  }
+});
+
+test('rock deformation keeps coincident triangle vertices welded, tree bark and foliage are textured', () => {
+  const w=scene().world;
+  w.rock(0,0,1);
+  const p=w.root.children[0].geometry.attributes.position;
+  const points=new Set();
+  for(let i=0;i<p.count;i++) points.add([p.getX(i),p.getY(i),p.getZ(i)].map(v=>v.toFixed(4)).join(','));
+  assert.ok(points.size<p.count*.4,'open cracks between every triangle');
+  for(const id of ['leaves','trunk','pine','pineSnow','palm']) assert.ok(mat(id).map && mat(id).normalMap,id);
+  w.tree(5,0,1,'palm');
+  const frond=w.root.children.at(-1).children.find(o=>o.material===mat('palm'));
+  assert.ok(frond.geometry.attributes.position.count>120);
+  assert.ok(!w.lineBlocked(new V(5.45,1,-1),new V(5.45,1,1)));
+});
+
+test('ground surfaces break up short tiling with a low-frequency layer, reset after quality change', () => {
+  const grass=mat('grass'), sand=mat('sand');
+  const shader=()=>({uniforms:{}, vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader});
+  const s=shader(); sand.onBeforeCompile(s);
+  assert.ok(s.uniforms.terrainDetail?.value?.isTexture);
+  assert.ok(s.fragmentShader.includes('terrainDetail'));
+  tuneMaterials(qualityOf('lite'),1);
+  const low=shader();grass.onBeforeCompile(low);assert.ok(!low.uniforms.terrainDetail);
+  tuneMaterials(high,4);
+  const again=shader();grass.onBeforeCompile(again);assert.ok(again.uniforms.terrainDetail?.value?.isTexture);
+});

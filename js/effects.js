@@ -1,4 +1,5 @@
 import { qualityOf } from './quality.js';
+import { Debris } from './artDebris.js';
 // 视觉特效：粒子、曳光弹、弹孔、爆炸、天气
 import * as THREE from 'three';
 import { particleTex } from './textures.js';
@@ -13,7 +14,7 @@ class Particles {
     g.setAttribute('acolor', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('asize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('arot', new THREE.BufferAttribute(this.rot, 1).setUsage(THREE.DynamicDrawUsage));
-    this.geo = g;
+    this.geo = g; g.setDrawRange(0,0);
     const m = new THREE.ShaderMaterial({
       uniforms: { map: { value: tex }, scale: { value: 600 }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 } },
       vertexShader: `attribute vec4 acolor; attribute float asize; attribute float arot; varying vec4 vC; varying float vR; varying float vFog; uniform float scale; uniform float fogDensity;
@@ -64,9 +65,12 @@ class Particles {
       this.rot[i] = p.rot;
     }
     this.geo.setDrawRange(0, n);
-    for (const k of ['position', 'acolor', 'asize', 'arot']) this.geo.attributes[k].needsUpdate = true;
+    if (n) for (const k of ['position','acolor','asize','arot']) {
+      const a=this.geo.attributes[k];
+      a.clearUpdateRanges(); a.addUpdateRange(0,n*a.itemSize); a.needsUpdate=true;
+    }
   }
-  clear() { this.list.length = 0; }
+  clear() { this.list.length = 0; this.geo.setDrawRange(0,0); }
 }
 
 export class Effects {
@@ -89,7 +93,8 @@ export class Effects {
     this.tpos = new Float32Array(MAXT * 6); this.tcol = new Float32Array(MAXT * 6);
     tg.setAttribute('position', new THREE.BufferAttribute(this.tpos, 3).setUsage(THREE.DynamicDrawUsage));
     tg.setAttribute('color', new THREE.BufferAttribute(this.tcol, 3).setUsage(THREE.DynamicDrawUsage));
-    this.tgeo = tg; this.MAXT = MAXT;
+    this.tgeo = tg; this.MAXT = MAXT; tg.setDrawRange(0,0);
+    this.debris=new Debris(game);
     const tl = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
     tl.frustumCulled = false; this.scene.add(tl); this.tline = tl;
     // 弹孔
@@ -111,11 +116,13 @@ export class Effects {
   }
 
   setBudget(q) {
+    this.debris.budget(q.chips||0);
     this.flashPool=this.lights.slice(0,q.flashes);
     this.lights.forEach((s,i)=>{s.l.visible=i<q.flashes;});
   }
   flashLight(pos, color, intensity, dur, dist = 12) {
     const pool=this.flashPool||this.lights;
+    if (!pool.length) return;
     const slot=pool.find(x=>x.t<=0)||pool.reduce((a,b)=>a.t/a.dur<b.t/b.dur?a:b);
     slot.l.position.copy(pos); slot.l.color.set(color); slot.l.distance = dist;
     slot.max = intensity; slot.t = dur; slot.dur = dur;
@@ -141,6 +148,7 @@ export class Effects {
     const soft = /sand|dirt|grass|snow|plaster|sandbag/.test(matName);
     const metal = /metal|container|Metal|steel/.test(matName);
     const wood = /wood|crate/.test(matName);
+    if (!soft) this.debris.emit(point,normal,metal ? 'metal' : wood ? 'wood' : 'stone');
     const n = normal;
     if (metal) {
       for (let i = 0; i < 8; i++) this.add.emit({ x: point.x, y: point.y, z: point.z, vx: n.x * rand(1, 4) + rand(-2, 2), vy: n.y * rand(1, 4) + rand(0, 3), vz: n.z * rand(1, 4) + rand(-2, 2), g: 9.8, life: rand(0.15, 0.4), s0: 0.03, s1: 0.01, c0: [4, 2.8, 1.2], a0: 1 });
@@ -178,6 +186,7 @@ export class Effects {
   }
   explosion(pos, scale = 1) {
     const s = scale;
+    this.debris.emit(pos,{x:0,y:1,z:0},'blast',s);
     for (let i = 0; i < 26; i++) {
       const a = Math.random() * 6.28, e = Math.random() * 1.4, v = rand(2, 9) * s;
       this.add.emit({ x: pos.x, y: pos.y + 0.3, z: pos.z, vx: Math.cos(a) * Math.cos(e) * v, vy: Math.sin(e) * v + 1, vz: Math.sin(a) * Math.cos(e) * v, drag: 4, life: rand(0.25, 0.6), s0: rand(0.8, 1.5) * s, s1: rand(2, 3.5) * s, c0: [6, 3, 1], c1: [2, 0.4, 0.1], a0: 1, fadePow: 2 });
@@ -255,17 +264,19 @@ export class Effects {
       this.tracers[w++] = t;
     }
     this.tracers.length = w;
-    for (let i = 0; i < this.MAXT; i++) {
-      if (i < w) {
+    this.tgeo.setDrawRange(0,w*2);
+    for (let i=0;i<w;i++) {
         const t = this.tracers[i];
         const a = Math.max(0, Math.min(t.len, t.t - 3)), b = Math.min(t.len, t.t);
         tp[i * 6] = t.a.x + t.d.x * a; tp[i * 6 + 1] = t.a.y + t.d.y * a; tp[i * 6 + 2] = t.a.z + t.d.z * a;
         tp[i * 6 + 3] = t.a.x + t.d.x * b; tp[i * 6 + 4] = t.a.y + t.d.y * b; tp[i * 6 + 5] = t.a.z + t.d.z * b;
         tc[i * 6] = t.c[0] * 0.3; tc[i * 6 + 1] = t.c[1] * 0.3; tc[i * 6 + 2] = t.c[2] * 0.3;
         tc[i * 6 + 3] = t.c[0]; tc[i * 6 + 4] = t.c[1]; tc[i * 6 + 5] = t.c[2];
-      } else { for (let k = 0; k < 6; k++) tp[i * 6 + k] = 0; }
     }
-    this.tgeo.attributes.position.needsUpdate = true; this.tgeo.attributes.color.needsUpdate = true;
+    if (w) for (const a of [this.tgeo.attributes.position,this.tgeo.attributes.color]) {
+      a.clearUpdateRanges(); a.addUpdateRange(0,w*6); a.needsUpdate=true;
+    }
+    this.debris.update(dt);
     // 火
     for (let i = this.fires.length - 1; i >= 0; i--) {
       const f = this.fires[i];
@@ -343,6 +354,8 @@ export class Effects {
   }
   clear() {
     this.add.clear(); this.smoke.clear(); this.tracers.length = 0;
+    this.tgeo.setDrawRange(0,0); this.debris.clear();
+    for(const light of this.lights) { light.t=0; light.l.intensity=0; }
     for (const d of this.decals) this.scene.remove(d);
     this.decals.length = 0;
     for (const s of this.shells) this.scene.remove(s);

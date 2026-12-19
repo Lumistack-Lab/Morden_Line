@@ -1,10 +1,17 @@
+// Prefer a real Mandarin neural voice where the system offers one; never send text to a game service.
+export function selectSpeaker(voices,bank='field') {
+  const zh=voices.filter(v=>/^(zh|cmn)(-|_|$)/i.test(v.lang));
+  const names=bank==='tower'?/xiaoxiao|xiaoyi|xiaohan|yaoyao|huihui|tingting|晓晓|晓伊/i:/yunxi|yunjian|yunyang|yunfeng|kangkang|yunze|云希|云健|康康/i;
+  const score=v=>12*names.test(v.name)+6*/natural|neural|premium|自然|enhanced/i.test(v.name)+3*/cn|hans/i.test(v.lang)+Number(!!v.localService);
+  return zh.sort((a,b)=>score(b)-score(a))[0];
+}
 // WebAudio 程序化音效
 export class Audio {
   constructor() {
     this.ctx = null; this.enabled = true; this.volume = 0.8;
     this.listener = { x: 0, y: 0, z: 0, yaw: 0 };
     this.loops = {};
-    this.voice = true;
+    this.voice = true; this.bank='field'; this.speechEpoch=0;
   }
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -176,6 +183,13 @@ export class Audio {
     else if (kind === 'equip') { this.click(1500, 0.06, 0.3); this.tone(300, 0.1, 0.1, 'triangle'); }
   }
   beep(n = 2) { for (let i = 0; i < n; i++) setTimeout(() => this.tone(1450, 0.08, 0.1, 'square'), i * 120); }
+  swipe() {
+    if(!this.ctx)return;
+    const c=this.ctx,t=c.currentTime,n=this.noiseSrc(),bp=c.createBiquadFilter(),gain=c.createGain();
+    bp.type='bandpass';bp.Q.value=1.6;bp.frequency.setValueAtTime(410,t);bp.frequency.exponentialRampToValueAtTime(1550,t+.085);
+    gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(.36,t+.055);gain.gain.exponentialRampToValueAtTime(.001,t+.19);
+    n.connect(bp);bp.connect(gain);gain.connect(this.master);n.start(t);n.stop(t+.2);
+  }
   whoosh(pos) {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime, sp = this.spatial(pos);
@@ -302,15 +316,29 @@ export class Audio {
     } catch (e) { }
     setTimeout(() => { for (const s of l.srcs) { try { s.stop(); } catch (e) { } } }, d * 1000 + 40);
   }
-  stopAll() { for (const k of Object.keys(this.loops)) this.stopLoop(k); if (window.speechSynthesis) speechSynthesis.cancel(); }
-  say(text, rate = 1.1, pitch = 0.9) {
-    if (!this.voice || !window.speechSynthesis) return;
-    try {
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'zh-CN'; u.rate = rate; u.pitch = pitch; u.volume = Math.min(1, this.volume + 0.1);
-      const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('zh'));
-      if (v) u.voice = v;
-      speechSynthesis.speak(u);
-    } catch (e) { }
+  stopVoice(){this.speechEpoch++;window.speechSynthesis?.cancel();}
+  stopAll() { for (const k of Object.keys(this.loops)) this.stopLoop(k); this.stopVoice(); }
+  say(text,rate=1,pitch=1,preview=false) {
+    const synth=window.speechSynthesis;
+    if((!preview && !this.voice)||!synth || !text)return false;
+    const epoch=this.speechEpoch, bank=this.bank;
+    const speak=()=>{
+      if(epoch!==this.speechEpoch || (!preview&&!this.voice))return;
+      const u=new SpeechSynthesisUtterance(text.replace(/([ABC])点/g,'$1，点'));
+      const v=selectSpeaker(synth.getVoices(),bank);
+      u.lang=v?.lang||'zh-CN';if(v)u.voice=v;
+      u.volume=this.volume;
+      u.rate=Math.min(1.2,Math.max(.88,1+(rate-1)*.36+(text.length<8 ? .045:-.02)));
+      u.pitch=(bank==='tower'?1.065:.95)+(pitch-1)*.19;
+      // A cold voice service may initially enumerate zero voices. A failed network voice gets one local retry.
+      u.onerror=e=>{if(!['network','voice-unavailable','synthesis-failed'].includes(e.error)||epoch!==this.speechEpoch)return;
+        const alt=selectSpeaker(synth.getVoices().filter(x=>x.localService && x!==v),bank);
+        if(alt){const copy=new SpeechSynthesisUtterance(text);copy.voice=alt;copy.lang=alt.lang;copy.pitch=u.pitch;copy.rate=u.rate;copy.volume=u.volume;synth.speak(copy);}
+      };
+      if(this.ctx && !synth.speaking)this.click(1340,.032,.032);
+      synth.speak(u);
+    };
+    if(synth.getVoices().length)speak();else setTimeout(speak,180);
+    return true;
   }
 }

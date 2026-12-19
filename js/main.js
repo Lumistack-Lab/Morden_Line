@@ -1,3 +1,7 @@
+import {store} from './storage.js';
+import {filteredKit} from './workbench.js';
+import { resetOrders,consolePanel,fly } from './orders.js';
+import {frameInput,deploy,canNight} from './field.js';
 import { LightField } from './lightField.js';
 import { ZoneDial, drawContact } from './zoneDial.js';
 import { Wheel, pingInfo } from './wheel.js';
@@ -35,7 +39,7 @@ import { explode } from './combat.js';
 // 读取 localStorage 里的 JSON；内容损坏时回退到默认值，避免整个游戏无法启动
 function readJSON(key, fallback) {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = store.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch (e) {
     return fallback;
@@ -51,16 +55,7 @@ function sanitizeProfile(p) {
   const camoIds = new Set(CAMOS.map(x => x.id));
   const streakIds = new Set(KILLSTREAKS.map(x => x.id));
   const has = (list, id) => list.some(x => x.id === id);
-  const cleanAttachments = (weaponId, list) => {
-    const out = {};
-    if (list && typeof list === 'object') {
-      for (const slot in list) {
-        const a = findAttachment(slot, list[slot]);
-        if (a && attachmentAllowed(weaponId, slot, a)) out[slot] = list[slot];
-      }
-    }
-    return out;
-  };
+  const cleanAttachments=(id,list)=>filteredKit(id,list&&typeof list==='object'?list:{});
 
   const storedClasses = Array.isArray(p.classes) ? p.classes : [];
   p.classes = def.map((d, i) => {
@@ -103,12 +98,17 @@ function sanitizeProfile(p) {
 }
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, roll: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, nvg, thermal, hurt, vig, shock, wp; uniform vec2 res; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, nvg, thermal, hurt, vig, shock, roll, wp; uniform vec2 res; varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
-      vec2 uv = vUv;
+      vec2 uv=vUv;
+      if(abs(roll)>.00001){
+        vec2 k=vec2(res.x/max(res.y,1.),1.);
+        float ca=cos(roll),sa=sin(roll);
+        uv=.5+mat2(ca,sa,-sa,ca)*((uv-.5)*k)/(k*(1.+abs(sa)*max(k.x,1./k.x)));
+      }
       vec3 c = texture2D(tDiffuse, uv).rgb;
       if(shock>.005) {
         vec2 px=vec2(2.2+5.0*shock)/max(res,vec2(1.0));
@@ -172,8 +172,8 @@ class Game {
     this.input = { keys: {}, pressed: {}, mdx: 0, mdy: 0, buttons: 0, wheel: 0 };
     this.net = new Net(this);   // 局域网联机
   }
-  saveProfile() { localStorage.setItem('mf_profile', JSON.stringify(this.profile)); }
-  saveSettings() { localStorage.setItem('mf_settings', JSON.stringify(this.settings)); }
+  saveProfile() { store.setItem('mf_profile', JSON.stringify(this.profile)); }
+  saveSettings() { store.setItem('mf_settings', JSON.stringify(this.settings)); }
 
   // ---------- 键位绑定 ----------
   bindOf(action) { return (this.settings.binds && this.settings.binds[action]) || ''; }
@@ -189,6 +189,7 @@ class Game {
   }
   // 按住判定（持续型动作：移动、冲刺、开火、瞄准…）
   down(action) {
+    if(this.paused && this.mode?.isNet)return false;
     const I = this.input;
     for (const c of this.bindCodes(action)) {
       if (c.startsWith('Mouse')) { if (I.buttons & (1 << Number(c.slice(5)))) return true; }
@@ -263,7 +264,7 @@ class Game {
     this.vmFill = new THREE.DirectionalLight(0xdde6ff, 0.9); this.vmFill.position.set(-0.5, 0.6, 1);
     this.vmScene.add(this.vmHemi, this.vmSun, this.vmSun.target, this.vmFill);
     this.audio = new Audio();
-    this.audio.setVolume(this.settings.volume); this.audio.voice = this.settings.voice;
+    this.audio.setVolume(this.settings.volume); this.audio.voice = this.settings.voice; this.audio.bank=this.settings.voiceBank==='tower'?'tower':'field';
     const fill = document.getElementById('loadFill'), txt = document.getElementById('loadText');
     await initTextures(p => { fill.style.width = (p * 80) + '%'; });
     txt.textContent = '正在初始化渲染管线…';
@@ -342,10 +343,25 @@ class Game {
   setupInput() {
     const I = this.input;
     const cv = this.canvas;
+    const menuAction = (code, e) => {
+      if (this.state !== 'play' || this.ending || (!this.tacOpen && (this.paused || this.menu.overlayOpen))) return false;
+      if (this.bindCodes('map').includes(code)) {
+        e.preventDefault();
+        if (!e.repeat) this.toggleTacMap();
+        return true;
+      }
+      if (this.tacOpen || !this.bindCodes('commands').includes(code)) return false;
+      e.preventDefault();
+      if (!e.repeat) {
+        if (this.mode?.isNet) this.hud.popup('联机中禁用演练指令','#ffae75');
+        else consolePanel(this.menu);
+      }
+      return true;
+    };
     window.addEventListener('keydown', e => {
+      if(e.target?.closest?.('input,select,textarea,[contenteditable]') || this.menu?.screen==='orders')return;
+      if (menuAction(e.code, e)) return;
       if (e.code === 'Tab') e.preventDefault();
-      // 战术地图：M（可改键）开关，Esc 关闭
-      if (this.state === 'play' && this.bindCodes('map').includes(e.code)) { e.preventDefault(); if(!e.repeat)this.toggleTacMap(); return; }
       if (e.code === 'Escape' && this.tacOpen) { e.preventDefault(); this.closeTacMap(); return; }
       if (this.tacOpen) return;
       // 大写锁定是系统切换键：部分键鼠/浏览器组合下 keyup 会丢失，若还按 keys 状态去重，
@@ -355,7 +371,7 @@ class Game {
       I.keys[e.code] = true;
       if (this.state === 'play') {
         if (e.code === 'Escape' && !document.pointerLockElement && !this.paused && !this.menu.overlayOpen) this.pause(true);
-        if (this.dead && this.tapped('changeClass') && this.mode && this.mode.canChangeClass) this.menu.showClassSelect();
+        if (this.dead && !this.paused && !this.ending && !this.menu.overlayOpen && !e.repeat && this.mode?.canChangeClass && this.bindCodes('changeClass').includes(e.code)) this.menu.showClassSelect();
       }
     });
     window.addEventListener('keyup', e => {
@@ -389,6 +405,8 @@ class Game {
     window.addEventListener('mousedown', e => {
       // 中键默认会触发「自动滚动」光标，在指针锁定下也要吞掉
       if (e.button === 1) e.preventDefault();
+      // 地图会释放指针锁；保留左键给地图标点和按钮。
+      if ((document.pointerLockElement === cv || (this.tacOpen && e.button !== 0)) && menuAction('Mouse' + e.button, e)) return;
       if (this.state === 'play' && !this.paused && document.pointerLockElement !== cv && !this.menu.overlayOpen && e.target === cv) { this.lock(); return; }
       if (document.pointerLockElement === cv) { I.buttons |= (1 << e.button); I.pressed['Mouse' + e.button] = true; }
     });
@@ -407,7 +425,7 @@ class Game {
     document.getElementById('btnChangeClass').addEventListener('click', () => this.menu.showClassSelect());
   }
   lock() {
-    if(this.tacOpen || this.ending) return;
+    if(this.tacOpen || this.ending || this.paused || this.menu?.overlayOpen) return;
     this.audio.init();
     if (document.pointerLockElement === this.canvas) return;
     // 优先请求原始输入（unadjustedMovement）：绕过系统鼠标加速，也能避开 Chrome 的位移跳变 bug；
@@ -428,6 +446,12 @@ class Game {
     if (this.state !== 'play') return;
     if (v) { this.wheel.cancel(); this.mode?.comms?.stop(); }
     this.paused = v;
+    this.input.buttons=this.input.wheel=this.input.mdx=this.input.mdy=0;
+    this.input.keys={};this.input.pressed={};
+    if(v && this.mode?.isNet && this.player?.alive){
+      const p=this.player;p.sprinting=p.sliding=false;p.vel.set(0,0,0);p.ws.burstLeft=0;
+      p.ws.cancelThrow();p.ws.clearZoom?.();
+    }
     if (v) { this.menu.showPause(); if (this.throwArc) this.throwArc.hide(); if (document.pointerLockElement) document.exitPointerLock(); }
     else { this.menu.hide(); this.lock(); }
   }
@@ -441,12 +465,12 @@ class Game {
       pronePressed: this.tapped('prone'), throwSlot: this.tapped('throwSlot'),
       fire: this.down('fire'), ads: this.down('ads'),
       reloadPressed: this.tapped('reload'), swapPressed: I.wheel !== 0 || this.tapped('swap'),
-      slot1: this.tapped('slot1'), slot2: this.tapped('slot2'),
+      slot1:this.tapped('slot1'),slot2:this.tapped('slot2'),blade:this.tapped('blade'),
       meleePressed: this.tapped('melee'),
       lethalPressed: this.tapped('lethal'), lethal: this.down('lethal'),
       tacticalPressed: this.tapped('tactical'), tactical: this.down('tactical'),
       interact: this.down('interact'), interactPressed: this.tapped('interact'),
-      nvgPressed: this.tapped('nvg'),
+      nvgPressed: this.tapped('nvg'),changeOptic:this.tapped('changeOptic'),lightPressed:this.tapped('light'),devicePressed:this.tapped('device'),
       streak: this.tapped('streak1') ? 0 : this.tapped('streak2') ? 1 : this.tapped('streak3') ? 2 : -1,
       firePressed: this.tapped('fire'),
       adsPressed: this.tapped('ads'),
@@ -460,6 +484,7 @@ class Game {
 
   // ---------- 世界管理 ----------
   clearWorld() {
+    resetOrders(this);
     this.wheel.cancel();
     if (this.tacOpen) this.closeTacMap(false);
     for (const b of this.bots) b.dispose();
@@ -473,13 +498,13 @@ class Game {
     this.bots = []; this.entities = []; this.projectiles = []; this.pickups = []; this.noises = [];
     this.clearPings();
     this.noises = [];
-    this.redeployAt = null;
+    this.redeployAt=null;this.awpMark=0;
     this.world = null; this.player = null; this.mode = null;
     this.renderer.toneMappingExposure=1; this.vmScene.environment=null;
-    this.shockLevel=0; this.grade.uniforms.shock.value=0;
+    this.shockLevel=this.waveTilt=this.grade.uniforms.shock.value=this.grade.uniforms.roll.value=0;
     if (this.throwArc) this.throwArc.hide();
     this.grade.uniforms.nvg.value = 0; this.grade.uniforms.thermal.value = 0; this.grade.uniforms.wp.value = 0;
-    this.nvg = false;
+    this.nvg = false;document.getElementById('nvgFrame').classList.add('hidden');
   }
   loadMap(id) {
     const def = MAPS[id];
@@ -550,6 +575,7 @@ class Game {
 
   // ---------- 事件 ----------
   onKill(killer, victim, weapon, head, info) {
+    if(killer===this.player && victim!==killer && weapon===WEAPONS.awp?.name)this.player?.ws?.confirmAWP(head);
     if (this.mode && this.mode.onKill) this.mode.onKill(killer, victim, weapon, head, info || {});
   }
   // 局域网联机广播钩子（由 WeaponSystem 调用）
@@ -557,9 +583,9 @@ class Game {
     const m = this.mode;
     if (m && m.netShot) m.netShot(origin, dir, tr, st);
   }
-  onNetNade(type, pos, vel, fuse, launcher) {
+  onNetNade(type, pos, vel, fuse, launcher,kit,mark) {
     const m = this.mode;
-    if (m && m.netNade) m.netNade(type, pos, vel, fuse, launcher);
+    if (m && m.netNade) m.netNade(type, pos, vel, fuse, launcher,kit,mark);
   }
   makeNoise(pos, r, team, footstep = false) {
     this.noises.push({ pos: pos.clone(), r, team, t: this.time, footstep });
@@ -702,6 +728,10 @@ class Game {
       if (this.tacOpen && !this.pendingSupport) this.onTacClick(e);
     });
     const mc = document.getElementById('tacClose'); if (mc) mc.addEventListener('click', () => this.closeTacMap());
+    this.deployLayer='roof';
+    el.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>{
+      this.deployLayer=b.dataset.layer;this.setTacMode('redeploy');
+    });
     const mb = document.getElementById('tacModeBtn'); if (mb) mb.addEventListener('click', () => this.setTacMode(this.tacMode === 'mark' ? 'redeploy' : 'mark'));
     el.addEventListener('contextmenu', e => e.preventDefault());
   }
@@ -711,6 +741,7 @@ class Game {
     if (this.state !== 'play' || !this.world || this.tacOpen || this.ending || this.paused || (this.menu.overlayOpen && this.player?.alive)) return;
     this.wheel.cancel();
     this.tacOpen = true;
+    this.player?.ws?.cancelThrow();
     this.tacPaused = this.paused;
     this.tacOverlayWas = this.menu.overlayOpen;
     this.paused = true;
@@ -749,6 +780,8 @@ class Game {
   }
   setTacMode(m) {
     this.tacMode = m;
+    const layers=document.getElementById('dropLevel');layers.hidden=m!=='redeploy';
+    for(const b of layers.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.layer===this.deployLayer));
     if (m === 'support') {
       document.getElementById('tacMode').textContent = this.pendingSupport.name;
       this.tacHint('按住左键 0.85 秒 · 提前松开取消 · Esc 退出'); return;
@@ -779,17 +812,17 @@ class Game {
     this.tacHint('已在地图和世界中放置标记');
     this.drawTacMap();
   }
+  validDeploy(rd,team) {
+    const result=deploy(this,rd.x,rd.z,rd.layer,team);
+    if(result.error || Math.abs(result.y-rd.y)>.1){this.hud.popup('部署点已失效，改用安全出生点','#ffb35a');return false;}
+    return true;
+  }
   pickRedeploy(x, z) {
-    const w = this.world, pl = this.player;
-    if (Math.abs(x) > w.half - 2 || Math.abs(z) > w.half - 2) { this.tacHint('超出战场范围'); return; }
-    if (w.solidAt(x, 1.0, z, 0.45)) { this.tacHint('落点在建筑或障碍内部，换个位置'); return; }
-    const y = w.groundHeight(x, z, 4, 0.35);
-    if (Math.abs(y) > 6) { this.tacHint('该位置无法部署'); return; }
-    const enemies = this.entities.filter(e => e.alive && e.pos && pl && e.team !== pl.team);
-    if (enemies.some(e => Math.hypot(e.pos.x - x, e.pos.z - z) < 12)) { this.tacHint('离敌人太近（<12m），换个位置'); return; }
-    this.redeployAt = { x, y, z };
+    const pl=this.player, result=deploy(this,x,z,this.deployLayer);
+    if(result.error){this.tacHint(result.error);return;}
+    const {y}=result;this.redeployAt=result;
     this.addPing(new THREE.Vector3(x, y + 0.8, z), '部署点', pl ? pl.team : '', true, 'spawn');
-    this.tacHint(pl && pl.alive ? '已预设部署点：下次阵亡后在该处复活' : '部署点已选定：复活时在此处部署');
+    this.tacHint(`${this.deployLayer==='inside'?'里层':'表层'} · 高度 ${y.toFixed(1)} m · 下次部署时生效`);
     const rt = document.getElementById('respawnText');
     if (rt && pl && !pl.alive) rt.textContent = `按 [${this.bindLabel('jump')}] 在标记点部署`;
     this.drawTacMap();
@@ -914,26 +947,30 @@ class Game {
     this._lastRenderedAt = now;
     const dt = Math.min(0.05, this._pendingFrameDt);
     this._pendingFrameDt = 0;
-    if (this.state === 'play') {
+    if (this.state === 'play' && !this.editingKit) {
       const inp = this.snapshotInput();
       // 记分板：按绑定键按住显示（走 down 判定，键盘或鼠标键都能绑）
       const wantSb = !this.paused && !this.menu.overlayOpen && this.down('scoreboard');
       if (wantSb !== this._sbOn) { this._sbOn = wantSb; this.hud.showScoreboard(wantSb); }
-      if (!this.paused) this.wheel.step(dt, inp);
+      if (!this.paused && this.playMode!=='spectator') this.wheel.step(dt, inp);
       // 开地图时对战继续推进，绝不把按住选点当作对战输入。
       if (this.tacOpen) {
         if (!this.tacPaused && this.mode?.useStreak) this.update(dt,{mdx:0,mdy:0,streak:-1});
         if (this.tacOpen) this.updateTacMap();
-      } else if (!this.paused) this.update(dt, inp);
-      this.renderPass.scene = this.scene; this.renderPass.camera = this.camera; this.vmPass.enabled = !!(this.player && this.player.alive && !this.player.mounted && this.player.ride?.type!=='ladder');
-    } else if (this.state === 'menu') {
+      } else {
+        const live=frameInput(this,inp);
+        if(live)this.update(dt,live);
+      }
+      this.renderPass.scene = this.scene; this.renderPass.camera = this.camera; this.vmPass.enabled = !!(this.player && this.player.alive && this.playMode!=='spectator' && !this.player.mounted && this.player.ride?.type!=='ladder');
+    } else if (this.state === 'menu'||this.editingKit) {
       this.snapshotInput();
       this.menu.update(dt);
       this.renderPass.scene = this.menu.scene3d; this.renderPass.camera = this.menu.camera3d; this.vmPass.enabled = false;
       this.grade.uniforms.nvg.value = 0; this.grade.uniforms.hurt.value = 0; this.grade.uniforms.thermal.value = 0; this.grade.uniforms.wp.value = 0;
     }
     this.grade.uniforms.time.value = performance.now() * 0.001;
-    this.lightField.prepare(this);
+    if(this.editingKit)this.grade.uniforms.roll.value=0;
+    this.lightField.prepare(this);if(this.editingKit)this.lightField.enabled=false;
     this.composer.render(dt);
   }
   update(dt, inp) {
@@ -943,7 +980,9 @@ class Game {
     const pl = this.player;
     if (pl) {
       if (pl.alive) {
-        pl.update(dt, inp);
+        if(this.flyMode)fly(this,dt,{...inp,jump:this.down('jump'),descend:this.down('crouch')||!!this.input.keys.ControlLeft||!!this.input.keys.ControlRight});
+        else if(!inp.suspended)pl.update(dt, inp);
+        else {pl.updateSupplies(dt);pl.updateCamera(dt);pl.ws.updateViewmodel(dt,inp);}
       } else {
         // 死亡视角
         const cam = this.camera;
@@ -955,12 +994,12 @@ class Game {
         this.scopeState = null;
       }
       // NVG
-      if (inp.nvgPressed && this.mode && (this.mode.nvgAvailable || this.world?.def?.id === 'neon')) {
+      if (pl.alive && inp.nvgPressed && canNight(this)) {
         this.nvg = !this.nvg;
         this.audio.tone(this.nvg ? 2400 : 1600, 0.15, 0.1, 'sine', null, this.nvg ? 1.5 : 0.6);
       }
-      this.grade.uniforms.nvg.value = this.nvg && pl.alive && !this.scopeState ? 1 : 0;
-      document.getElementById('nvgFrame').classList.toggle('hidden', !(this.nvg && pl.alive && !this.scopeState));
+      this.grade.uniforms.nvg.value = this.nvg && pl.alive && this.scopeState!=='thermal' ? 1 : 0;
+      document.getElementById('nvgFrame').classList.toggle('hidden', !(this.nvg && pl.alive && this.scopeState!=='thermal'));
       this.renderer.toneMappingExposure = this.world.env.exposure ?? 1;
       this.setThermal(this.scopeState === 'thermal');
       this.grade.uniforms.hurt.value = pl.alive ? Math.max(0, 1 - pl.hp / pl.maxHp - 0.2) : 0.8;
@@ -969,11 +1008,11 @@ class Game {
     for (const p of this.projectiles) p.update(dt);
     if (this.projectiles.some(p => !p.alive)) this.projectiles = this.projectiles.filter(p => p.alive);
     // 拾取
-    if (!this.tacOpen && !pl?.ride) this.updatePickups(dt, inp);
+    if (!this.tacOpen && this.playMode!=='spectator' && !inp.suspended && !pl?.ride) this.updatePickups(dt, inp);
     // 中键标点：自己按的，联机时通过 mode.netPing 广播给所有人
 
     this.updatePings(dt);
-    if (this.mode) this.mode.update(dt, inp);
+    if (this.mode)this.mode.update(dt,this.playMode==='spectator'?{mdx:0,mdy:0,streak:-1}:inp);
     if (pl?.alive && pl.travelHint) {
       const up=this.bindLabel('fwd'),down=this.bindLabel('back');
       const text=pl.ride ? (pl.ride.type==='ladder'?`<b>${up} / ${down}</b>上下 · `:'滑行中 · ')+`<b>${this.bindLabel('jump')}</b>跳离` : `<b>${this.bindLabel('interact')}</b>${pl.travelHint}`;
@@ -986,10 +1025,14 @@ class Game {
     this.world.update(dt, this.time, this.camera.position);
     this.effects.update(dt, this.camera.position);
     this.grade.uniforms.shock.value=this.shockLevel||0;
+    const age=this.time-(this.waveStart??0);
+    if(age>2.2)this.waveTilt=0;
+    this.grade.uniforms.roll.value=(this.waveTilt||0)*(this.waveSide||1)*.178*Math.exp(-age*2.45)*Math.sin(age*10.6);
     this.shockLevel=Math.max(0,(this.shockLevel||0)-dt*.29);
     // 投掷抛物线（只有拔销待投时才画）
     if (this.throwArc && !this.tacOpen) this.throwArc.update();
     this.hud.update(dt);
+    if(this.playMode==='spectator'){document.getElementById('crosshair').style.display='none';this.hud.prompt(null);}
   }
   updatePickups(dt, inp) {
     const pl = this.player;

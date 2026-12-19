@@ -1,3 +1,4 @@
+import {filteredKit} from './workbench.js';
 // 武器库：预览不写入配装。右侧使用现有枪匠三维场景。
 import { WEAPONS, PRIMARY_ORDER, SECONDARY_ORDER, computeStats, statBars, findAttachment, attachmentAllowed } from './data.js';
 const modes={auto:'全自动',burst:'三发点射',bolt:'栓动',pump:'泵动',semi:'半自动'};
@@ -10,9 +11,7 @@ export function openLocker(menu,ci,slot) {
   const over=c.perks.includes('overkill');
   const options=primary ? PRIMARY_ORDER : over ? [...SECONDARY_ORDER,...PRIMARY_ORDER.filter(id=>id!==c.primary)] : SECONDARY_ORDER;
   const key=primary?'patt':'satt', skin=primary?'pcamo':'scamo';
-  const compat=id=>Object.fromEntries(Object.entries(c[key]||{}).filter(([s,v])=>{
-    const a=findAttachment(s,v);return a && attachmentAllowed(id,s,a);
-  }));
+  const compat=id=>filteredKit(id,c[key]);
   const current=computeStats(old,c[key]), base=statBars(current);
   menu.setCam('gunsmith');menu.gunSpin=false;menu.gunRotY=-Math.PI*.48;menu.gunRotX=.09;
   menu.camTarget.pos.z=1.84;
@@ -31,7 +30,7 @@ export function openLocker(menu,ci,slot) {
     menu.showGun(id,at,c[skin]);
     for (const b of list.children) b.setAttribute('aria-pressed',String(b.dataset.id===id));
     $('.lk-title').innerHTML=`<small>${w.ref}　/　${w.cls}　/　${modes[w.fire]}</small><h2>${escapeText(shownName(id,menu.game.settings.weaponNamesFull))}</h2><p>${w.role}</p>`;
-    const cells=[['近 / 远伤害',`${s.dmgNear} / ${s.dmgFar}${s.pellets>1?' ×'+s.pellets:''}`],['举枪',Math.round(s.ads*1000)+' ms'],['容量 / 备弹',s.mag+' / '+s.reserve],['射速',s.rpm+' RPM'],[s.shellReload?'单发装填':'换弹',w.id==='law'?'单次使用':s.reload.toFixed(2)+' s'],[w.type==='launcher'?'影响半径':'衰减区间',(w.type==='launcher'?'':Math.round(s.rangeNear)+'–')+Math.round(s.rangeFar)+' m']];
+    const cells=[['近 / 远伤害',`${s.dmgNear} / ${s.dmgFar}${s.pellets>1?' ×'+s.pellets:''}`],['举枪',Math.round(s.ads*1000)+' ms'],['容量 / 备弹',s.mag+' / '+s.reserve],['射速 / 重量',s.rpm+' / '+(s.weight??3.2).toFixed(2)+' kg'],[s.shellReload?'单发装填':'换弹',w.id==='law'?'单次使用':s.reload.toFixed(2)+' s'],[w.type==='launcher'?'影响半径':'衰减区间',(w.type==='launcher'?'':Math.round(s.rangeNear)+'–')+Math.round(s.rangeFar)+' m']];
     $('.lk-readout').innerHTML=cells.map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('');
     $('.lk-bars').innerHTML=metrics.map(k=>{
       const n=Math.round(stats[k]),delta=n-Math.round(base[k]);
@@ -62,7 +61,7 @@ export function openLocker(menu,ci,slot) {
   preview.onpointerdown=e=>{preview.setPointerCapture(e.pointerId);};
   preview.onpointermove=e=>{if(preview.hasPointerCapture(e.pointerId)){menu.gunRotY+=e.movementX*.012;menu.gunRotX=Math.max(-.64,Math.min(.64,menu.gunRotX+e.movementY*.01));}};
   preview.onwheel=e=>{menu.camTarget.pos.z=Math.max(1.05,Math.min(3.2,menu.camTarget.pos.z+Math.sign(e.deltaY)*.12));};
-  $('[data-action=back]').onclick=()=>menu.showLoadouts();
+
   for(const button of root.querySelectorAll('footer button'))button.onclick=()=>{
     c[key]=compat(selected);c[slot]=selected;
     if(primary && c.secondary===selected){c.secondary='m1911';c.satt={};}

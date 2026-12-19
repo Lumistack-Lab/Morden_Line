@@ -9,16 +9,27 @@ function build(gen, opts = {}) {
   const N = opts.size || SIZE;
   const H = new Float32Array(N * N);
   const C = new Uint8ClampedArray(N * N * 4);
+  // R: micro-cavity occlusion, G: roughness, B: exposed metal. Same UV / mip chain.
   const R = opts.rough ? new Uint8ClampedArray(N * N * 4) : null;
+  const detail = opts.detail ?? 1;
   const out = { h: 0, r: 0, g: 0, b: 0, rough: 0.8 };
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
       const i = y * N + x;
-      out.h = 0.5; out.rough = 0.8;
+      out.h = 0.5; out.rough = 0.8; out.metal = 1;
       gen(x / N, y / N, out, x, y, N);
-      H[i] = out.h;
-      C[i * 4] = out.r; C[i * 4 + 1] = out.g; C[i * 4 + 2] = out.b; C[i * 4 + 3] = 255;
-      if (R) { const v = clamp(out.rough, 0, 1) * 255; R[i * 4] = v; R[i * 4 + 1] = v; R[i * 4 + 2] = v; R[i * 4 + 3] = 255; }
+      // Per-texel grain survives the 128-cell limit of TileNoise. Modulate height,
+      // colour and gloss together; pooling water damps it instead of adding noise.
+      const seed = Math.imul(i ^ (i >>> 7), 0x45d9f3b);
+      const grit = (((seed ^ (seed >>> 16)) & 255) / 255 - .5) * detail * out.rough;
+      const j = i * 4;
+      H[i] = out.h + grit * .054;
+      C[j] = out.r + grit * 20; C[j+1] = out.g + grit * 19; C[j+2] = out.b + grit * 17; C[j+3] = 255;
+      if (R) {
+        R[j+1] = (out.rough + grit * .16) * 255;
+        R[j+2] = out.metal * 255;
+        R[j+3] = 255;
+      }
     }
   }
   const res = {};
@@ -31,22 +42,33 @@ function build(gen, opts = {}) {
       const xl = H[y * N + ((x - 1 + N) % N)], xr = H[y * N + ((x + 1) % N)];
       const yu = H[((y - 1 + N) % N) * N + x], yd = H[((y + 1) % N) * N + x];
       let nx = (xl - xr) * strength * N / 256, ny = (yd - yu) * strength * N / 256, nz = 1;
-      const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+      if (R) {
+        const k = y*N+x;
+        const cavity = Math.max(0, (xl+xr+yu+yd)*.25 - H[k]);
+        R[k*4] = 255 - Math.min(146, cavity*720 + Math.max(0,.45-H[k])*68);
+      }
+      const l = Math.sqrt(nx*nx + ny*ny + 1); nx /= l; ny /= l; nz /= l;
       const i = (y * N + x) * 4;
       Nm[i] = (nx * 0.5 + 0.5) * 255; Nm[i + 1] = (ny * 0.5 + 0.5) * 255; Nm[i + 2] = (nz * 0.5 + 0.5) * 255; Nm[i + 3] = 255;
     }
   }
   res.normalMap = toTex(Nm, N, false);
-  if (R) res.roughnessMap = toTex(R, N, false);
+  if (R) res.aoMap = res.metalnessMap = res.roughnessMap = toTex(R, N, false);
   return res;
 }
 
 function toTex(data, N, srgb) {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = N;
-  const ctx = cv.getContext('2d');
-  ctx.putImageData(new ImageData(data, N, N), 0, 0);
-  const t = new THREE.CanvasTexture(cv);
+  let t;
+  if (srgb) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = N;
+    cv.getContext('2d').putImageData(new ImageData(data,N,N),0,0);
+    t = new THREE.CanvasTexture(cv);
+  } else {
+    // No 2D colour conversion, and no duplicate canvas backing store for data maps.
+    t = new THREE.DataTexture(new Uint8Array(data.buffer),N,N);
+    t.flipY = true; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  }
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -61,14 +83,20 @@ function setC(o, r, g, b) { o.r = r; o.g = g; o.b = b; }
 
 const GEN = {
   concrete(x, y, o) {
-    const f = n1.fbm(x, y, 8, 6);
-    const s = n2.fbm(x, y, 2, 3);
-    const pit = n3.get(x, y, 128) > 0.93 ? -0.25 : 0;
-    const v = 118 + (f - 0.5) * 60 - (s > 0.6 ? (s - 0.6) * 120 : 0) + pit * 80;
-    setC(o, v, v * 0.99, v * 0.96);
-    o.h = f * 0.6 + pit; o.rough = 0.85;
-    // 接缝
-    if (y % 0.5 < 0.004) { o.h -= 0.4; o.r *= 0.7; o.g *= 0.7; o.b *= 0.7; }
+    const f = n1.fbm(x,y,8,5), aggregate = n3.get(x,y,128);
+    const streak = n2.get(x*7,y,9), water = n2.fbm(x,y,2,3);
+    const pit = Math.max(0,aggregate-.81)*2;
+    // Formwork seams, countersunk tie holes with a raised lip and mineral runoff.
+    const u = (x*2)%1, v = (y*2)%1;
+    const dx = Math.abs(u-.5)-.366, dy = Math.abs(v-.5)-.36;
+    const d2 = dx*dx + dy*dy;
+    const hole = d2<.00031 ? 1 : 0, lip = d2<.00068 && !hole ? 1 : 0;
+    const seam = Math.min(u,v,1-u,1-v)<.005 ? 1 : 0;
+    const dirt = Math.max(0,water+streak*.23-.65);
+    const c = 139+(f-.5)*58+(aggregate-.5)*17-90*pit-78*dirt-48*hole+14*lip-35*seam;
+    setC(o,c,c*.989-dirt*8,c*.96-dirt*21);
+    o.h = .39+f*.19+aggregate*.08-.2*pit-.24*hole+.06*lip-.11*seam;
+    o.rough = .74+.19*aggregate-.3*dirt;
   },
   plaster(x, y, o) {
     const f = n1.fbm(x, y, 8, 6);
@@ -84,25 +112,26 @@ const GEN = {
       r = mortar ? 150 : 150 + f * 50; g = mortar ? 140 : 95 + f * 30; b = mortar ? 125 : 70;
       o.h = mortar ? 0.1 : 0.35;
     }
-    const dirt = Math.max(0, y - 0.7) * 120 * big;
+    const dirt = Math.max(0, n3.get(x*5,y,9)+big-.99)*44;
     setC(o, r + (f - 0.5) * 30 - dirt, g + (f - 0.5) * 30 - dirt, b + (f - 0.5) * 25 - dirt);
     o.rough = 0.92;
   },
   brick(x, y, o) {
-    const rows = 16, cols = 6;
+    const rows = 24, cols = 9;
     const ry = y * rows, row = Math.floor(ry);
     const rx = x * cols + (row % 2) * 0.5, col = Math.floor(rx);
     const fx = rx - col, fy = ry - row;
-    const mortar = fx < 0.05 || fy < 0.1;
+    const joint = Math.min(fx,1-fx,fy*.42,(1-fy)*.42) + (n3.get(x,y,128)-.5)*.038;
+    const mortar = joint < .021;
     const f = n1.fbm(x, y, 16, 4);
     const rr = mulberry32(row * 131 + (col % cols) * 7)();
     if (mortar) { setC(o, 150 + f * 30, 145 + f * 30, 135 + f * 25); o.h = 0.1 + f * 0.1; }
     else {
       const k = 0.75 + rr * 0.4;
       setC(o, (140 + f * 50) * k, (70 + f * 30) * k, (50 + f * 20) * k);
-      o.h = 0.6 + f * 0.3;
+      o.h = .36+Math.min(.17,joint*2.6)+f*.12+rr*.055;
     }
-    o.rough = 0.9;
+    o.rough = mortar ? .97 : .69+f*.24;
   },
   sand(x, y, o) {
     const f = n1.fbm(x, y, 8, 6);
@@ -123,26 +152,72 @@ const GEN = {
     o.h = f * 0.8; o.rough = 0.7;
   },
   asphalt(x, y, o) {
-    const g = n3.get(x, y, 128), f = n1.fbm(x, y, 8, 5);
-    const pud = n2.fbm(x, y, 2, 4);
-    let v = 58 + (g - 0.5) * 30 + (f - 0.5) * 25;
-    o.h = g * 0.3 + f * 0.3; o.rough = 0.85;
-    if (pud > 0.58) { v *= 0.55; o.h = 0.3; o.rough = 0.24; }
-    else if (pud > 0.53) { v *= 0.75; o.rough = 0.47; }
-    setC(o, v, v, v * 1.03);
+    const g = n3.get(x,y,128), f = n1.fbm(x,y,8,4);
+    const fissure = Math.abs(n2.get(x+f*.084,y+g*.013,5)-.51);
+    const crack = Math.max(0,1-fissure*130)*Math.max(0,f*3-1);
+    const c = 67+(g-.5)*37+(f-.5)*27-crack*33;
+    setC(o,c,c*1.01,c*1.045);
+    o.h = .27+g*.18+f*.16-crack*.17;
+    o.rough = .8+g*.18;
+  },
+  asphaltWet(x, y, o) {
+    GEN.asphalt(x,y,o);
+    const pool = clamp((n2.fbm(x,y,2,4)-.46)*8+(o.h-.45)*-.91,0,1);
+    const k = 1-.31*pool;
+    o.r *= k; o.g *= k; o.b *= k;
+    o.h += (.44-o.h)*pool*.96;
+    o.rough = o.rough*.78*(1-pool)+.16*pool;
   },
   metal(x, y, o) {
-    const ridge = Math.abs(Math.sin(x * Math.PI * 12));
-    const f = n1.fbm(x, y, 8, 5);
-    const rust = n2.fbm(x, y, 4, 5);
-    const streak = n3.fbm(x * 0.1, y, 16, 3);
-    let v = 200 + (f - 0.5) * 30 - streak * 25;
-    let r = v, g = v, b = v;
-    o.rough = 0.64;
-    if (rust > 0.62) { const k = Math.min(1, (rust - 0.62) * 6); r = r * (1 - k) + 140 * k; g = g * (1 - k) + 80 * k; b = b * (1 - k) + 45 * k; o.rough = 0.9; }
-    if (y > 0.9) { const k = (y - 0.9) * 6; r *= 1 - k * 0.5; g *= 1 - k * 0.5; b *= 1 - k * 0.5; }
-    setC(o, r, g, b);
-    o.h = ridge * 0.8 + f * 0.1;
+    const u = (x*8)%1;
+    const ridge = clamp((Math.abs(u-.5)-.20)*8,0,1);
+    const f = n1.fbm(x,y,8,4), streak = n3.get(x*9,y,11);
+    const rust = clamp((n2.fbm(x,y,4,4)+.18*streak+.07*ridge-.758)*8,0,1);
+    const flake = Math.max(0,streak+f-1.47)*1.86;
+    const c = 214+(f-.5)*32+17*ridge-26*streak+30*flake;
+    setC(o,c+(152-c)*rust,c+(87-c)*rust,c+(48-c)*rust);
+    o.h = .45+ridge*.17+f*.06+rust*.042-flake*.12;
+    o.rough = .49+f*.22+rust*.28-flake*.27;
+    o.metal = 1-rust*.91;
+  },
+  brushed(x, y, o) {
+    const brush = n1.get(x,y*12,11), wear = n3.get(x,y,112);
+    const scratch = Math.abs(n2.get(x+y*.7,y*8,12)-.52)<.019 && wear>.54 ? 1 : 0;
+    const c = 212+27*brush+12*wear+scratch*30;
+    setC(o,c,c+1,c+3);
+    o.h = .44+.035*brush+.02*wear-scratch*.052;
+    o.rough = .69+brush*.25-scratch*.24;
+    o.metal = .85+.15*wear;
+  },
+  foliage(x,y,o) {
+    const canopy=n1.fbm(x,y,5,4),leaf=n3.get(x,y*2,38), vein=n2.get(x,y,98);
+    const c=139+canopy*97+leaf*45+(vein-.5)*26;
+    setC(o,c,c+4,c-7);
+    o.h=canopy*.26+leaf*.24+vein*.12;
+    o.rough=.87-.21*leaf;
+  },
+  bark(x,y,o) {
+    const rings=n2.get(x*8,y,7),split=n1.get(x*9,y,13),moss=n3.get(x,y,8);
+    const c=132+rings*60+split*48;
+    setC(o,c,c+moss*16,c-4);
+    o.h=.3+rings*.15+split*.19;
+    o.rough=.75+.2*split;
+  },
+  polymer(x, y, o) {
+    const pebble = n1.get(x,y,100), dust = n3.fbm(x,y,6,3);
+    const c = 204+pebble*25+dust*24;
+    setC(o,c,c,c-2);
+    o.h = .46+.08*pebble+.04*dust;
+    o.rough = .72+pebble*.19+dust*.05;
+  },
+  canvas(x, y, o, px, py, N) {
+    const rate = Math.min(96, Math.floor(N/4));
+    const twill = Math.sin(Math.PI*2*x*rate)*Math.sin(Math.PI*2*y*rate);
+    const warp = n2.get(x,y,16);
+    const c = 224+13*twill+14*warp;
+    setC(o,c,c,c);
+    o.h = .48+.065*twill+.03*warp;
+    o.rough = .86+.09*warp+.04*twill;
   },
   wood(x, y, o) {
     const planks = 6;
@@ -184,12 +259,13 @@ const GEN = {
     const v = 110 + (f - 0.5) * 80 + crack * 100;
     setC(o, v, v * 0.95, v * 0.88); o.h = f + crack; o.rough = 0.9;
   },
-  sandbag(x, y, o) {
-    const wx = Math.sin(x * Math.PI * 256), wy = Math.sin(y * Math.PI * 256);
+  sandbag(x, y, o, px, py, N) {
+    const rate = Math.min(96, Math.floor(N/4));
+    const wx = Math.sin(x * Math.PI * 2*rate), wy = Math.sin(y * Math.PI * 2*rate);
     const f = n1.fbm(x, y, 8, 4);
     const v = (wx * wy) * 0.5 + 0.5;
     setC(o, 150 + f * 40 + v * 15, 130 + f * 35 + v * 12, 90 + f * 25 + v * 8);
-    o.h = v * 0.4 + f * 0.3; o.rough = 1;
+    o.h = .32 + v * .16 + f * .14; o.rough = .86 + v*.12;
   },
   fabric(x, y, o, px, py, N, cfg) {
     const c = cfg.colors;
@@ -199,9 +275,10 @@ const GEN = {
     if (f > 0.55) col = c[1];
     if (f2 > 0.6) col = c[2];
     if (f < 0.38) col = c[3] || c[0];
-    const weave = (Math.sin(x * Math.PI * 200) * Math.sin(y * Math.PI * 200)) * 6;
+    const weave = Math.sin(x * Math.PI * 128) * Math.sin(y * Math.PI * 128) * 7;
+    const seam = Math.min((x*8)%1,(y*8)%1)<.035 ? 1 : 0;
     setC(o, col[0] + weave, col[1] + weave, col[2] + weave);
-    o.h = 0.5 + weave * 0.03; o.rough = 0.95;
+    o.h = .5 + weave * .014 - seam*.05; o.rough = .89 + weave*.01;
   },
   tiles(x, y, o) {
     const fx = (x * 8) % 1, fy = (y * 8) % 1;
@@ -215,7 +292,7 @@ const GEN = {
 export function genTexture(kind, opts = {}) {
   let g = GEN[kind];
   if (opts.cfg) { const base = g; g = (x, y, o, px, py, N) => base(x, y, o, px, py, N, opts.cfg); }
-  return build(g, opts);
+  return build(g, { rough:true, ...opts });
 }
 
 // 枪械涂装
@@ -230,7 +307,7 @@ export function genCamo(kind) {
     gold: (x, y, o) => { const f = n1.fbm(x, y, 8, 4); setC(o, 230 + f * 20, 180 + f * 30, 70 + f * 20); },
     dragon: (x, y, o) => { const sx = (x * 16) % 1, sy = (y * 16 + (Math.floor(x * 16) % 2) * 0.5) % 1; const d = Math.hypot(sx - 0.5, sy - 0.2); const f = n1.fbm(x, y, 4, 3); const e = d < 0.55 ? 1 - d : 0.3; setC(o, 150 * e + 60 * f, 20 * e, 20 * e); },
   }[kind];
-  return build(gen, { size: N, normal: 1 });
+  return build(gen, { size:N, normal:1, rough:true, detail:.68 });
 }
 
 // 软粒子贴图
@@ -264,6 +341,16 @@ export function particleTex(type = 'soft') {
     const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 30);
     g.addColorStop(0, 'rgba(10,10,10,1)'); g.addColorStop(0.25, 'rgba(20,18,15,0.9)'); g.addColorStop(0.5, 'rgba(40,35,30,0.4)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, N, N);
+    const rng=mulberry32(243);
+    ctx.translate(32,32);
+    for(let i=0;i<13;i++) {
+      ctx.rotate(.32+rng()*.35);
+      const len=11+rng()*18;
+      ctx.fillStyle=i%3 ? 'rgba(14,12,11,.74)' : 'rgba(172,161,141,.6)';
+      ctx.beginPath();ctx.moveTo(2,-1);ctx.lineTo(8,-2-rng()*2);
+      ctx.lineTo(len,1+rng()*3);ctx.lineTo(11,2);ctx.closePath();ctx.fill();
+    }
+    ctx.fillStyle='#090806';ctx.beginPath();ctx.arc(0,0,6,0,Math.PI*2);ctx.fill();
   } else if (type === 'scorch') {
     const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, 'rgba(0,0,0,0.95)'); g.addColorStop(0.6, 'rgba(10,8,5,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');

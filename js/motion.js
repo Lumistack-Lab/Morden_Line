@@ -1,0 +1,120 @@
+// Feed-aware animation timeline. Axes are local to the held prop. Live bullets transfer on insert, only once.
+import * as THREE from 'three';
+const actions={
+  straight:[.18,.64,.89, -.09,-.204,.055, .045], curved:[.21,.69,.88, -.075,-.166,-.092,-.44],
+  pistol:[.14,.58,.82, -.062,-.139,.052,.19], wheel:[.19,.74,.91,-.069,-.018,.012,.03],
+  drum:[.21,.71,.91,-.21,-.13,.045,.24],top:[.2,.74,.93,-.08,.12,.19,-.07],
+  helical:[.25,.69,.87,-.048,-.07,-.27,.16],belt:[.27,.75,.92,-.21,-.105,.09,-.26],
+  shell:[.1,.72,.94,-.081,-.046,.087,.23], bolt:[.23,.65,.91,-.10,-.147,.04,.15],
+  tube:[.16,.7,.92,-.16,.044,.23,.1],bull:[.21,.71,.9,-.13,-.155,.105,.18]
+};
+export function reloadSpec(w){
+  const f=w.info.feed;
+  const kind=w.stats.shellReload?'shell':w.stats.type==='launcher'?'tube':['orbit','revolver','rhino','model29'].includes(w.id)?'wheel':w.stats.type==='pistol'?'pistol':
+    f==='box'?'belt':f==='curved_small'?'curved':w.stats.fire==='bolt'?'bolt':w.bull?'bull':f in actions?f:'straight';
+  const [out,insert,cycle,x,y,z,tilt]=actions[kind];
+  return {kind,out,insert,cycle,x,y,z,tilt};
+}
+export function advanceReload(ws,input){
+  const {w}=ws,st=w.stats,seq=ws.reloadSeq??=reloadSpec(w),audio=ws.game.audio;
+  const t=ws.stateT/ws.stateDur;
+  if(t>=seq.out && ws.reloadStage===0){ws.reloadStage=1;audio.reload(st.shellReload?'shell':'out');}
+  if(t>=seq.insert && ws.reloadStage===1){
+    const count=Math.min(w.reserve,st.shellReload?1:st.mag,Math.max(0,st.mag-w.mag));
+    if(w.pairedFeed){
+      const half=st.mag/2;
+      if(w.mag-w.leftCount>=half || (!w.tube && w.leftCount<half))w.leftCount+=count;
+    }
+    w.firstFired=false;
+    w.mag+=count;w.reserve-=count;ws.reloadStage=2;audio.reload(st.shellReload?'shell':'in');
+  }
+  const cycle=ws.dry||['belt','bolt','wheel','tube'].includes(seq.kind);
+  if(t>=seq.cycle && ws.reloadStage===2){ws.reloadStage=3;if(cycle&&!st.shellReload)audio.reload('bolt');}
+  if(t>=1){
+    if(st.shellReload && !input.fire && w.mag<st.mag && w.reserve>0){ws.stateT=Math.min(ws.stateT-ws.stateDur,ws.stateDur*.5);ws.reloadStage=0;ws.shellIndex++;}
+    else {ws.state='idle';if(st.shellReload)audio.reload('bolt');ws.reloadSeq=null;resetRig(w);}
+  }
+}
+const axis=new THREE.Vector3(0,1,0),scratch=new THREE.Vector3();
+function place(limb,a,b){
+  if(!limb)return;
+  const v=scratch.subVectors(b,a),len=v.length();
+  limb.position.lerpVectors(a,b,.5);limb.scale.y=len/Math.max(.001,limb.geometry.parameters.height);
+  limb.quaternion.setFromUnitVectors(axis,v.normalize());
+}
+function poseArm(rig,to){
+  const {parts,grip,elbow,shoulder,wrist,cuff}=rig;
+  place(parts[0],to,elbow);place(parts[1],wrist.lerpVectors(elbow,to,.3),elbow);
+  place(parts[2],elbow,shoulder);place(parts[3],wrist.lerpVectors(to,elbow,.08),cuff.lerpVectors(to,elbow,.24));
+  for(let i=4;i<parts.length;i++)parts[i].position.copy(rig.rest[i]).sub(grip).add(to);
+}
+export function rigGun(w,arms){
+  const parts=arms.userData.leftParts||arms.children.slice(10);
+  const grip=w.info.leftHand.clone().add(new THREE.Vector3(-.012,-.015,0));
+  const mag=w.info.mag;
+  w.rig={parts,grip,elbow:new THREE.Vector3(-.14,-.14,grip.z+.2),shoulder:new THREE.Vector3(-.22,-.3,grip.z+.55),
+    wrist:new THREE.Vector3(),cuff:new THREE.Vector3(),rest:parts.map(p=>p.position.clone()),mag,
+    magHome:mag?.position.clone(),magAngle:mag?.rotation.clone(),active:false};
+  const rig=w.rig,kind=reloadSpec(w).kind;
+  // Loose round, belt cover, exposed bolt handle and cylinder: separate moving components, not painted frames.
+  const prop=(geometry,color,name,parent=w.info.group)=>{
+    const m=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color,metalness:.58,roughness:.33}));m.name=name;parent.add(m);return m;
+  };
+  if(kind==='shell'||kind==='tube'||kind==='wheel'){
+    const r=kind==='tube' ? .031:.011;
+    rig.round=prop(new THREE.CylinderGeometry(r,r,kind==='tube' ? .29:.065,12),kind==='shell'?0xa12a19:0x687142,'reload cartridge',w.group);
+    prop(new THREE.CylinderGeometry(r*1.05,r*1.05,.013,12),0xc89c54,'brass',rig.round).position.y=kind==='tube'?-.145:-.033;
+    rig.round.visible=false;rig.round.rotation.x=Math.PI/2;
+  }
+  if(kind==='belt'){
+    rig.cover=prop(new THREE.BoxGeometry(.068,.012,.141),0x495049,'feed cover');rig.cover.position.set(0,.071,-.085);
+  }
+  if(kind==='bolt'||kind==='curved'||kind==='straight'||kind==='pistol'||kind==='bull'){
+    rig.lever=prop(new THREE.BoxGeometry(.019,.009,.027),0x707477,'charging latch');
+    rig.lever.position.set(kind==='pistol' ? .012:.032,.034,-.048);
+  }
+  if(kind==='wheel'){
+    rig.drum=prop(new THREE.CylinderGeometry(.031,.031,.05,12),0x40484e,'swing out');rig.drum.rotation.x=Math.PI/2;rig.drum.position.set(0,.049,-.02);
+  }
+  return w;
+}
+export function resetRig(w){
+  const r=w?.rig;if(!r?.active)return;
+  if(r.mag){r.mag.position.copy(r.magHome);r.mag.rotation.copy(r.magAngle);r.mag.visible=true;}
+  if(r.round)r.round.visible=false;if(r.cover)r.cover.rotation.x=0;if(r.drum)r.drum.position.x=0;
+  if(r.lever)r.lever.position.z=-.048;
+  poseArm(r,r.grip);r.active=false;
+}
+const ease=(x,a,b)=>THREE.MathUtils.smoothstep(x,a,b);
+export function reloadPose(ws,t,pos){
+  const w=ws.w,r=w.rig,q=ws.reloadSeq||reloadSpec(w);r.active=true;
+  const {kind,out,insert}=q,round=!!r.round;
+  const reach=ease(t,0,out),finish=1-ease(t,.84,1),lift=reach*finish;
+  const pull=ease(t,out,.41)*(1-ease(t,.48,insert));
+  const snap=ease(t,insert-.05,insert)*(1-ease(t,insert,insert+.065));
+  const cycle=ease(t,.72,.84)*(1-ease(t,.85,.94));
+  pos.x-=lift*.038;pos.y+=lift*(kind==='top'?-.038:.024)+snap*.009;pos.z+=lift*.049;
+  if(r.mag && !round){
+    r.mag.position.copy(r.magHome).addScaledVector(scratch.set(q.x,q.y,q.z),pull);
+    r.mag.rotation.copy(r.magAngle);r.mag.rotation.x+=pull*q.tilt;r.mag.rotation.z-=pull*.11;
+    r.mag.visible=t<.395 || t>.486;
+  }
+  const hand=new THREE.Vector3(-.047,-.105,kind==='bull' ? .113:kind==='shell'?-.139:-.045);
+  if(kind==='top')hand.set(-.052,.075,-.124);
+  if(kind==='belt'||kind==='drum')hand.set(-.09,-.095,-.047);
+  if(kind==='helical')hand.set(-.046,-.052,-.245);
+  if(kind==='tube')hand.set(-.069,.038,.19);
+  if(kind==='wheel')hand.set(-.09,.038,-.026);
+  if(kind==='shell' && w.info.feed==='twin')hand.x=(ws.shellIndex%2?1:-1)*.024;
+  if(kind==='pistol')hand.set(-.034,-.117,.037);
+  if(round){
+    const a=1-ease(t,.35,insert);hand.x-=a*.091;hand.y-=a*.14;hand.z+=a*.128;
+    r.round.position.copy(hand);r.round.position.x+=.023;r.round.visible=t>.22&&t<insert;
+  } else hand.addScaledVector(scratch.set(q.x,q.y,q.z),pull);
+  if(r.cover)r.cover.rotation.x=1.09*ease(t,.045,.25)*(1-ease(t,.76,.92));
+  if(r.drum){r.drum.position.x=-.06*lift;r.drum.rotation.y=pull*2.06;}
+  if(r.lever){r.lever.position.z=-.048+cycle*(ws.dry||kind==='bolt' ? .081:0);}
+  if(!round && (ws.dry||kind==='belt'||kind==='bolt'))hand.lerp(scratch.set(-.034,.063,-.039+cycle*.086),ease(t,.69,.81));
+  poseArm(r,hand.lerp(r.grip,1-lift));
+  return {pitch:lift*(kind==='shell' ? .18:kind==='belt'?-.13:.09),roll:lift*(kind==='top'?-.105:kind==='pistol' ? .14:.073),yaw:lift*(kind==='bull' ? .245:.092)};
+}

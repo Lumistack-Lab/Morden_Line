@@ -540,7 +540,7 @@ export const MAPS = {
           { from: V(-8, -14), to: V(8, -14), speed: 2.0 },
         ],
       };
-      w.spawns.A = [V(0, 20), V(-3, 21), V(3, 21)];
+      w.spawns.A = [V(0, 20), V(-3, 21), V(3, 20)]; // 避开 (3,21) 的补给箱
       w.spawns.B = [V(0, 24)];
       w.flagPos = [];
     },

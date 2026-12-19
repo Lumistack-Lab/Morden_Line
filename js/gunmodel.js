@@ -1,7 +1,8 @@
 // 程序化枪械模型（含配件可视化）
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { WEAPONS } from './data.js';
+import { WEAPONS, findAttachment, normalizeKit } from './data.js';
+import { dressGun, buildHeavy } from './partsModel.js';
 import { mat, camoMaterial } from './materials.js';
 
 const geoCache = new Map();
@@ -16,8 +17,27 @@ function cgeo(r1, r2, len, seg = 14, open = false) {
   return geoCache.get(k);
 }
 
+// 显示、属性共用同一份合法装配；旧骨架只接收它认识的形态，而非存档编号。
+function visualKit(weaponId, raw) {
+  const ids = normalizeKit(weaponId, raw);
+  const parts = Object.fromEntries(Object.entries(ids).map(([slot,id]) => [slot, findAttachment(slot,id)]));
+  const kit = parts.kit, shape = kit?.shape;
+  const optic = parts.optic || (kit?.fx.optic ? kit : null);
+  const bones = {};
+  for (const [slot,a] of Object.entries(parts)) if (a.kind === 'legacy') bones[slot] = a.id;
+  bones.optic = optic?.fx.optic || WEAPONS[weaponId].defaultOptic;
+  if (shape === 'short' || shape === 'long') bones.barrel = shape;
+  if (shape === 'carbine') bones.barrel = 'long';
+  if (['drum','doubleDrum'].includes(shape)) bones.mag = 'drum';
+  if (['longMag','carbine'].includes(shape) || parts.mag?.shape === 'adapter') bones.mag = 'ext';
+  if (shape === 'fold' || parts.stock?.shape === 'fold') bones.stock = 'none';
+  if (shape === 'pad' || parts.stock?.shape === 'pad') bones.stock = 'heavy';
+  return {parts, bones, optic};
+}
+
 export function buildGun(weaponId, att = {}, camo = 'none', opts = {}) {
-  const info = buildGunInner(weaponId, att, camo, opts);
+  const view = visualKit(weaponId, att);
+  const info = buildGunInner(weaponId, view, camo, opts);
   if (opts.merge) mergeStaticMeshes(info.group);
   return info;
 }
@@ -58,7 +78,8 @@ function calibrateIron(root, info, yRear, zRear, yFront, zFront, zEye) {
   root.rotation.x = a;
 }
 
-function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
+function buildGunInner(weaponId, view, camo, opts) {
+  const { bones:att, parts } = view;
   const def = WEAPONS[weaponId];
   const M = def.model;
   const root = new THREE.Group();
@@ -82,7 +103,18 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
     parent.add(mesh); return mesh;
   };
 
-  info.feed=M.mag;
+  info.feed = att.mag === 'drum' ? 'drum' : M.mag;
+  info.zoom = view.optic?.fx.zoom ?? (def.defaultOptic ? def.defaultZoom : 1.2);
+  const paint = { add, det, box:bgeo, tube:cgeo, metal, dark, steel, furn, body, low };
+  const finish = () => {
+    root.add(info.muzzle);
+    dressGun(def, view, info, paint);
+    return info;
+  };
+  if (M.rpg && !['short','tube'].includes(M.stock)) {
+    buildHeavy(def, view, info, paint);
+    return finish();
+  }
   if (M.rpg && M.stock==='short') {
     add(cgeo(.048,.048,.68,SEG),furn,0,.06,-.105);
     for (const z of [-.439,-.31,-.02,.12,.226])add(cgeo(.052,.052,.025,SEG),dark,0,.06,z);
@@ -90,9 +122,9 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
     add(bgeo(.008,.045,.009),steel,0,.15,-.2);
     for(const side of [-1,1]) add(bgeo(.005,.042,.013),dark,side*.018,.148,.083);
     add(bgeo(.04,.087,.05),dark,0,-.013,.018,.12);
-    add(bgeo(.098,.038,.19),mat('gunTan'),0,.052,-.15);
+    info.mag = add(bgeo(.098,.038,.19),mat('gunTan'),0,.052,-.15);
     info.sight.set(0,.172,.17);info.muzzle.position.set(0,.06,-.46);
-    info.leftHand.set(0,.004,-.18);root.add(info.muzzle);return info;
+    info.leftHand.set(0,.004,-.18);return finish();
   }
   if (M.rpg) {
     add(cgeo(0.042, 0.042, 0.95), furn, 0, 0.06, -0.15);
@@ -110,20 +142,18 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
     info.muzzle.position.set(0, 0.06, -0.8);
     info.sight.set(0, 0.14, 0.14);
     info.leftHand.set(0, -0.02, -0.2);
-    root.add(info.muzzle);
-    return info;
+    return finish();
   }
 
   if (M.pistol) {
     if (M.revolver) {
       add(bgeo(0.028, 0.035, 0.16), body, 0, 0.055, -0.1);
       add(cgeo(0.011, 0.011, 0.2), body, 0, 0.06, -0.14);
-      add(cgeo(0.028, 0.028, 0.05, 12), metal, 0, 0.05, -0.02);
+      info.mag = add(cgeo(0.028, 0.028, 0.05, 12), metal, 0, 0.05, -0.02);
       add(bgeo(0.03, 0.1, 0.045), mat('gunWood'), 0, -0.02, 0.04, 0.3);
       add(bgeo(0.004, 0.012, 0.01), metal, 0, 0.078, -0.23);
       info.muzzle.position.set(0, 0.06, -0.25);
       info.sight.set(0, 0.083, 0.02);
-      info.mag = add(bgeo(0.001, 0.001, 0.001), metal, 0, 0.05, -0.02);
     } else if (M.poly) {
       // QSZ-92：多边形套筒、平移击针、无外露击锤、双排长弹匣
       add(bgeo(0.03, 0.03, 0.2), body, 0, 0.052, -0.07, 0, 0, Math.PI / 4);
@@ -136,7 +166,7 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
       info.mag = add(bgeo(0.024, 0.11, 0.036), metal, 0, -0.04, 0.03, 0.22);
       info.muzzle.position.set(0, 0.052, -0.18);
       info.sight.set(0, 0.08, 0.03);
-      if (att.mag) info.mag.scale.y = 1.5;
+      if (att.mag === 'ext') info.mag.scale.y = 1.5;
     } else {
       add(bgeo(0.03, 0.032, 0.2), body, 0, 0.05, -0.07);
       add(bgeo(0.028, 0.025, 0.16), metal, 0, 0.022, -0.06);
@@ -147,7 +177,7 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
       info.mag = add(bgeo(0.024, 0.09, 0.035), metal, 0, -0.03, 0.03, 0.25);
       info.muzzle.position.set(0, 0.05, -0.18);
       info.sight.set(0, 0.076, 0.03);
-      if (att.mag) info.mag.scale.y = 1.6;
+      if (att.mag === 'ext') info.mag.scale.y = 1.6;
     }
     if (!low) {
       // —— 近景细节：套筒防滑纹、抛壳窗、扳机、导轨、弹匣底板 ——
@@ -165,7 +195,7 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
         add(bgeo(0.008, 0.022, 0.012), steel, 0, 0.078, 0.03, 0.3);                // 击锤
         add(bgeo(0.004, 0.028, 0.006), steel, 0, 0.02, 0.04, 0.3);                 // 转轮锁
       }
-      if (info.mag && info.mag.isMesh) {
+      if (!M.revolver && info.mag?.isMesh) {
         const my = M.revolver ? 0 : (M.poly ? -0.052 : -0.042);
         add(bgeo(0.03, 0.008, 0.042), dark, 0, my, 0, 0, 0, 0, info.mag);
       }
@@ -198,8 +228,7 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
     const scale=M.recv/(M.revolver ? .27 : .20);
     root.scale.z=scale;info.sight.z*=scale;
     info.leftHand.set(-.01,-.03,.02*scale);
-    root.add(info.muzzle);
-    return info;
+    return finish();
   }
 
   // ---------- 长枪 ----------
@@ -208,7 +237,8 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
   const topMag = M.mag === 'top';       // P90 顶置弹匣
   let barrel = M.barrel;
   if (att.barrel === 'long') barrel += 0.1;
-  if (att.barrel === 'short') barrel -= 0.08;
+  if (att.barrel === 'short') barrel = Math.max(.035,barrel-.08);
+  if (parts.kit?.shape === 'integral') barrel *= .65;
   const zRear = 0.07, zFront = zRear - recv;
   const recvH = M.stock === 'scar' ? 0.075 : 0.065;
   // 机匣
@@ -325,6 +355,9 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
     for (let i = 0; i < 4; i++) det(cgeo(0.0245, 0.0245, 0.004, SEG), dark, 0, 0.035, muzzleZ - 0.045 - i * 0.04);
     det(cgeo(0.021, 0.021, 0.006, SEG), dark, 0, 0.035, muzzleZ - 0.212);
     muzzleZ -= 0.21;
+  } else if (parts.muzzle?.kind && parts.muzzle.kind !== 'legacy' || parts.kit?.blocks.includes('muzzle')) {
+    // 替换原装端帽，实际前沿及锚点在 dressGun 中一并更新。
+    muzzleZ = bz1;
   } else if (mz === 'suppressor') {
     add(cgeo(0.022, 0.022, 0.19, SEG), mat('gunPoly'), 0, 0.035, muzzleZ - 0.095);
     for (let i = 0; i < 3; i++) det(cgeo(0.0225, 0.0225, 0.004, SEG), dark, 0, 0.035, muzzleZ - 0.04 - i * 0.05);
@@ -349,7 +382,7 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
   }
   info.muzzle.position.set(0, 0.035, muzzleZ);
   // 机械瞄具
-  const optic = att.optic === 'polar' ? 'holo' : att.optic || (def.defaultOptic && !att.optic ? def.defaultOptic : null);
+  const optic = att.optic;
   const opticLift = topMag ? 0.05 : 0; // P90 的顶置弹匣把瞄具整体抬高
   const sightY = railY + 0.035 + opticLift;
   if (!optic) {
@@ -463,12 +496,7 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
   // 下挂
   if (att.under === 'vgrip') add(bgeo(0.03, 0.09, 0.03), mat('gunPoly'), 0, -0.035, hz0 - hand * 0.55);
   else if (att.under === 'agrip') add(bgeo(0.03, 0.035, 0.08), mat('gunPoly'), 0, -0.01, hz0 - hand * 0.5, -0.4);
-  else if (att.under === 'bipod') {
-    add(bgeo(0.035, 0.02, 0.03), metal, 0, -0.005, hz1 + 0.03);
-    add(cgeo(0.006, 0.006, 0.16), metal, -0.012, -0.015, hz1 + 0.1, -0.12);
-    add(cgeo(0.006, 0.006, 0.16), metal, 0.012, -0.015, hz1 + 0.1, -0.12);
-  }
-  if (att.under) info.leftHand.set(0, -0.06, hz0 - hand * 0.55);
+  if (att.under === 'vgrip' || att.under === 'agrip') info.leftHand.set(0, att.under === 'vgrip' ? -.046 : -.019, hz0 - hand * .55);
   // 握把
   const gripM = att.rear === 'rubber' ? mat('rubber') : furnBase === mat('gunWood') ? mat('gunPoly') : furnBase;
   if (M.grip === 'p90') {
@@ -502,6 +530,9 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
     magG.position.set(0,-.025,zFront-.066);
     add(cgeo(.039,.039,.356,SEG),furn,0,0,0,0,0,0,magG);
     for(let i=-5;i<=5;i++)add(cgeo(.041,.041,.008,12),metal,0,0,i*.032,0,0,0,magG);
+  } else if (parts.kit?.shape === 'doubleDrum') {
+    for (const side of [-1,1]) add(cgeo(.053,.053,.091,16),furn,.055*side,-.088,0,0,0,0,magG);
+    add(bgeo(.086,.066,.048),mm,0,-.045,0,0,0,0,magG);
   } else if (att.mag === 'drum') {
     add(cgeo(0.075, 0.075, 0.07, 20), mm, 0, -0.1, 0, 0, Math.PI / 2, 0, magG);
     add(bgeo(0.028, 0.06, 0.05), mm, 0, -0.03, 0, 0, 0, 0, magG);
@@ -628,8 +659,7 @@ function buildGunInner(weaponId, att = {}, camo = 'none', opts = {}) {
       det(cgeo(0.0055, 0.0055, 0.005, 10), steel, -0.026, 0.01, sz + 0.18, 0, 0, Math.PI / 2);
     }
   }
-  root.add(info.muzzle);
-  return info;
+  return finish();
 }
 
 function addLaser(add, x, y, z) {
@@ -669,6 +699,8 @@ export function buildArms(gunInfo, sleeveMat) {
   }
   const rthumb = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.04, 0.045), glove);
   rthumb.position.copy(rh).add(new THREE.Vector3(0.024, 0.008, -0.004)); rthumb.rotation.z = -0.4; g.add(rthumb);
+  // 保留原平铺顺序，换弹直接驱动左手各节点，不改变父级坐标系。
+  const leftStart = g.children.length;
   // 左手（护木）
   const lh = gunInfo.leftHand.clone().add(new THREE.Vector3(-0.012, -0.015, 0));
   const le = new THREE.Vector3(-0.14, -0.14, lh.z + 0.2);
@@ -686,6 +718,7 @@ export function buildArms(gunInfo, sleeveMat) {
   }
   const lthumb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.038, 0.04), glove);
   lthumb.position.copy(lh).add(new THREE.Vector3(0.018, 0.012, 0.036)); lthumb.rotation.z = 0.5; g.add(lthumb);
+  g.userData.leftParts = g.children.slice(leftStart);
   g.traverse(o => { if (o.isMesh) o.castShadow = false; });
   return g;
 }

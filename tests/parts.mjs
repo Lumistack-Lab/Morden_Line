@@ -1,0 +1,229 @@
+// 在仓库根目录执行 node --test tests/parts.mjs；不启动游戏或浏览器。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as D from '../js/data.js';
+const { WEAPONS, PRIMARY_ORDER, SECONDARY_ORDER, ATTACHMENTS, SLOT_NAMES, findAttachment,
+  attachmentAllowed, kitReason, normalizeKit, computeStats, statBars } = D;
+const all = Object.values(WEAPONS);
+const report = all.filter(w => !w.legacy);
+const optics = new Set(['iron','reddot','holo','acog','sniper','thermal']);
+const refs = groups => Object.entries(groups).flatMap(([family,n]) =>
+  Array.from({length:n}, (_,i) => family + '-' + String(i+1).padStart(2,'0')));
+const mainRefs = refs({AR:20, SMG:16, BR:8, DMR:4, SG:10, SR:10, HW:6, MG:6, PI:20});
+
+test('主表逐号、旧档键、主副武器可选性和基础 kg', () => {
+  assert.equal(report.length, 100);
+  assert.deepEqual(report.map(w => w.ref).sort(), mainRefs.slice().sort());
+  const saved = 'm4 ak ak74 m16 hk416 scarl aug famas tar21 qbz95 qbz191 g36c mp5 mp7 mp9 p90 ump vector bison qcw05 fal g3 m14 scar svd m110 hk417 qbu88 m870 m590 benelli saiga ksg l115 m82 m200 m24 psg1 m249 m240 pkm mg3 g17 g18 m1911 m9 eagle revolver rpg law qbz03 qbb95 qsz92 sks awp carbine rush orbit'.split(' ');
+  for (const [i,id] of saved.entries()) assert.equal(WEAPONS[id]?.ref, 'AR-04 AR-01 AR-02 AR-03 AR-05 AR-06 AR-08 AR-09 AR-10 AR-13 AR-14 AR-15 SMG-01 SMG-02 SMG-03 SMG-04 SMG-05 SMG-06 SMG-11 SMG-15 BR-01 BR-02 BR-03 BR-04 DMR-01 DMR-02 DMR-03 DMR-04 SG-01 SG-02 SG-03 SG-07 SG-09 SR-01 SR-02 SR-03 SR-07 SR-10 MG-01 MG-02 MG-03 MG-04 PI-01 PI-02 PI-03 PI-04 PI-10 PI-17 HW-01 HW-02 X-01 X-02 X-03 X-04 X-05 X-06 X-07 X-08'.split(' ')[i], id);
+  assert.equal(all.length, 108);
+  assert.equal(WEAPONS.awp.legacy, true);
+  assert.deepEqual([...PRIMARY_ORDER, ...SECONDARY_ORDER].sort(), Object.keys(WEAPONS).sort());
+  for (const w of all) {
+    assert.ok((w.slot === 'primary' ? PRIMARY_ORDER : SECONDARY_ORDER).includes(w.id));
+    assert.ok(w.weight > 0 && Number.isFinite(w.weight), w.id);
+    const s = computeStats(w.id);
+    assert.equal(s.weight, w.weight);
+    assert.ok(optics.has(s.optic) && s.zoom > 0);
+    assert.ok(s.mag > 0 && s.reserve >= 0 && s.ads > 0 && s.reload > 0);
+    assert.ok(Object.values(statBars(s)).every(Number.isFinite));
+  }
+});
+
+import * as THREE from 'three';
+import { buildGun, buildArms } from '../js/gunmodel.js';
+globalThis.window ??= {};
+// 只替代二维画布写入；材质、贴图生成、Three.js 几何和低模合并均执行仓库代码。
+import { initTextures } from '../js/materials.js';
+import { setTextureSize } from '../js/textures.js';
+globalThis.ImageData ??= class {};
+globalThis.document ??= {createElement:() => ({getContext:() => ({putImageData(){}})})};
+setTextureSize(16);
+await initTextures();
+
+test('换弹：左手引用覆盖后十个子节点，保留前十个右手节点和局部坐标', () => {
+  const g = buildArms(buildGun('m4'), new THREE.MeshStandardMaterial());
+  assert.equal(g.children.length, 20);
+  assert.equal(g.userData.leftParts.length, 10);
+  g.userData.leftParts.forEach((o,i) => {
+    assert.equal(o, g.children[10+i]);
+    assert.equal(o.parent, g);
+  });
+});
+
+const parts = Object.values(ATTACHMENTS).flat();
+const group = kind => parts.filter(a => a.kind === kind);
+const partRefs = refs({OPT:13, MZL:11, UB:9, IL:6, AMM:11});
+const byRef = kind => group(kind).map(a => a.ref).sort();
+const accepted = (w,a) => attachmentAllowed(w.id, a.slot, a);
+const core = ['dmgNear','dmgFar','rangeNear','rangeFar','rpm','mag','reserve','reload','ads','recoilV','recoilH',
+  'hip','adsSpread','mobility','fire','headMul','pellets','sprintFire','suppressed','zoom','optic','laser','flashHide','polar','echo'];
+
+test('50 通用 / 15 枪族 / 107 专属，保留全部旧键', () => {
+  assert.equal(group('common').length, 50);
+  assert.deepEqual(byRef('common'), partRefs.slice().sort());
+  assert.deepEqual(byRef('family'), refs({FAM:15}));
+  assert.deepEqual(byRef('exclusive'), [...mainRefs,'PI-02','MG-01','MG-01','HW-01','HW-01','SMG-04','SMG-04'].sort());
+  for (const ref of mainRefs) assert.equal(findAttachment('kit','KIT-'+ref)?.ref,ref);
+  const legacy = {muzzle:'suppressor comp brake flash',barrel:'long short fluted',laser:'echo tac mw1',
+    optic:'polar reddot holo acog thermal sniper', stock:'none tac heavy',under:'vgrip agrip bipod',mag:'ext drum fast',rear:'rubber grain stip'};
+  for (const [slot,keys] of Object.entries(legacy)) for (const id of keys.split(' ')) assert.ok(findAttachment(slot,id));
+  for (const w of all) for (const slot of w.slots) assert.ok(SLOT_NAMES[slot] && ATTACHMENTS[slot].some(a => accepted(w,a)), w.id+slot);
+  for (const c of D.DEFAULT_CLASSES) {
+    assert.deepEqual(normalizeKit(c.primary,c.patt),c.patt);
+    assert.deepEqual(normalizeKit(c.secondary,c.satt),c.satt);
+  }
+});
+
+test('每个可装配对都改变实用属性，重量为净增量，拒绝越族安装', () => {
+  let count = 0;
+  for (const a of parts) {
+    assert.ok(a.name && a.desc && a.id && a.fx && Object.keys(a.fx).length && Number.isFinite(a.weight),a.id);
+    assert.equal(findAttachment(a.slot,a.id),a);
+    const compatible = all.filter(w => accepted(w,a));
+    if (a.kind === 'exclusive') assert.deepEqual(compatible.map(w => w.ref),[a.ref]);
+    else if (a.kind === 'family') assert.deepEqual(compatible.map(w => w.id).sort(),a.weapons.slice().sort());
+    if (a.kind !== 'exclusive') assert.ok(compatible.length >= 2,a.id);
+    for (const w of compatible) {
+      const kit = {[a.slot]:a.id}, tag = w.id + ':' + a.id;
+      assert.equal(kitReason(w.id,a.slot,a,{}),'',tag);
+      assert.deepEqual(normalizeKit(w.id,kit),kit,tag);
+      const s = computeStats(w.id,kit), base = computeStats(w.id);
+      assert.ok(Math.abs(s.weight - w.weight - a.weight) < 1e-6 && s.weight > 0,tag);
+      assert.ok(core.some(k => s[k] !== base[k]), tag);
+      assert.ok(optics.has(s.optic) && s.zoom > 0 && s.mag > 0 && s.pellets > 0 && s.dmgNear > 0,tag);
+      assert.ok(Object.values(s).filter(v => typeof v === 'number').every(Number.isFinite),tag);
+      assert.ok(Object.values(statBars(s)).every(Number.isFinite),tag);
+      count++;
+    }
+  }
+  console.log('可装配对',count);
+});
+
+test('兼容过滤、同槽替换、冲突双向解释与稳定优先级', () => {
+  assert.equal(typeof normalizeKit,'function');
+  assert.equal(typeof kitReason,'function');
+  const a = findAttachment('kit','KIT-AR-04');
+  assert.ok(kitReason('ak','kit',a,{}));
+  assert.ok(kitReason('m4','muzzle',a,{}));
+  assert.ok(kitReason('m4','kit',a,{barrel:'long'}));
+  assert.ok(kitReason('m4','barrel',findAttachment('barrel','long'),{kit:a.id}));
+  assert.equal(kitReason('m4','barrel',findAttachment('barrel','short'),{barrel:'long'}),'');
+  const raw = Object.freeze({barrel:'long',kit:a.id,optic:'OPT-07',mag:'FAM-12',junk:'tac'});
+  const filtered = {kit:a.id,optic:'OPT-07'};
+  assert.deepEqual(normalizeKit('m4',raw),filtered);
+  assert.deepEqual(normalizeKit('m4',filtered),filtered);
+  assert.deepEqual(computeStats('m4',raw),computeStats('m4',filtered));
+  assert.deepEqual(normalizeKit('m4',null),{});
+  assert.deepEqual(normalizeKit('unknown',raw),{});
+  assert.deepEqual(normalizeKit('awp',{kit:'KIT-SR-01',optic:'invalid'}),{});
+  assert.equal(computeStats('awp',{optic:'invalid'}).optic,'sniper');
+  assert.deepEqual(normalizeKit('g17',{optic:'sniper',ammo:'AMM-08',mag:'FAM-14'}),{});
+  assert.deepEqual(normalizeKit('m4',{muzzle:'MZL-08',mag:'FAM-13',ammo:'AMM-09'}),{});
+  assert.deepEqual(normalizeKit('qcw05',{muzzle:'suppressor'}),{});
+  assert.deepEqual(normalizeKit('mp5',{kit:'KIT-SMG-01',muzzle:'suppressor',barrel:'short'}),{kit:'KIT-SMG-01'});
+  assert.deepEqual(normalizeKit('m870',{muzzle:'MZL-11',ammo:'AMM-09'}),{ammo:'AMM-09'});
+  assert.equal(findAttachment('__proto__','x'),undefined);
+  assert.equal(attachmentAllowed('m4','laser',null),false);
+  assert.deepEqual(normalizeKit('m4',Object.create({optic:'holo'})),{});
+});
+
+test('转换不叠加供弹；瞄具、照明、伤害、特殊属性与收益递减', () => {
+  const auto = computeStats('m14',{kit:'KIT-BR-03',mag:'ext'});
+  assert.equal(auto.fire,'auto');
+  assert.equal(auto.mag,50);
+  assert.equal(computeStats('m3',{kit:'KIT-SG-05'}).fire,'pump');
+  assert.equal(computeStats('rhino',{kit:'KIT-PI-16'}).shellReload,false);
+  assert.equal(computeStats('law',{kit:'KIT-HW-02'}).reserve,0);
+  assert.equal(computeStats('stinger',{kit:'KIT-HW-04'}).target,'air');
+  assert.equal(computeStats('javelin',{kit:'KIT-HW-03'}).trajectory,'top');
+  const slug = computeStats('m870',{ammo:'AMM-09'});
+  assert.equal(slug.pellets,1); assert.ok(slug.dmgNear > 60 && slug.adsSpread < 1);
+  const s = computeStats('m4',{laser:'IL-05',optic:'OPT-06',ammo:'AMM-02',muzzle:'MZL-06'});
+  assert.ok(s.flashlight && s.irLaser && s.laser && s.suppressed && s.penetration>1 && s.noise<1);
+  assert.deepEqual([s.optic,s.zoom,s.altOptic,s.altZoom],['acog',3,'reddot',1]);
+  const two = computeStats('m4',{stock:'heavy',under:'bipod'});
+  const three = computeStats('m4',{stock:'heavy',under:'bipod',rear:'rubber'});
+  assert.ok(three.recoilV < two.recoilV && three.recoilV > two.recoilV*.95);
+});
+
+const low = {low:true,merge:true,noShadow:true};
+function geometry(info) {
+  info.group.updateMatrixWorld(true);
+  const shape = [];
+  info.group.traverse(o => {
+    if (!o.isMesh) return;
+    assert.ok(o.material && o.geometry.attributes.position.count > 0);
+    const g = o.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const {min,max} = g.boundingBox;
+    const values = [...o.matrixWorld.elements,...min.toArray(),...max.toArray()];
+    assert.ok(values.every(Number.isFinite));
+    shape.push([g.attributes.position.count,...values]);
+  });
+  // 静态低模按材质合并；纯色手枪可只剩一个批次。验证顶点预算而不是故意拆回多次绘制。
+  if (info.mergedForCheck) {
+    assert.ok(shape.length && shape.reduce((total,row) => total + row[0],0) >= 144);
+    assert.equal(shape.length, new Set(info.group.children.filter(x => x.isMesh).map(x => x.material)).size);
+  } else assert.ok(shape.length > 2);
+  return JSON.stringify(shape);
+}
+function construct(w,kit,opts={}) {
+  const info = buildGun(w.id,kit,'none',opts), s = computeStats(w.id,kit);
+  const tag = w.id+JSON.stringify(kit);
+  assert.equal(info.optic,s.optic,tag);
+  assert.ok(info.feed && info.muzzle.parent && info.sight.y>0 && info.muzzle.position.z<0,tag);
+  if (!opts.merge) assert.ok(info.mag?.parent,tag);
+  for (const v of [info.sight,info.muzzle.position,info.leftHand,info.eject]) assert.ok(v.toArray().every(Number.isFinite),tag);
+  info.mergedForCheck = !!opts.merge;
+  return info;
+}
+
+test('高低模、混装、实际供弹和瞄点；无非法瞄具泄露到模型', () => {
+  assert.equal(buildGun('m4',{optic:'OPT-06'}).optic,'acog');
+  assert.equal(buildGun('m4',{mag:'drum'}).feed,'drum');
+  assert.equal(buildGun('g36c',{kit:'KIT-AR-15'}).feed,'drum');
+  assert.equal(buildGun('ksg',{kit:'KIT-SG-09'}).feed,'twin');
+  assert.equal(buildGun('awp',{optic:'xxx'}).optic,'sniper');
+  assert.equal(geometry(buildGun('mp5',{kit:'KIT-SMG-01',muzzle:'MZL-03'})),geometry(buildGun('mp5',{kit:'KIT-SMG-01'})));
+  for (const w of all) {
+    const selection = {};
+    for (const slot of w.slots) {
+      const a = ATTACHMENTS[slot].findLast(p => accepted(w,p));
+      if (a) selection[slot] = a.id;
+    }
+    const clean = normalizeKit(w.id,selection);
+    assert.deepEqual(normalizeKit(w.id,clean),clean);
+    assert.ok(computeStats(w.id,selection).weight > 0,w.id);
+    for (const opts of [{noShadow:true},low]) {
+      const base = construct(w,{},opts), custom = construct(w,selection,opts);
+      assert.notEqual(geometry(base) === geometry(custom),true,w.id);
+    }
+  }
+  assert.equal(window.__matMiss?.size ?? 0,0);
+});
+
+test('所有新件在合法载体上实际改变高模几何，低模合并也可用', () => {
+  const seen = new Set();
+  for (const a of parts.filter(a => a.kind !== 'legacy')) {
+    const eligible = all.filter(w => accepted(w,a));
+    const platforms = new Map(eligible.map(w => [w.family,w]));
+    for (const w of platforms.values()) {
+      const kit = {[a.slot]:a.id};
+      assert.ok(geometry(construct(w,kit)) !== geometry(buildGun(w.id)),w.id+':'+a.id);
+      geometry(construct(w,kit,low));
+      seen.add(a.id);
+    }
+  }
+  assert.equal(seen.size,172);
+});
+
+test('可展开脚架保留独立转轴，垂直握把改变手部锚点，合批低模不重复绘制',()=>{
+  const n=buildGun('m4'), grip=buildGun('m4',{under:'UB-01'});
+  assert.ok(n.leftHand.distanceTo(grip.leftHand)>.004);
+  for(const under of ['UB-05','bipod']) {
+    const a=buildGun('m4',{under});assert.ok(a.rest?.children.length>=2,under);
+    const original=geometry(a);a.rest.rotation.x=1.32;assert.notEqual(geometry(a),original);
+  }
+  assert.equal(window.__matMiss?.size??0,0);
+});

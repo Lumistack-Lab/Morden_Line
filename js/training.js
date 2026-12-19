@@ -1,3 +1,4 @@
+import {store} from './storage.js';
 // 训练场：没有敌人，只有固定靶和移动靶
 import * as THREE from 'three';
 import { Player } from './player.js';
@@ -161,7 +162,7 @@ export class TrainingRange {
     this.elapsed = 0; this.respawnT = 0; this.over = false;
     this.speedMul = cfg.speed || 1;
     this.targets = [];
-    this.best = +(localStorage.getItem('mf_range_best') || 0);
+    this.best = +(store.getItem('mf_range_best') || 0);
     this.plateMat = new THREE.MeshStandardMaterial({ map: targetTexture(), roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
   }
 
@@ -225,7 +226,7 @@ export class TrainingRange {
     this.game.audio.click(ring === 0 ? 2600 : 1750, 0.06, 0.45, target.center);
     if (this.score > this.best) {
       this.best = this.score;
-      localStorage.setItem('mf_range_best', String(this.best));
+      store.setItem('mf_range_best', String(this.best));
     }
   }
 

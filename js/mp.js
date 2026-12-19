@@ -6,7 +6,8 @@ import { Bot } from './ai.js';
 import { MAPS } from './maps.js';
 import { KILLSTREAKS, BOT_NAMES, WEAPONS, ATTACHMENTS, attachmentAllowed, computeStats } from './data.js';
 import { fireHitscan, Projectile } from './combat.js';
-import { Comet, ZONES } from './comet.js';
+import { Comet } from './comet.js';
+import { Phosphorus, dropPoint, zoneRadius } from './supportZones.js';
 import { mat } from './materials.js';
 import { rand, pick, fmtTime, spreadDir, DEG, clamp, rayAABB } from './util.js';
 
@@ -16,6 +17,7 @@ const escName = s => String(s == null ? '' : s).replace(/[<>&"]/g, c => ({ '<': 
 // 判断比分榜上的条目是不是真人：本机玩家 / 远端玩家（NetPlayer）。
 // 联机 AI 的镜像是 NetPlayer 且带 hitBot 标记；房主端的真 AI 是 Bot，没有 cid。
 const isHumanE = e => !!(e && (e.isPlayer || (e.cid != null && e.hitBot == null)));
+const supportCost = (def, hardline=false) => Math.max(100, def.kills*100 - (hardline && def.id!=='comet' ? 100 : 0));
 const hueOf = s => { let h = 0; const t = String(s); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 360; return h; };
 
 const BOT_WEAPONS = [
@@ -127,7 +129,7 @@ export class MPMatch {
     if (rd) {
       g.redeployAt = null;
       const w = g.world;
-      if (w && !w.solidAt(rd.x, rd.y + 0.9, rd.z, 0.35)) {
+      if (w && !w.solidAt(rd.x, rd.y + 0.9, rd.z, 0.35) && g.validDeploy?.(rd,team)!==false) {
         return { pos: new THREE.Vector3(rd.x, rd.y, rd.z), yaw: g.player ? g.player.yaw : 0 };
       }
     }
@@ -281,7 +283,7 @@ export class MPMatch {
     const pl = this.game.player;
     this.lastSupportScore = pl.stats.score;
     this.streakState.forEach((s,i)=>{
-      s.cost = 100*Math.max(1,this.streakDefs[i].kills - Number(pl.hasPerk('hardline')));
+      s.cost = supportCost(this.streakDefs[i],pl.hasPerk('hardline'));
       s.ready = this.balance() >= s.cost && (s.id !== 'clear' || !!this.game.world.storm);
     });
     this.game.hud.streaks(this.streakState.slice(0,3), this.balance());
@@ -313,6 +315,7 @@ export class MPMatch {
   }
   updateSupport(dt) {
     let left=Infinity;
+    this.game.grade.uniforms.wp.value=0;
     for (const a of this.active) {
       a.update(dt);
       if(a instanceof Comet && a.alive && a.age<30)left=Math.min(left,Math.ceil(30-a.age));
@@ -327,18 +330,21 @@ export class MPMatch {
   botStreak(bot) {
     if (this.over || bot.difficulty < 3 || Math.random() > 0.42 || this.game.time < (bot.supportAfter || 0)) return;
     const bank = bot.score - (bot.supportSpent || 0);
-    if (bank < 300) return;
-    const targets = this.enemiesOf(bot.team).filter(e=>e.targetable!==false && e.pos);
+    const uav = supportCost(KILLSTREAKS.find(d=>d.id==='uav'));
+    const cluster = supportCost(KILLSTREAKS.find(d=>d.id==='cluster'));
+    if (bank < Math.min(uav,cluster)) return;
+    const targets = this.enemiesOf(bot.team);
     if (!targets.length) return;
-    const pos = pick(targets).pos.clone();
-    if (bank >= 500 && Math.random() < 0.6) {
+    const strike = bank >= cluster && (bank < uav || Math.random() < 0.6);
+    if (strike) {
+      const pos = pick(targets).pos.clone();
       const angle = rand(0,Math.PI*2);
-      this.clusterStrike(pos,bot,angle); this.net?.bc({e:'cluster',p:pos.toArray(),a:angle}); bot.supportSpent=(bot.supportSpent || 0)+500;
-      this.broadcastSupport('cluster',bot);
+      this.clusterStrike(pos,bot,angle); this.net?.bc({e:'cluster',p:pos.toArray(),a:angle});
     } else {
-      this.uav[bot.team]=25; this.net?.bc({e:'uav',t:bot.team,d:25}); bot.supportSpent=(bot.supportSpent || 0)+300;
-      this.broadcastSupport('uav',bot);
+      this.uav[bot.team]=25; this.net?.bc({e:'uav',t:bot.team,d:25});
     }
+    bot.supportSpent=(bot.supportSpent || 0)+(strike ? cluster : uav);
+    this.broadcastSupport(strike ? 'cluster' : 'uav',bot);
     bot.supportAfter=this.game.time+30;
   }
   useStreak(i,point=null) {
@@ -347,23 +353,27 @@ export class MPMatch {
     this.updateStreakHUD();
     const s=this.streakState[i], team=pl.team, id=s.id;
     if (!s.ready) { game.hud.popup(id==='clear' && !game.world.storm ? '仅暴雪地图可用' : '积分不足','#ffa973'); return false; }
-    if (!point && ZONES[id]) {
-      game.openTacMap({index:i,id,name:def.name,radius:ZONES[id]}); return false;
+    const radius=zoneRadius(id,game.world);
+    if (!point && radius) {
+      game.openTacMap({index:i,id,name:def.name,radius}); return false;
     }
     switch (id) {
       case 'cluster': {
         const a=pl.yaw+Math.PI/2;
         this.clusterStrike(point,pl,a); this.net?.bc({e:'cluster',p:point.toArray(),a}); break;
       }
-      case 'veil': case 'comet':
+      case 'veil': case 'comet': case 'wp':
         this.areaEffect(id,point,pl,false); this.net?.bc({e:'area',kind:id,p:point.toArray()}); break;
       case 'sentry':
         if (game.world.solidAt(point.x,point.y+0.7,point.z,0.45)) return false;
         this.active.push(new Sentry(game,point,pl)); this.net?.bc({e:'sentry',p:point.toArray(),y:pl.yaw}); break;
       case 'clear': this.clearUntil=Math.max(game.time,this.clearUntil||0)+35; break;
       case 'uav': this.uav[team]=30; this.net?.bc({e:'uav',t:team,d:30}); break;
-      case 'heli': this.spawnHeli(team,pl); this.net?.bc({e:'heli'}); break;
-      case 'wp': this.whitePhosphorus(pl); this.wpTeam=team; this.wpMine=true; this.net?.bc({e:'wp',t:team,d:10}); break;
+      case 'heli': {
+        this.airSeq=(this.airSeq||0)+1;
+        this.spawnHeli(team,pl,`${this.myCid}:${this.airSeq}`);
+        this.net?.bc({e:'heli',seq:this.airSeq}); break;
+      }
       default: return false;
     }
     this.broadcastSupport(id,pl);
@@ -372,17 +382,21 @@ export class MPMatch {
   areaEffect(kind,pos,owner,remote) {
     const game=this.game, w=game.world;
     if (kind==='veil') {
-      for (let i=0;i<12;i++) {
-        const a=i*2.4, r=2.7*Math.sqrt(i), margin=w.half-0.6;
-        const x=clamp(pos.x+Math.cos(a)*r,-margin,margin), z=clamp(pos.z+Math.sin(a)*r,-margin,margin);
-        const start=new THREE.Vector3(x,w.groundHeight(x,z,100,0.1)+1.4,z);
-        game.projectiles.push(new Projectile(game,'smoke',start,new THREE.Vector3(0,-1,0),owner,1,{netVis:remote}));
+      // 中心 + 两圈错位落点，沿用普通烟雾弹的落地判定和遮蔽逻辑。
+      const radius=zoneRadius(kind,w);
+      for (const [n,r,offset] of [[1,0,0],[6,radius*.37,0],[12,radius*.73,Math.PI/12]]) {
+        for (let i=0;i<n;i++) {
+          const start=dropPoint(w,pos,i*Math.PI*2/n+offset,r);
+          start.y+=1.3;
+          game.projectiles.push(new Projectile(game,'smoke',start,new THREE.Vector3(0,-1,0),owner,1,{netVis:remote}));
+        }
       }
       return;
     }
     if (kind==='comet') this.active.push(new Comet(this,pos,owner,remote));
+    if (kind==='wp') this.active.push(new Phosphorus(this,pos,owner,remote));
   }
-  spawnHeli(team, owner) { this.active.push(new Heli(this.game, team, owner)); }
+  spawnHeli(team, owner, airId) { this.active.push(new Heli(this.game, team, owner,{airId})); }
   clusterStrike(pos, owner, ang) {
     const game = this.game;
     const dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
@@ -397,18 +411,6 @@ export class MPMatch {
         setTimeout(() => { if (game.mode === this && !this.over) game.projectiles.push(new Projectile(game, 'bomb', start, vel, owner, 10)); }, i * 110);
       }
     }, 1400);
-  }
-  whitePhosphorus(owner) {
-    const game = this.game;
-    game.hud.announce('白磷弹投放', '', 3); game.audio.say('白磷弹来袭');
-    this.wpT = 10;
-    for (const e of this.enemiesOf(owner.team)) {
-      e.takeDamage(55, { attacker: owner, weapon: '白磷弹', explosive: true, dir: new THREE.Vector3(0, -1, 0) });
-    }
-    for (let i = 0; i < 12; i++) {
-      const p = game.world.randomWalkable();
-      setTimeout(() => { if (game.world) { game.effects.explosion(p, 0.8); game.audio.explosion(p, 0.5); game.effects.addFireSource(p.clone().setY(0.1), 1.5, 8); } }, i * 250);
-    }
   }
 
   // ---------- 更新 ----------
@@ -489,8 +491,7 @@ export class MPMatch {
         }
       }
     }
-    if (this.wpT > 0) { this.wpT -= dt; game.grade.uniforms.wp.value = Math.min(1, this.wpT / 3) * 0.6; for (const e of this.enemiesOf(pl.team)) if (Math.random() < dt * 2) e.takeDamage(6, { attacker: pl, weapon: '白磷弹', explosive: true, burn: true, dir: new THREE.Vector3(0, -1, 0) }); }
-    else game.grade.uniforms.wp.value = 0;
+
     // 连杀奖励
     this.stations.update(dt);
     this.updateSupport(dt);
@@ -550,7 +551,8 @@ export class MPMatch {
   end(winner) {
     if (this.over) return;
     this.over = true;
-    for(const fx of this.active) if(fx instanceof Comet) fx.dispose();
+    for(const fx of this.active) if(fx instanceof Comet || fx instanceof Phosphorus) fx.dispose();
+    this.game.grade.uniforms.wp.value=0;
     this.countdown.hidden=true; this.bulletins.replaceChildren();
     if(this.game.tacOpen) this.game.closeTacMap(false);
     const game = this.game, pl = game.player;
@@ -578,6 +580,7 @@ export class MPMatch {
     this.countdown?.remove(); this.bulletins?.remove();
     this.stations?.dispose();
     for (const a of this.active) a.dispose && a.dispose();
+    this.game.grade.uniforms.wp.value=0;
     this.game.hud.progress(null);
   }
 }
@@ -678,6 +681,7 @@ function raySphere(o, d, cx, cy, cz, r) {
 // ---------- 武装直升机 ----------
 export class Heli {
   constructor(game, team, owner, opts = {}) {
+    this.airId=opts.airId;
     this.game = game; this.team = team; this.owner = owner; this.alive = true;
     this.name = '武装直升机';
     this.noFire = !!opts.noFire;
@@ -717,7 +721,7 @@ export class Heli {
     if (!this.alive || this.dying) return false;
     // 装甲目标：步枪/冲锋枪几乎打不动，轻机枪、狙击枪和爆炸物才见效；旋翼毂（要害）任何武器都能打
     let mul;
-    if (info.explosive) mul = /RPG|火箭|炸/.test(info.weapon || '') ? 2.8 : 1.6;
+    if (info.explosive) mul = /Stinger/.test(info.weapon||'') ? 3.6 : /RPG|火箭|炸/.test(info.weapon || '') ? 2.8 : 1.6;
     else if (info.wtype === 'lmg') mul = 1.35;
     else if (info.wtype === 'sniper') mul = 0.9;
     else mul = 0.18;

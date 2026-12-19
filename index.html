@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>现代战线 · MODERN FRONTLINE 1.1.4</title>
+<title>现代战线 · MODERN FRONTLINE 1.2.0</title>
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
 { "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }
@@ -24,9 +24,11 @@
 <!-- HUD -->
 <div id="hud" class="hidden">
   <div id="vignette"></div>
+  <div id="orderStatus"></div>
   <div id="nvgFrame" class="hidden"></div>
   <div id="scope" class="hidden"><div class="scope-hole"></div><div class="scope-reticle"><i class="rt"></i><i class="rb"></i><i class="rl"></i><i class="rr"></i></div><div class="scope-dot"></div></div>
   <div id="crosshair"><i class="ct"></i><i class="cb"></i><i class="cl"></i><i class="cr"></i></div>
+  <div id="pinTimer" class="hidden"><span></span><b></b><i></i></div>
   <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
   <div id="dmgDirs"></div>
   <div id="dmgNums"></div>
@@ -74,6 +76,7 @@
     <canvas id="tacCanvas" width="512" height="512"></canvas>
     <div class="tac-key"><span>▲ 自己</span><span>● 队友</span><span>◆ 敌方</span><span>◎ 近期交火</span><span>┄ 滑索</span></div>
     <div class="tac-foot">
+      <div id="dropLevel" hidden><button data-layer="roof">表层 · 屋顶</button><button data-layer="inside">里层 · 室内</button></div>
       <span id="tacMode">模式：标记地点</span>
       <div style="flex:1"></div>
       <button id="tacModeBtn" class="btn small ghost">切换：部署点</button>

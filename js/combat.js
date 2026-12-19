@@ -1,9 +1,54 @@
+import {payload,pointOf} from './devices.js';
 // 战斗系统：弹道判定、伤害、爆炸、投掷物
 import * as THREE from 'three';
 import { mat } from './materials.js';
 import { rand, clamp } from './util.js';
 
 const _p = new THREE.Vector3(), _q = new THREE.Vector3();
+
+export const FUSES=Object.freeze({frag:3,semtex:2,molotov:99,flash:1.4,smoke:1.3});
+export const THROW_TICK=1/90;
+const ray=new THREE.Vector3(), floorN=new THREE.Vector3(0,1,0), shell=.06;
+export function launchState(game,style,drop=false){
+  const {world,camera,player}=game, dir=camera.getWorldDirection(new THREE.Vector3());
+  const p=camera.position.clone(),delta=dir.clone().multiplyScalar(drop ? .08 : .45);delta.y-=.12;
+  const len=delta.length();delta.normalize();
+  const h=world.raycast(p,delta,len+shell);
+  p.addScaledVector(delta,h?Math.max(0,h.t-shell-.006):len);
+  const vel=drop?new THREE.Vector3(0,-1,0):throwVelocity(style,dir,player.vel,player.onGround,new THREE.Vector3());
+  return {p,vel};
+}
+// One deterministic step for the in-world projectile and its prediction. No audio, DOM, random or render calls here.
+export function throwStep(p,world) {
+  const timed=p.type!=='smoke' && p.type!=='molotov';
+  const dt=timed?Math.min(THROW_TICK,Math.max(0,p.fuse)):THROW_TICK;
+  p.age+=dt;p.fuse-=dt;p.impact=0;
+  if(!p.stuck && !p.resting && dt>0){
+    const v=p.vel,point=p.pos;
+    v.y-=16*dt;
+    const speed=v.length(),distance=speed*dt;
+    ray.copy(v).divideScalar(speed||1);
+    const hit=distance>1e-8?world.raycast(point,ray,distance+shell):null;
+    let normal=null;
+    if(hit && v.dot(hit.normal)<-1e-6){
+      normal=hit.normal;point.copy(hit.point).addScaledVector(normal,shell+.0005);
+    }else point.addScaledVector(v,dt);
+    if(point.y<=shell){point.y=shell;normal=floorN;}
+    if(normal){
+      const vn=v.dot(normal);
+      p.contact=normal;
+      if(p.type==='molotov')return 'burst';
+      if(p.type==='semtex'){p.stuck=true;v.setScalar(0);return 'stick';}
+      if(vn<-.85){bounceGrenade(v,normal);p.bounces++;p.impact=-vn;}
+      else if(vn<0){v.addScaledVector(normal,-vn);v.multiplyScalar(Math.exp(-5.8*dt));}
+      if(normal.y>.9 && v.lengthSq()<.115){p.resting=true;v.setScalar(0);}
+    }
+  }
+  if(p.type==='smoke' && p.resting){p.stillTime=(p.stillTime||0)+dt;if(p.stillTime>=.16)return 'smoke';}
+  if(timed && p.fuse<=1e-8)return 'burst';
+  if(p.age>25)return 'expired';
+  return '';
+}
 
 export function damageAt(stats, dist, part) {
   let d;
@@ -59,7 +104,7 @@ export function fireHitscan(game, shooter, o, d, stats, weaponName, opts = {}) {
   const r = traceBullet(game, shooter, o, d, opts.maxDist ?? reach);
   if (r.ent) {
     const dmg = damageAt(stats, r.t, r.part) * (opts.dmgMul || 1);
-    const killed = r.ent.takeDamage(dmg, { attacker: shooter, head: r.part === 'head', dir: d, weapon: weaponName, point: r.point, wtype: stats.type });
+    const killed = r.ent.takeDamage(dmg, { attacker: shooter, head: r.part === 'head', dir: d, weapon: weaponName, point: r.point, wtype: stats.type, penetration:stats.penetration });
     if (r.ent.noBlood) game.effects.spark(r.point, { x: -d.x, y: -d.y, z: -d.z });
     else game.effects.blood(r.point, d, r.part === 'head');
     r.killed = killed; r.dmg = dmg;
@@ -69,7 +114,7 @@ export function fireHitscan(game, shooter, o, d, stats, weaponName, opts = {}) {
     // 打在车辆/油桶上：累积结构损伤，打爆后由 game.onPropBreak 引发爆炸
     if (box.hitProp) {
       const p = box.hitProp;
-      let dmg = damageAt(stats, r.t) * (opts.dmgMul || 1);
+      let dmg = damageAt(stats, r.t) * (opts.dmgMul || 1)*(stats.breach||1)*(stats.penetration||1);
       // 车辆油箱弱点：击中加油口/侧油箱附近伤害 ×3.4
       let fuel = false;
       if (p.fuel) {
@@ -88,7 +133,7 @@ export function fireHitscan(game, shooter, o, d, stats, weaponName, opts = {}) {
     // 打在储油罐上：累积结构损伤，打爆后由 game.onTankBreak 引发爆炸
     if (box.hitTank) {
       r.tank = box.hitTank;
-      game.world.damageTank(box.hitTank, damageAt(stats, r.t) * (opts.dmgMul || 1), {
+      game.world.damageTank(box.hitTank, damageAt(stats, r.t) * (opts.dmgMul || 1)*(stats.breach||1), {
         attacker: shooter, weapon: weaponName, point: r.point.clone(),
       });
     }
@@ -128,7 +173,7 @@ export function explode(game, pos, radius, maxDmg, attacker, weapon, opts = {}) 
     if (opts.envRoute && game.net && game.net.state === 'on' && e.cid != null && attacker !== pl) {
       game.net.dm(e.hitTo != null ? e.hitTo : e.cid, {
         e: 'hit', dmg: Math.round(dmg * 10) / 10, part: 'body', w: weapon || '环境爆炸',
-        head: false, exp: true, burn: false, melee: false,
+        h: false, exp: true, burn: false, melee: false,
         bot: e.hitBot != null ? e.hitBot : null,
         from: [pos.x, pos.y + 0.4, pos.z],
       });
@@ -142,7 +187,7 @@ export function explode(game, pos, radius, maxDmg, attacker, weapon, opts = {}) 
       const dx = tk.x - pos.x, dz = tk.z - pos.z;
       const dy = Math.max(pos.y - tk.h, 0) + Math.max(tk.h * 0.4 - pos.y, 0);
       if (Math.hypot(dx, dz, dy * 0.6) > radius * 1.15 + tk.r) continue;
-      game.world.damageTank(tk, maxDmg * 2.4, {
+      game.world.damageTank(tk, maxDmg * 2.4 * (opts.structure||1), {
         attacker, weapon, explosive: true, point: pos.clone(),
         netVis: !!opts.netVis,
       });
@@ -155,7 +200,7 @@ export function explode(game, pos, radius, maxDmg, attacker, weapon, opts = {}) 
       const dx = p.x - pos.x, dz = p.z - pos.z;
       const dy = Math.max(pos.y - 2.2, 0);
       if (Math.hypot(dx, dz, dy) > radius * 1.15 + p.r) continue;
-      game.world.damageProp(p, maxDmg * 2.5, { attacker, weapon, explosive: true, point: pos.clone(), netVis: !!opts.netVis });
+      game.world.damageProp(p, maxDmg * 2.5 * (opts.structure||1), { attacker, weapon, explosive: true, point: pos.clone(), netVis: !!opts.netVis });
     }
   }
   game.makeNoise(pos, 80, attacker ? attacker.team : null);
@@ -195,7 +240,11 @@ export class Projectile {
     this.game = game; this.type = type; this.pos = pos.clone(); this.vel = vel.clone(); this.owner = owner;
     this.fuse = fuse; this.alive = true; this.stuck = false; this.age = 0; this.bounces = 0;
     this.netVis = !!opts.netVis;
-    this.lightLauncher=opts.launcher==='law';
+    if(type==='rocket') {
+      this.payload=payload(opts.launcher,opts.kit);
+      this.mark=opts.mark;this.follow=opts.follow;
+      this.travel=0;
+    }
     this.mesh = this.buildMesh(type);
     this.mesh.castShadow = true;
     this.mesh.position.copy(this.pos);
@@ -211,11 +260,17 @@ export class Projectile {
       g.add(mesh); return mesh;
     };
     if (type === 'frag') {
-      const body = add(new THREE.SphereGeometry(0.058, 12, 10), 'gunGreen'); body.scale.set(1, 1.22, 1);
+      const body = add(new THREE.SphereGeometry(0.058, 24, 16), 'gunGreen'); body.scale.set(1, 1.22, 1);
       for (let i = 0; i < 3; i++) add(new THREE.TorusGeometry(0.057, 0.005, 4, 14), 'gunMetal', 0, -0.028 + i * 0.028, 0, Math.PI / 2);
       add(new THREE.CylinderGeometry(0.018, 0.021, 0.035, 8), 'steel', 0, 0.088, 0);
       add(new THREE.BoxGeometry(0.012, 0.05, 0.028), 'steel', 0.021, 0.08, 0);
-      add(new THREE.TorusGeometry(0.015, 0.004, 4, 10), 'steel', -0.018, 0.098, 0);
+      add(new THREE.TorusGeometry(.015,.003,6,20),'steel',-.018,.098,0);
+      for(let i=0;i<10;i++){
+        const a=i*Math.PI/5;
+        add(new THREE.BoxGeometry(.003,.071,.004),'darkMetal',.056*Math.sin(a),0,.056*Math.cos(a),0,a);
+      }
+      add(new THREE.CylinderGeometry(.033,.045,.013,20),'yellowPaint',0,.052,0);
+      add(new THREE.BoxGeometry(.014,.098,.018),'metal',.054,.033,.003,0,0,.31);
     } else if (type === 'semtex') {
       add(new THREE.BoxGeometry(0.09, 0.05, 0.06), 'yellowPaint');
       add(new THREE.BoxGeometry(0.07, 0.012, 0.045), 'darkMetal', 0, 0.031, 0);
@@ -255,9 +310,37 @@ export class Projectile {
   update(dt) {
     if (!this.alive) return;
     const g = this.game;
+    if(this.type!=='rocket' && this.type!=='bomb'){
+      if(this.smoking){this.fuse-=dt;if(this.fuse<=0)this.remove();return;}
+      this.acc=(this.acc||0)+dt;
+      while(this.acc>=THROW_TICK-1e-9){
+        this.acc-=THROW_TICK;
+        const action=throwStep(this,g.world);
+        if(this.impact>1.5)g.audio.bounce(this.pos);
+        if(action==='burst')return this.detonate();
+        if(action==='expired')return this.remove();
+        if(action==='stick')g.audio.click(900,.05,.3,this.pos);
+        if(action==='smoke'){
+          this.smoking=true;this.fuse=16;g.effects.smokeGrenade(this.pos);g.audio.click(600,.6,.3,this.pos);break;
+        }
+      }
+      this.mesh.position.copy(this.pos);
+      this.mesh.rotation.x+=dt*this.vel.length()*3;this.mesh.rotation.z+=dt*this.vel.length()*2;
+      if(this.light)this.light.visible=Math.sin(this.age*20)>0;
+      return;
+    }
     this.age += dt;
     this.fuse -= dt;
     if (this.type === 'rocket') {
+      const spec=this.payload;
+      if(this.follow?.alive && !this.follow.dying)pointOf(this.follow,this.mark);
+      if(this.mark && spec.lockTime){
+        // Cosmetic flight and impact share the selected game object; cover still stops it.
+        const track=_p.copy(this.mark).sub(this.pos);
+        if(spec.trajectory==='top' && this.age<.4 && track.length()>12)track.y+=14;
+        const speed=this.vel.length();
+        this.vel.lerp(track.normalize().multiplyScalar(speed),1-Math.exp(-14*dt)).normalize().multiplyScalar(speed);
+      }
       const steps = 4;
       for (let i = 0; i < steps; i++) {
         const sd = dt / steps;
@@ -265,6 +348,7 @@ export class Projectile {
         const dir = _q.copy(this.vel).normalize();
         const len = this.vel.length() * sd;
         const hit = g.world.raycast(this.pos, dir, len + 0.1);
+        this.travel+=hit?Math.min(len,hit.t):len;
         let entHit = null;
         for (const e of g.entities) { if (e === this.owner || !e.alive || (this.owner && e.team === this.owner.team)) continue; const h = e.hitTest(this.pos, dir, len + 0.3); if (h) entHit = e; }
         if (hit || entHit || this.pos.y < 0.05 || this.age > 6) {
@@ -273,7 +357,7 @@ export class Projectile {
         }
         this.pos.copy(next);
       }
-      this.vel.y -= 1.5 * dt;
+      if(!spec.lockTime)this.vel.y -= (spec.trajectory==='arc'?14:1.5)*dt;
       g.effects.smoke.emit({ x: this.pos.x, y: this.pos.y, z: this.pos.z, vx: rand(-0.3, 0.3), vy: rand(0, 0.4), vz: rand(-0.3, 0.3), drag: 1, life: 1.6, s0: 0.2, s1: 1.2, c0: [0.7, 0.7, 0.7], a0: 0.4 });
       g.effects.add.emit({ x: this.pos.x, y: this.pos.y, z: this.pos.z, vx: 0, vy: 0, vz: 0, life: 0.06, s0: 0.4, s1: 0.2, c0: [5, 3, 1], a0: 1 });
       this.mesh.position.copy(this.pos);
@@ -289,73 +373,22 @@ export class Projectile {
       if (this.pos.y <= gh + 0.2) { this.pos.y = gh + 0.1; return this.detonate(); }
       return;
     }
-    if (!this.stuck) {
-      this.vel.y -= 16 * dt;
-      const sub = 3;
-      for (let i = 0; i < sub; i++) {
-        const sd = dt / sub;
-        const sp = this.vel.length();
-        if (sp < 0.01) break;
-        const dir = _q.copy(this.vel).divideScalar(sp);
-        const hit = g.world.raycast(this.pos, dir, sp * sd + 0.06);
-        if (hit) {
-          this.pos.copy(hit.point).addScaledVector(hit.normal, 0.06);
-          if (this.type === 'semtex') { this.stuck = true; this.vel.set(0, 0, 0); g.audio.click(900, 0.05, 0.3, this.pos); break; }
-          if (this.type === 'molotov') { return this.detonate(); }
-          const vn = this.vel.dot(hit.normal);
-          if (vn > -0.75) {
-            // 擦过地面/墙面：贴着表面滑行，只去掉法向速度；再叠一点滚动摩擦，
-            // 否则手雷会一路滑出十几米。摩擦按时间算，不受子步数量影响。
-            this.vel.addScaledVector(hit.normal, -vn);
-            this.vel.multiplyScalar(1 - Math.min(0.4, 5.0 * sd));
-          } else {
-            bounceGrenade(this.vel, hit.normal);
-            if (Math.abs(vn) > 1.5) g.audio.bounce(this.pos);
-          }
-          this.bounces++;
-        } else this.pos.addScaledVector(this.vel, sd);
-      }
-      if (this.pos.y < 0.06) {
-        this.pos.y = 0.06;
-        if (this.vel.y < 0) this.vel.y = 0;
-        const hs = Math.hypot(this.vel.x, this.vel.z);
-        if (hs < 0.35) { this.vel.x = 0; this.vel.z = 0; }
-        else { const k = 1 - Math.min(0.5, 5.0 * dt); this.vel.x *= k; this.vel.z *= k; }
-        if (this.type === 'molotov') return this.detonate();
-        if (this.type === 'semtex') { this.stuck = true; this.vel.set(0, 0, 0); }
-      }
-      this.mesh.rotation.x += dt * this.vel.length() * 3;
-      this.mesh.rotation.z += dt * this.vel.length() * 2;
-    }
-    this.mesh.position.copy(this.pos);
-    if (this.light) this.light.visible = Math.sin(this.age * 20) > 0;
-    if (this.type === 'smoke' && !this.smoking) {
-      // 只有接触地面或楼板且持续静止才展开，抛物线顶点和撞墙都不算落地。
-      const floor = g.world.groundHeight(this.pos.x, this.pos.z, this.pos.y, 0.035);
-      const grounded = Math.abs(this.pos.y - floor - 0.06) < 0.055;
-      this.stillTime = grounded && this.vel.lengthSq() < 0.16 ? (this.stillTime || 0) + dt : 0;
-      if (this.age > 25) return this.remove();
-      if (this.stillTime < 0.16) return;
-      this.stuck = true; this.vel.set(0, 0, 0);
-      this.smoking = true; g.effects.smokeGrenade(this.pos); g.audio.click(600, 0.6, 0.3, this.pos);
-      this.fuse = 16;
-      return;
-    }
-    if (this.smoking) { if (this.fuse <= 0) this.remove(); return; }
-    if (this.fuse <= 0) this.detonate();
   }
   detonate() {
     const g = this.game;
     this.alive = false;
     g.scene.remove(this.mesh);
-    const wn = { frag: '破片手雷', semtex: '粘性炸弹', molotov: '燃烧瓶', rocket: this.lightLauncher?'M72 LAW':'RPG-7V2', bomb: '炮击集火' }[this.type];
+    const wn = { frag: '破片手雷', semtex: '粘性炸弹', molotov: '燃烧瓶', rocket: this.payload?.name, bomb: '炮击集火' }[this.type];
     // envRoute：AI（或环境）扔的爆炸物在本端结算后，还要把伤害定向发给远端真人玩家，
     // 否则联机里只有房主自己会掉血。本机玩家自己扔的由 NetPlayer.takeDamage 负责回报，这里会自动跳过。
     const nv = { netVis: this.netVis, envRoute: true };
     if (this.type === 'frag' || this.type === 'semtex') explode(g, this.pos, 7, 160, this.owner, wn, nv);
     else if (this.type === 'rocket') {
-      if (this.age<.075) { g.effects.spark(this.pos,{x:0,y:1,z:0}); g.audio.click(670,.12,.17,this.pos); return; }
-      explode(g,this.pos,this.lightLauncher?5:6,this.lightLauncher?145:170,this.owner,wn,{scale:this.lightLauncher?1:1.2,netVis:this.netVis});
+      if (this.age<.075 || this.travel<(this.payload.armDistance ?? 2.5)) { g.effects.spark(this.pos,{x:0,y:1,z:0}); g.audio.click(670,.12,.17,this.pos); return; }
+      const s=this.payload;
+      explode(g,this.pos,s.blastRadius,s.dmgNear,this.owner,wn,{
+        scale:s.blastRadius/5,structure:s.penetration*(s.ammo==='antiArmor'?1.3:1),netVis:this.netVis,
+      });
     }
     else if (this.type === 'bomb') explode(g, this.pos, 8, 180, this.owner, wn, { scale: 1.3, netVis: this.netVis });
     else if (this.type === 'flash') flashAt(g, this.pos, this.owner);

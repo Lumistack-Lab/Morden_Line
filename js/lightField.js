@@ -2,15 +2,22 @@
 import * as THREE from 'three';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 const shader={
-  name:'WorldLightField',defines:{AO_SAMPLES:8,REFLECT_STEPS:0},
+  name:'WorldLightField',defines:{AO_SAMPLES:8,REFLECT_STEPS:0,CONTACT_STEPS:0},
   uniforms:{tDiffuse:{value:null},zMap:{value:null},invP:{value:new THREE.Matrix4()},proj:{value:new THREE.Matrix4()},
     eyeToWorld:{value:new THREE.Matrix4()},sun:{value:new THREE.Vector3()},lightTint:{value:new THREE.Color()},
+    sunView:{value:new THREE.Vector3()},direct:{value:0},
+    street:{value:null},streetUV:{value:new THREE.Vector2()},
     texel:{value:new THREE.Vector2()},wet:{value:0},clock:{value:0},strength:{value:1}},
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`
     uniform sampler2D tDiffuse,zMap;
     uniform mat4 invP,proj,eyeToWorld;
-    uniform vec3 sun,lightTint;
+    uniform vec3 sun,lightTint,sunView;
+    uniform float direct;
+    #if REFLECT_STEPS > 0
+      uniform sampler2D street;
+      uniform vec2 streetUV;
+    #endif
     uniform vec2 texel;
     uniform float wet,clock,strength;
     varying vec2 vUv;
@@ -19,6 +26,38 @@ const shader={
       return v.xyz/max(v.w,.00001);
     }
     float vignette(vec2 uv){vec2 b=min(uv,1.-uv);return smoothstep(.01,.13,min(b.x,b.y));}
+    // Short rays in metres, in camera space. Reject silhouette discontinuities,
+    // points behind the near plane and off-screen samples (let shadow maps take over).
+    bool projectRay(vec3 q, out vec2 uv) {
+      vec4 clip=proj*vec4(q,1.);
+      if(clip.w<=.08)return false;
+      uv=clip.xy/clip.w*.5+.5;
+      return all(greaterThan(uv,texel)) && all(lessThan(uv,1.-texel));
+    }
+    float depthGap(vec2 uv,vec3 q) {
+      float z=texture2D(zMap,uv).r*2.-1.;
+      return -proj[3][2]/(z+proj[2][2])-q.z;
+    }
+    #if CONTACT_STEPS > 0
+    float contact(vec3 p, vec3 n) {
+      float facing=dot(n,sunView);
+      if(facing<.045 || direct<.001 || -p.z>32.)return 0.;
+      float pixel=.5*(-p.z)*texel.y/proj[1][1];
+      vec3 start=p+n*(.014+pixel*2.);
+      float thickness=.09+min(.10,6.*pixel);
+      for(int i=0;i<CONTACT_STEPS;i++) {
+        float u=(float(i)+.68)/float(CONTACT_STEPS);
+        vec3 q=start+sunView*(.026+u*(.32+.94*u));
+        vec2 uv; if(!projectRay(q,uv))break;
+        float gap=depthGap(uv,q);
+        if(gap>.008+pixel && gap<thickness) {
+          return smoothstep(.04,.34,facing)*vignette(uv)*(1.-smoothstep(.44,1.,u))
+            *(1.-smoothstep(17.,32.,-p.z))*(1.-smoothstep(.62,1.,gap/thickness));
+        }
+      }
+      return 0.;
+    }
+    #endif
     void main(){
       vec3 color=texture2D(tDiffuse,vUv).rgb;
       vec3 p=positionAt(vUv);
@@ -38,27 +77,46 @@ const shader={
           spoke=mat2(-.73737,.67549,-.67549,-.73737)*spoke;
         }
         color*=1.-min(.47,occ*(2.15/float(AO_SAMPLES))*strength)*(1.-smoothstep(42.,86.,distanceZ));
+        #if CONTACT_STEPS > 0
+          color*=1.-direct*contact(p,norm);
+        #endif
         #if REFLECT_STEPS > 0
         // 仅在雨夜街面做屏幕空间追踪；出屏或遮挡不确定时退回原有预过滤环境反射。
         vec3 wp=(eyeToWorld*vec4(p,1.)).xyz;
         if(wet>.5 && worldN.y>.94 && wp.y<.195 && wp.y>-.11 && distanceZ<49.){
+          // Reuse the street material's linear roughness mask at its exact top-face UV.
+          vec2 st=vec2(wp.x,-wp.z)*streetUV.x+streetUV.y;
+          float rough=texture2D(street,st).g;
+          float pool=1.-smoothstep(.18,.78,rough);
           float ripple=sin(wp.x*3.1+wp.z*6.9+clock*.82)*.004+sin(wp.z*51.+clock*2.)*.002;
           vec3 ray=reflect(normalize(p),normalize(norm+vec3(ripple,0.,-ripple)));
           float fres=1.-clamp(dot(norm,-normalize(p)),0.,1.);
-          float prev=0.;
+          vec3 start=p+norm*.055;
+          float prev=0., lo=0.;
           for(int i=0;i<REFLECT_STEPS;i++){
             float f=(float(i)+1.)/float(REFLECT_STEPS);
-            vec3 q=p+norm*.075+ray*(.19+32.*f*f);
-            vec4 clip=proj*vec4(q,1.);if(clip.w<.1)break;
-            vec2 uv=clip.xy/clip.w*.5+.5;
-            if(any(lessThan(uv,texel))||any(greaterThan(uv,1.-texel)))break;
-            float diff=positionAt(uv).z-q.z;
-            if(prev<0. && diff>=0. && diff<.55+f*3.4){
-              vec2 blur=texel*(1.9+f*2.7);
-              vec3 bounce=(texture2D(tDiffuse,uv).rgb*2.+texture2D(tDiffuse,uv+blur).rgb+texture2D(tDiffuse,uv-blur).rgb)*.25;
-              color+=min(bounce,vec3(2.6))*(.08+.31*fres*fres)*vignette(uv)*(1.-f)*(1.-smoothstep(26.,49.,distanceZ));break;
+            float hi=.10+32.*f*f;
+            vec3 q=start+ray*hi;
+            vec2 uv; if(!projectRay(q,uv))break;
+            float diff=depthGap(uv,q);
+            if(prev<0. && diff>=0.){
+              // Refine the first crossing rather than smearing a whole coarse step.
+              for(int j=0;j<4;j++){
+                float mid=(lo+hi)*.5;
+                vec3 probe=start+ray*mid;
+                vec2 at; if(!projectRay(probe,at))break;
+                float gap=depthGap(at,probe);
+                if(gap<0.)lo=mid; else {hi=mid;uv=at;diff=gap;}
+              }
+              if(diff<.16+f*.37){
+                vec2 blur=texel*(.6+rough*(2.7+f*5.));
+                vec3 bounce=(texture2D(tDiffuse,uv).rgb*2.+texture2D(tDiffuse,uv+blur).rgb+texture2D(tDiffuse,uv-blur).rgb)*.25;
+                float gain=(.11+.4*fres*fres)*(.22+.78*pool)*vignette(uv)*(1.-f)*(1.-smoothstep(26.,49.,distanceZ));
+                color=mix(color,min(bounce,vec3(3.2)),gain);
+              }
+              break;
             }
-            prev=diff;
+            prev=diff;lo=hi;
           }
         }
         #endif
@@ -88,13 +146,18 @@ export class LightField extends ShaderPass {
   configure(q,world) {
     this.ready=!!world && q.ao>0;
     const taps=world?.def.id==='neon'?q.reflections:0;
+    const steps=q.contactSteps||0;
+    if(!this.ready) this.enabled=false;
+    this.uniforms.street.value=taps ? world.streetMap : null;
+    if(taps) this.uniforms.streetUV.value.set(1/(world.streetScale||5),world.streetOffset||0);
     if(this.ready) {
       for(const rt of [this.composer.renderTarget1,this.composer.renderTarget2]) {
         if(!rt.depthTexture) {
           rt.dispose();rt.depthTexture=new THREE.DepthTexture(rt.width,rt.height,THREE.UnsignedIntType);
         }
       }
-      if(this.material.defines.AO_SAMPLES!==q.ao || this.material.defines.REFLECT_STEPS!==taps) {
+      if(this.material.defines.AO_SAMPLES!==q.ao || this.material.defines.REFLECT_STEPS!==taps || this.material.defines.CONTACT_STEPS!==steps) {
+        this.material.defines.CONTACT_STEPS=steps;
         this.material.defines.AO_SAMPLES=q.ao;this.material.defines.REFLECT_STEPS=taps;this.material.needsUpdate=true;
       }
       this.uniforms.wet.value=taps>0?1:0;this.uniforms.strength.value=q.ao>=12?1.12:.9;
@@ -106,11 +169,15 @@ export class LightField extends ShaderPass {
     const cam=game.camera,world=game.world,u=this.uniforms;
     cam.updateMatrixWorld();u.invP.value.copy(cam.projectionMatrixInverse);u.proj.value.copy(cam.projectionMatrix);
     u.eyeToWorld.value.copy(cam.matrixWorld);u.clock.value=game.time;
-    const sun=this.sunUV.copy(world.sunDir).transformDirection(cam.matrixWorldInverse);
-    const front=-sun.z;sun.applyMatrix4(cam.projectionMatrix);
+    const sun=u.sunView.value.copy(world.sunDir).transformDirection(cam.matrixWorldInverse);
+    const front=-sun.z;
+    u.direct.value=(world.env.sky==='night' ? .11 : .28)*Math.min(1,world.sun.intensity);
+    if(front<=.22){u.sun.value.set(0,0,0);return;}
+    this.sunUV.copy(sun).applyMatrix4(cam.projectionMatrix);
     const gain=world.env.sky==='night' ? .032 : world.def.id==='airfield' ? .082 : .15;
-    const vis=front>.22?Math.max(0,1-Math.max(0,Math.abs(sun.x)-.92,Math.abs(sun.y)-.92)*3):0;
-    u.sun.value.set(vis?sun.x*.5+.5:0,vis?sun.y*.5+.5:0,vis*gain);
+    const uv=this.sunUV;
+    const vis=Math.max(0,1-Math.max(0,Math.abs(uv.x)-.92,Math.abs(uv.y)-.92)*3);
+    u.sun.value.set(uv.x*.5+.5,uv.y*.5+.5,vis*gain);
     u.lightTint.value.copy(world.sun.color);
   }
   render(renderer,write,read,...args) {

@@ -1,249 +1,75 @@
-// 投掷抛物线预览：按住投掷键（拔销/蓄力）时，在世界里画出投掷物会走的完整路径与落点。
-// 轨迹参数与 WeaponSystem.releaseGrenade 完全一致（初速 17 m/s + 上抛 4.6 + 自身速度的 50%，
-// 重力 16，撞墙后按法线反弹并衰减），所以线画到哪儿，雷就真的落在哪儿。
+// World-space preview. The player sees the last physical position, not an extrapolated ground hit after the fuse expires.
 import * as THREE from 'three';
-import { throwVelocity, bounceGrenade } from './combat.js';
-
-const G = 16;
-const MAX_STEPS = 300;          // 最长模拟 5 秒
-const STEP = 1 / 60;
-const MAX_BOUNCE = 5;
-
-const COLORS = { frag: 0xffa24a, semtex: 0xffc256, molotov: 0xff9a3c, flash: 0xfff6c0, smoke: 0xc6d2de };
-const FUSE = { frag: 3.0, semtex: 2.0, molotov: 99, flash: 1.4, smoke: 1.3 };
-const BLAST_COLOR = 0xff3b2a;
-
-// 点阵用的小圆点贴图（canvas 生成，避免引入资源文件）
-let DOT_TEX = null;
-function dotTexture() {
-  if (DOT_TEX) return DOT_TEX;
-  const c = document.createElement('canvas'); c.width = c.height = 64;
-  const ctx = c.getContext('2d');
-  const grd = ctx.createRadialGradient(32, 32, 0, 32, 32, 30);
-  grd.addColorStop(0, 'rgba(255,255,255,1)');
-  grd.addColorStop(0.45, 'rgba(255,255,255,.95)');
-  grd.addColorStop(0.8, 'rgba(255,255,255,.35)');
-  grd.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = grd; ctx.fillRect(0, 0, 64, 64);
-  DOT_TEX = new THREE.CanvasTexture(c);
-  DOT_TEX.colorSpace = THREE.SRGBColorSpace;
-  return DOT_TEX;
+import {launchState,throwStep,THROW_TICK,FUSES} from './combat.js';
+const colors={frag:0xffbd56,semtex:0xe8f97f,molotov:0xff7546,flash:0xfff9dd,smoke:0x67ede8};
+const MAX=1140, up=new THREE.Vector3(0,1,0);
+export function predictThrow(world,type,origin,velocity,fuse=FUSES[type]){
+  const sim={type,pos:origin.clone(),vel:velocity.clone(),fuse,age:0,bounces:0};
+  const points=[sim.pos.clone()],contacts=[];let event='';
+  for(let i=0;i<MAX-1;i++){
+    const step=throwStep(sim,world);
+    if(sim.impact>1.5 || step==='stick')contacts.push(sim.pos.clone());
+    if(!sim.pos.equals(points[points.length-1]))points.push(sim.pos.clone());
+    if(step && step!=='stick'){event=step;break;}
+    if((sim.resting && type!=='smoke')||sim.stuck){event='burst';break;}
+  }
+  const air=!sim.stuck&&!sim.resting && type!=='molotov' && sim.pos.y>world.groundHeight(sim.pos.x,sim.pos.z,sim.pos.y,.035,.015)+.14;
+  return {points,contacts,end:sim.pos,normal:sim.stuck||type==='molotov'?sim.contact||up:up,air,event,time:sim.age};
 }
-
-const _fwd = new THREE.Vector3();
-const _start = new THREE.Vector3();
-const _vel = new THREE.Vector3();
-const _prev = new THREE.Vector3();
-const _next = new THREE.Vector3();
-const _dir = new THREE.Vector3();
-const _up = new THREE.Vector3(0, 1, 0);
-const _q = new THREE.Quaternion();
-
+function dial(){
+  const cv=document.createElement('canvas');cv.width=cv.height=256;const c=cv.getContext('2d');
+  c.translate(128,128);c.fillStyle='#ffffff';c.strokeStyle='#fff';
+  for(const r of [90,99]){c.globalAlpha=r===90 ? .9:.5;c.lineWidth=r===90?4:1.5;c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.stroke();}
+  for(let i=0;i<32;i++) {c.rotate(Math.PI/16);c.globalAlpha=i%4 ? .55:1;c.fillRect(-1.5,-119,3,i%4?8:23);}
+  for(let i=0;i<4;i++){c.rotate(Math.PI/2);c.beginPath();c.moveTo(-12,-76);c.lineTo(0,-57);c.lineTo(12,-76);c.fill();}
+  c.beginPath();c.arc(0,0,6,0,Math.PI*2);c.fill();
+  const tex=new THREE.CanvasTexture(cv);tex.anisotropy=4;return tex;
+}
 export class ThrowArc {
-  constructor(game) {
-    this.game = game;
-    this.shown = false;
-    this.land = new THREE.Vector3();
-    this.landNormal = new THREE.Vector3(0, 1, 0);
-    this.blast = new THREE.Vector3();
-    this.hasBlast = false;
-    this.points = 0;
-    this.dotCount = 0;
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((MAX_STEPS + 1) * 3), 3));
-    geo.setDrawRange(0, 0);
-    this.line = new THREE.Line(geo, new THREE.LineDashedMaterial({
-      color: COLORS.frag, dashSize: 0.34, gapSize: 0.22, transparent: true, opacity: 0.6, depthWrite: false, depthTest: false, toneMapped: false,
-    }));
-    this.line.frustumCulled = false;
-    this.line.renderOrder = 3;
-
-    // WebGL 的 LineBasicMaterial 固定 1px，远看几乎看不见；再叠一串点阵让弧线读得出来
-    const pgeo = new THREE.BufferGeometry();
-    pgeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((MAX_STEPS + 1) * 3), 3));
-    pgeo.setDrawRange(0, 0);
-    this.dotMat = new THREE.PointsMaterial({ color: COLORS.frag, size: 0.28, sizeAttenuation: true, map: dotTexture(), alphaTest: 0.08, transparent: true, opacity: 0.9, depthWrite: false, depthTest: false, toneMapped: false });
-    this.dots = new THREE.Points(pgeo, this.dotMat);
-    this.dots.frustumCulled = false;
-    this.dots.renderOrder = 3;
-
-    const ringGeo = new THREE.RingGeometry(0.52, 0.74, 40).rotateX(-Math.PI / 2);
-    this.ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
-      color: COLORS.frag, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, depthTest: false, toneMapped: false,
-    }));
-    this.ring.renderOrder = 4;
-    this.dot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
-      color: COLORS.frag, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, depthTest: false, toneMapped: false,
-    }));
-    this.dot.renderOrder = 4;
-
-    // 落点刻度：四个贴地的小短划（以前是两根 1.6m 的长条，侧看像一根竖着的柱子，
-    // 玩家会误以为落点标记立起来了）
-    const tickGeo = new THREE.PlaneGeometry(0.26, 0.055);
-    this.cross = new THREE.Group();
-    for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2;
-      const m = new THREE.Mesh(tickGeo, this.dot.material);
-      m.rotation.order = 'YXZ';
-      m.rotation.set(-Math.PI / 2, a, 0);
-      m.position.set(Math.sin(a) * 0.93, 0, Math.cos(a) * 0.93);
-      this.cross.add(m);
+  constructor(game){
+    this.game=game;this.group=new THREE.Group();this.group.visible=false;game.scene.add(this.group);
+    this.land=new THREE.Vector3();this.blast=new THREE.Vector3();this.last=-1;
+    const geo=new THREE.BufferGeometry();this.xyz=new THREE.BufferAttribute(new Float32Array(MAX*3),3).setUsage(THREE.DynamicDrawUsage);
+    this.dist=new THREE.BufferAttribute(new Float32Array(MAX),1).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position',this.xyz);geo.setAttribute('along',this.dist);
+    this.mat=new THREE.ShaderMaterial({uniforms:{t:{value:0},ink:{value:new THREE.Color()}},transparent:true,depthWrite:false,toneMapped:false,
+      vertexShader:`attribute float along;varying float d;void main(){d=along;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying float d;uniform vec3 ink;uniform float t;void main(){float glow=1.-smoothstep(.0,.45,abs(fract(d*.36-t*1.56)-.5));gl_FragColor=vec4(ink+glow*.65,.55+.42*glow);}`});
+    this.line=new THREE.Line(geo,this.mat);this.line.frustumCulled=false;this.group.add(this.line);
+    this.beacons=[];
+    const circle=dial();
+    for(let i=0;i<8;i++){
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:circle,transparent:true,opacity:.96,toneMapped:false,depthWrite:false,side:THREE.DoubleSide}));
+      m.renderOrder=6;this.beacons.push(m);this.group.add(m);
     }
-    this.cross.renderOrder = 4;
-
-    // 引信提前引爆点（蓄力太久时会先炸，用红圈单独标出来）
-    this.fuseRing = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.44, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
-      color: BLAST_COLOR, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, depthTest: false, toneMapped: false,
-    }));
-    this.fuseRing.renderOrder = 5;
-
-    this.group = new THREE.Group();
-    this.group.add(this.line, this.dots, this.ring, this.dot, this.cross, this.fuseRing);
-    this.group.visible = false;
-    game.scene.add(this.group);
+    this.cursor=new THREE.Mesh(new THREE.SphereGeometry(.045,10,6),new THREE.MeshBasicMaterial({color:0xfffce0,depthWrite:false}));this.group.add(this.cursor);
   }
-
-  hide() {
-    if (!this.shown) return;
-    this.shown = false;
-    this.group.visible = false;
-    this.points = 0;
-    this.dotCount = 0;
-    this.line.geometry.setDrawRange(0, 0);
-    this.dots.geometry.setDrawRange(0, 0);
-  }
-
-  // 每帧调用：只在「拔销待投」时显示
-  update() {
-    const game = this.game, pl = game.player;
-    const ws = pl && pl.ws;
-    const g = ws && ws.grenade;
-    const cooking = !!g && (ws.state === 'cook' || ws.state === 'throw') && pl.alive && game.state === 'play' && !game.paused;
-    if (!cooking) { this.hide(); return; }
-
-    const type = g.type;
-    const col = COLORS[type] ?? COLORS.frag;
-    this.line.material.color.setHex(col);
-    this.dotMat.color.setHex(col);
-    this.ring.material.color.setHex(col);
-    this.dot.material.color.setHex(col);
-
-    const cam = game.camera;
-    cam.getWorldDirection(_fwd);
-    _start.copy(cam.position).addScaledVector(_fwd, 0.45);
-    _start.y -= 0.12;
-    throwVelocity(ws.state === 'cook' ? ws.throwStyle : ws.pendingThrowStyle, _fwd, pl.vel, pl.onGround, _vel);
-
-    const fuse = FUSE[type] ?? 3;
-    const arr = this.line.geometry.attributes.position.array;
-    const world = game.world;
-    let n = 0, bounces = 0, resting = false, flightT = 0, blastAt = null, lastNormal = null;
-
-    _prev.copy(_start);
-    arr[0] = _start.x; arr[1] = _start.y; arr[2] = _start.z; n = 1;
-
-    for (let i = 0; i < MAX_STEPS; i++) {
-      flightT += STEP;
-      _vel.y -= G * STEP;
-      _next.copy(_prev).addScaledVector(_vel, STEP);
-
-      // 扫掠检测：先看这一段有没有撞到东西，撞了就按法线反弹继续飞
-      let hitPoint = null, normal = null;
-      if (world) {
-        const len = _next.distanceTo(_prev);
-        if (len > 1e-4) {
-          _dir.copy(_next).sub(_prev).divideScalar(len);
-          const wh = world.raycast(_prev, _dir, len + 0.02);
-          if (wh) { hitPoint = wh.point; normal = wh.normal; }
-        }
-        if (!hitPoint) {
-          // 地面：收窄采样半径，避免擦过矮墙/栏杆时被误判成落地
-          const gh = world.groundHeight(_next.x, _next.z, _next.y, 0.05, 0.12);
-          if (_next.y <= gh + 0.04) { _next.y = gh + 0.04; hitPoint = _next.clone(); normal = _up; }
-        }
+  hide(){this.group.visible=this.shown=false;this.last=-1;this.points=0;this.path=null;}
+  update(){
+    const g=this.game,p=g.player,s=p?.ws,held=s?.grenade;
+    if(!held||!p.alive||g.paused||s.state!=='cook')return this.hide();
+    const {p:origin,vel}=launchState(g,s.throwStyle),fuse=held.fuse??FUSES[held.type],now=g.time;
+    // Buffer geometry is persistent. Never leave a stale arc after a change of throw mode, fuse or viewpoint.
+    const ink=this.mat.uniforms.ink.value.setHex(colors[held.type]);this.mat.uniforms.t.value=now;
+    if(this.last<0 || this.type!==held.type || Math.abs(fuse-this.fuse)>=THROW_TICK || this.origin.distanceToSquared(origin)>.000001 || this.vel.distanceToSquared(vel)>.00001){
+      this.last=now;this.origin=origin;this.vel=vel;this.fuse=fuse;this.type=held.type;
+      const path=this.path=predictThrow(g.world,held.type,origin,vel,fuse);
+      const a=path.points;this.points=a.length;this.bounces=path.contacts.length;this.land.copy(path.end);this.hasBlast=path.air;this.blast.copy(path.end);
+      let distance=0;for(let i=0;i<a.length;i++){
+        if(i)distance+=a[i].distanceTo(a[i-1]);this.xyz.setXYZ(i,a[i].x,a[i].y,a[i].z);this.dist.setX(i,distance);
       }
-
-      if (hitPoint) {
-        const vn = _vel.x * normal.x + _vel.y * normal.y + _vel.z * normal.z;
-        _next.copy(hitPoint).addScaledVector(normal, 0.03);
-        if (vn < 0) {
-          if (vn > -0.75) {
-            // 与 Projectile 一致：擦地滑行，带滚动摩擦
-            _vel.addScaledVector(normal, -vn);
-            _vel.multiplyScalar(1 - Math.min(0.4, 5.0 * STEP));
-          } else {
-            bounceGrenade(_vel, normal);
-          }
-        }
-        bounces++;
-        lastNormal = normal;
-        const speed = _vel.length();
-        if (bounces > MAX_BOUNCE || (Math.abs(vn) < 1.2 && speed < 1.2)) resting = true;
-      }
-
-      arr[n * 3] = _next.x; arr[n * 3 + 1] = _next.y; arr[n * 3 + 2] = _next.z;
-      n++;
-      _prev.copy(_next);
-
-      // 引信先到：记录空中引爆点（不截断路径，只多标一个红圈）
-      if (!blastAt && flightT >= fuse) blastAt = _prev.clone();
-      if (resting || _next.y < -20) break;
+      this.length=distance;this.dist.needsUpdate=this.xyz.needsUpdate=true;this.line.geometry.setDrawRange(0,a.length);
     }
-
-    this.land.copy(_prev);
-    this.landNormal.copy(lastNormal || _up);
-
-    const pos = this.line.geometry.attributes.position;
-    pos.needsUpdate = true;
-    pos.addUpdateRange?.(0, n * 3);
-    this.line.geometry.setDrawRange(0, n);
-    this.line.geometry.computeBoundingSphere();
-    this.line.computeLineDistances();
-
-    // 发光点：与线共用采样点，形成「点阵抛物线」
-    const dp = this.dots.geometry.attributes.position;
-    let di = 0;
-    for (let i = 2; i < n; i++) {
-      // 太贴近相机的点会变成一大块贴脸光斑，从 1m 外用起
-      const dx = arr[i * 3] - cam.position.x, dy = arr[i * 3 + 1] - cam.position.y, dz = arr[i * 3 + 2] - cam.position.z;
-      if (dx * dx + dy * dy + dz * dz < 1) continue;
-      dp.array[di * 3] = arr[i * 3]; dp.array[di * 3 + 1] = arr[i * 3 + 1]; dp.array[di * 3 + 2] = arr[i * 3 + 2];
-      di++;
-    }
-    dp.needsUpdate = true;
-    this.dots.geometry.setDrawRange(0, di);
-    this.dotCount = di;
-
-    // 落点标记：贴着被击中的面，尺寸固定，不随蓄力时间变化
-    const nrm = this.landNormal;
-    _q.setFromUnitVectors(_up, nrm);
-    this.ring.position.copy(this.land).addScaledVector(nrm, 0.02);
-    this.dot.position.copy(this.land).addScaledVector(nrm, 0.03);
-    this.cross.position.copy(this.land).addScaledVector(nrm, 0.03);
-    this.ring.quaternion.copy(_q);
-    this.dot.quaternion.copy(_q);
-    this.cross.quaternion.copy(_q);
-    this.ring.scale.setScalar(1);
-    this.dot.scale.setScalar(1);
-    this.cross.scale.setScalar(1);
-
-    // 引信提前引爆点
-    this.hasBlast = !!blastAt;
-    this.contact = null;
-    this.fuseRing.visible = this.hasBlast;
-    if (this.hasBlast) {
-      this.blast.copy(blastAt);
-      this.fuseRing.position.copy(this.blast);
-      this.fuseRing.quaternion.copy(_q);
-      this.fuseRing.position.addScaledVector(nrm, 0.05);
-      this.fuseRing.scale.setScalar(1 + Math.sin(game.time * 12) * 0.08);
-    }
-
-    this.points = n;
-    this.bounces = bounces;
-    this.restT = flightT;
-    this.type = type;
-    if (!this.shown) { this.shown = true; this.group.visible = true; }
+    const path=this.path;
+    this.beacons.forEach((m,i)=>{
+      const point=i?path.contacts[i-1]:path.end;m.visible=!!point;if(!point)return;
+      m.material.color.copy(ink);m.position.copy(point);
+      if(i||path.air){m.quaternion.copy(g.camera.quaternion);if(!i)m.material.color.setHex(0xff614a);}
+      else{m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),path.normal);m.position.addScaledVector(path.normal,.019);}
+      const dist=point.distanceTo(g.camera.position);m.scale.setScalar(i ? .18+dist*.004:(.84+dist*.019)*(1+.04*Math.sin(now*9)));
+    });
+    const target=(now*6)%Math.max(.01,this.length),a=path.points;let i=1;while(i<a.length-1&&this.dist.getX(i)<target)i++;
+    if(a.length>1)this.cursor.position.lerpVectors(a[i-1],a[i],(target-this.dist.getX(i-1))/Math.max(1e-6,this.dist.getX(i)-this.dist.getX(i-1)));
+    this.cursor.visible=a.length>1;this.group.visible=this.shown=true;
   }
 }
