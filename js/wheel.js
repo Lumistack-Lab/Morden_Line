@@ -15,9 +15,12 @@ export class Wheel {
     this.action = action; this.x = this.y = 0; this.options = options; this.selected = -1;
     this.el.replaceChildren(); this.el.hidden = false;
     const h = document.createElement('strong'); h.textContent = title; this.el.append(h);
+    const center = document.createElement('div'); center.className = 'radial-center';
+    center.innerHTML = '<b>✕</b><span>松开按键退出</span>'; this.el.append(center);
+    this.pointer = document.createElement('i'); this.pointer.className = 'radial-pointer'; this.el.append(this.pointer);
     this.nodes = options.map(([id,label,icon,color],i)=>{
       const a = i * 2 * Math.PI / options.length;
-      const item = document.createElement('div'); item.textContent = icon+' '+label; item.setAttribute('aria-label',label);
+      const item = document.createElement('div'); item.className = 'radial-option'; item.textContent = icon+' '+label; item.setAttribute('aria-label',label);
       item.style.left = (50 + 41*Math.sin(a))+'%'; item.style.top = (50 - 41*Math.cos(a))+'%';
       item.style.color = color; this.el.append(item); return item;
     });
@@ -43,6 +46,7 @@ export class Wheel {
     if (i !== this.selected) {
       this.nodes.forEach((el,j)=>el.classList.toggle('chosen',i===j)); this.selected=i;
     }
+    if (this.pointer) this.pointer.style.transform = 'translate(calc(-50% + ' + this.x + 'px), calc(-50% + ' + this.y + 'px))';
     inp.mdx=inp.mdy=0; inp.fire=inp.firePressed=inp.ads=inp.adsPressed=inp.swapPressed=false; inp.streak=-1;
     if (g.down(this.action)) return;
     const action = this.action; this.cancel();

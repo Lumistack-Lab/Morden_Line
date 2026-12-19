@@ -162,12 +162,12 @@ export class WeaponSystem {
     // 射击
     const burst=st.fire==='burst';
     this.burstGap=(this.burstGap||0)-dt;
-    if (sprinting || this.state!=='idle' || pl.sliding || game.tacOpen) this.burstLeft=0;
-    if (burst && input.fire && !this.triggerHeld && this.cool<=0 && this.burstGap<=0 && this.state==='idle' && !sprinting && !pl.sliding)
+    if (sprinting || this.state!=='idle' || game.tacOpen) this.burstLeft=0;
+    if (burst && input.fire && !this.triggerHeld && this.cool<=0 && this.burstGap<=0 && this.state==='idle' && !sprinting)
       this.burstLeft=Math.min(w.mag,3);
     const fireInput=burst ? this.burstLeft>0 || (!w.mag && input.fire && !this.triggerHeld) : input.fire && (st.fire==='auto' || !this.triggerHeld);
     if (input.fire && sprinting) pl.cancelSprint();
-    if (fireInput && this.state === 'idle' && this.cool <= 0 && this.cycleT <= 0 && !pl.sliding) {
+    if (fireInput && this.state === 'idle' && this.cool <= 0 && this.cycleT <= 0 ) {
       if (w.mag > 0) {
         this.fire();
         if (burst && (--this.burstLeft<=0 || !w.mag)) { this.burstLeft=0; this.burstGap=.235; }
@@ -518,6 +518,10 @@ export class WeaponSystem {
       this.nadeHand.rotation.set(rx * 0.12, 0, rz * 0.15);
     }
     game.scopeState = scoped ? w.info.optic : null;
+    const cone = this.currentSpread();
+    const fovHalf = Math.max(0.01, game.camera.fov * DEG * 0.5);
+    const gapPx = Math.min(innerHeight * 0.18, innerHeight * 0.5 * Math.tan(cone * DEG * 0.5) / Math.tan(fovHalf));
+    document.getElementById('scope')?.style.setProperty('--gap', gapPx + 'px');
     game.vmCamera.fov = lerp(52, st.type === 'pistol' ? 45 : 40, ae);
     game.vmCamera.updateProjectionMatrix();
   }

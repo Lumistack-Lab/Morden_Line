@@ -898,13 +898,17 @@ export class Menu {
     if (!inGame) this.setCam('lobby');
     const rng = (k, label, min, max, step, fmt = v => v) => `<div class="set-row"><span>${label}</span><div style="display:flex;align-items:center;gap:12px"><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"><span class="val" data-v="${k}">${fmt(S[k])}</span></div></div>`;
     const tog = (k, label) => `<div class="set-row"><span>${label}</span><div class="seg" data-t="${k}"><div data-v="1" class="${S[k] ? 'sel' : ''}">开</div><div data-v="0" class="${!S[k] ? 'sel' : ''}">关</div></div></div>`;
-    const fmts = { sens: v => (+v).toFixed(2), adsSens: v => (+v).toFixed(2), fov: v => v, volume: v => Math.round(v * 100) };
+    const fmts = { sens: v => (+v).toFixed(2), adsSens: v => (+v).toFixed(2), fov: v => v, volume: v => Math.round(v * 100), renderScale: v => Math.round(v * 100) + '%', buttonScale: v => Math.round(v * 100) + '%' };
     const r = this.render(`
       <div class="settings">
         <div class="hdr" style="margin-bottom:20px">设置<small>画面 · 操作 · 音频</small></div>
         <div class="set-row"><span>按键设置</span><button class="btn ghost small" data-a="keybinds">自定义键位…</button></div>
         <div class="set-row gradeRow"><span>画面质量</span><div class="seg" data-q="1">${PRESETS.map(q => `<div data-v="${q.id}" class="${S.quality === q.id ? 'sel' : ''}">${q.name}</div>`).join('')}</div></div>
         <div class="qualityNote">${qualityLabel(S.quality)}</div>
+        ${rng('renderScale', '渲染分辨率比例', 0.5, 1, 0.05, fmts.renderScale)}
+        <div class="set-row"><span>帧率上限</span><select data-setting="frameLimit"><option value="0">跟随浏览器 / 显示器</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option><option value="165">165 FPS</option><option value="240">240 FPS</option></select></div>
+        ${rng('buttonScale', '界面按钮尺寸', 0.75, 1.25, 0.05, fmts.buttonScale)}
+        <div class="qualityNote">网页无法切换显卡驱动垂直同步；实际帧率也受浏览器和显示器刷新率限制。渲染分辨率比例会降低画面内部像素数，不会更改 Windows 桌面分辨率。</div>
         ${rng('fov', '视野 (FOV)', 65, 100, 1, fmts.fov)}
         ${rng('sens', '鼠标灵敏度', 0.2, 3, 0.05, fmts.sens)}
         ${rng('adsSens', '开镜灵敏度倍率', 0.3, 1.5, 0.05, fmts.adsSens)}
@@ -920,8 +924,14 @@ export class Menu {
       const k = inp.dataset.k; S[k] = +inp.value;
       r.querySelector(`[data-v="${k}"]`).textContent = fmts[k](S[k]);
       if (k === 'volume') this.game.audio.setVolume(S[k]);
+      if (k === 'renderScale') this.game.onResize();
+      if (k === 'buttonScale') document.documentElement.style.setProperty('--ui-scale', S[k]);
       this.game.saveSettings();
     }));
+    r.querySelector('[data-setting="frameLimit"]').value = String(S.frameLimit);
+    r.querySelector('[data-setting="frameLimit"]').addEventListener('change', e => {
+      S.frameLimit = Number(e.target.value) || 0; this.game._lastRenderedAt = 0; this.game.saveSettings();
+    });
     r.querySelectorAll('.seg[data-t]').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
       const k = sg.dataset.t; S[k] = d.dataset.v === '1';
       sg.querySelectorAll('div').forEach(x => x.classList.toggle('sel', x === d));

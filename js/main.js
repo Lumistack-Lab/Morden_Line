@@ -146,7 +146,12 @@ const GradeShader = {
 class Game {
   constructor() {
     const storedSettings = readJSON('mf_settings', {});
-    this.settings = Object.assign({ sens: 1.0, adsSens: 0.9, fov: 78, quality: 'high', volume: 0.8, voice: true, invertY: false, showFps: true, damageNumbers: true, binds: { ...DEFAULT_BINDS } }, storedSettings && typeof storedSettings === 'object' ? storedSettings : {});
+    this.settings = Object.assign({ sens: 1.0, adsSens: 0.9, fov: 78, quality: 'high', volume: 0.8, voice: true, invertY: false, showFps: true, damageNumbers: true, renderScale: 1, frameLimit: 0, buttonScale: 1, weaponNamesFull: false, binds: { ...DEFAULT_BINDS } }, storedSettings && typeof storedSettings === 'object' ? storedSettings : {});
+    this.settings.renderScale = Math.max(0.5, Math.min(1, Number(this.settings.renderScale) || 1));
+    this.settings.buttonScale = Math.max(0.75, Math.min(1.25, Number(this.settings.buttonScale) || 1));
+    this.settings.frameLimit = [0, 30, 60, 90, 120, 144, 165, 240].includes(Number(this.settings.frameLimit)) ? Number(this.settings.frameLimit) : 0;
+    document.documentElement.style.setProperty('--ui-scale', this.settings.buttonScale);
+    this._lastRenderedAt = 0; this._pendingFrameDt = 0;
     // 键位单独校验：补齐新增动作、丢弃非法值（旧存档里没有 binds，或来自别的版本）
     this.settings.binds = sanitizeBinds(this.settings.binds);
     const storedProfile = readJSON('mf_profile', {});
@@ -302,7 +307,7 @@ class Game {
   }
   onResize() {
     const w = document.documentElement.clientWidth || window.innerWidth, h = document.documentElement.clientHeight || window.innerHeight;
-    const ratio=pixelRatio(qualityOf(this.settings.quality),this.renderer);
+    const ratio=pixelRatio(qualityOf(this.settings.quality),this.renderer) * this.settings.renderScale;
     if (Math.abs(this.renderer.getPixelRatio()-ratio)>.001) {
       this.renderer.setPixelRatio(ratio); this.composer?.setPixelRatio(ratio);
     }
@@ -323,6 +328,7 @@ class Game {
     const q=qualityOf(this.settings.quality);
     tuneMaterials(q,this.renderer.capabilities.getMaxAnisotropy());
     this.quality=q;this.lightField.configure(q,this.world);
+    this.renderer.shadowMap.enabled = q.id !== 'lite';
     this.fxaa.enabled=q.id!=='lite';
     this.effects.setBudget(q);
     this.bloom.enabled=q.bloom>0;
@@ -899,7 +905,13 @@ class Game {
 
   // ---------- 主循环 ----------
   frame() {
-    const dt = Math.min(0.05, this.clock.getDelta());
+    const now = performance.now();
+    this._pendingFrameDt = Math.min(0.1, (this._pendingFrameDt || 0) + this.clock.getDelta());
+    const limit = this.settings.frameLimit || 0;
+    if (limit && this._lastRenderedAt && now - this._lastRenderedAt < 1000 / limit - 0.5) return;
+    this._lastRenderedAt = now;
+    const dt = Math.min(0.05, this._pendingFrameDt);
+    this._pendingFrameDt = 0;
     if (this.state === 'play') {
       const inp = this.snapshotInput();
       // 记分板：按绑定键按住显示（走 down 判定，键盘或鼠标键都能绑）
@@ -941,7 +953,7 @@ class Game {
         this.scopeState = null;
       }
       // NVG
-      if (inp.nvgPressed && this.mode && this.mode.nvgAvailable) {
+      if (inp.nvgPressed && this.mode && (this.mode.nvgAvailable || this.world?.def?.id === 'neon')) {
         this.nvg = !this.nvg;
         this.audio.tone(this.nvg ? 2400 : 1600, 0.15, 0.1, 'sine', null, this.nvg ? 1.5 : 0.6);
       }

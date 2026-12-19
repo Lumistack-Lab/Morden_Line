@@ -23,7 +23,7 @@ html, body { position: fixed; inset: 0; }
 .load-tip { margin-top: 60px; font-size: 13px; color: #666; }
 
 /* 菜单 */
-#menu { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+#menu { position: fixed; inset: 0 auto auto 0; width: calc(100vw / var(--ui-scale, 1)); height: calc(100vh / var(--ui-scale, 1)); zoom: var(--ui-scale, 1); z-index: 50; pointer-events: none; }
 #menu > .screen { position: absolute; inset: 0; pointer-events: auto; display: flex; }
 .screen.dim { background: linear-gradient(90deg, rgba(0,0,0,.85) 0%, rgba(0,0,0,.45) 45%, rgba(0,0,0,.1) 100%); }
 .screen.solid { background: rgba(6, 8, 9, .9); backdrop-filter: blur(6px); }
@@ -192,7 +192,7 @@ html, body { position: fixed; inset: 0; }
 .res-stats b { display: block; font-size: 34px; color: #fff; }
 
 /* HUD */
-#hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+#hud { position: fixed; inset: 0 auto auto 0; width: calc(100vw / var(--ui-scale, 1)); height: calc(100vh / var(--ui-scale, 1)); zoom: var(--ui-scale, 1); pointer-events: none; z-index: 10; }
 #vignette { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 35%, rgba(140, 0, 0, .55) 80%, rgba(90,0,0,.9) 100%); }
 #flashOverlay { position: absolute; inset: 0; background: #fff; opacity: 0; }
 #fade { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 1s; }
@@ -403,10 +403,13 @@ html, body { position: fixed; inset: 0; }
 #comms button:hover {color:var(--acc)}
 
 #radial {position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);z-index:62;width:min(540px,72vh,72vw);aspect-ratio:1;pointer-events:none;border-radius:50%;background:radial-gradient(#101825e6 23%,#10182585 50%,#101825c9 69%,transparent 70%);text-align:center}
-#radial strong,#radial div {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:pre-line;font-size:clamp(11px,1.7vh,16px);font-weight:700;line-height:1.6}
+#radial strong,#radial .radial-option {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:pre-line;font-size:clamp(11px,1.7vh,16px);font-weight:700;line-height:1.6}
 #radial strong {color:white}
 #radial div {width:30%;padding:9px 3px;background:#111c29ed;border:1px solid #667484;border-radius:5px}
 #radial .chosen {background:#283b43;outline:2px solid var(--acc);box-shadow:0 3px 22px #0009;z-index:1}
+#radial .radial-center {width:31%;height:31%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:#080b10dd;border:1px solid #ff5147;border-radius:50%;z-index:2;color:#ff6259;font-size:clamp(9px,1.25vh,13px);pointer-events:none}
+#radial .radial-center b {font-size:clamp(20px,4vh,34px);line-height:1}
+#radial .radial-pointer {position:absolute;left:50%;top:50%;width:12px;height:12px;border:2px solid #fff;border-radius:50%;background:#d4f24a77;box-shadow:0 0 0 2px #0009;z-index:4;pointer-events:none}
 .marker.ping.attack .dia {border-color:#ff8635;color:#ff8635}
 .marker.ping.guard .dia {border-color:#ab9cff;color:#ab9cff}
 .marker.ping.enemy .dia {border-color:#ff5341;color:#ff5341}
@@ -441,7 +444,7 @@ html, body { position: fixed; inset: 0; }
 .locker header b {font-size:22px;letter-spacing:4px}.locker header span,.lk-title small {color:var(--acc)}.locker header small {margin-left:auto}
 .locker small,.locker nav button,.lk-filters>* {font:12px Consolas,'Microsoft YaHei',sans-serif;letter-spacing:.04em;color:#b1c2ca}
 .locker aside {grid-row:2/4;display:flex;flex-direction:column;min-height:0;border-right:1px solid #3c4a54;padding:15px 12px;gap:12px}
-.lk-filters>* {padding:10px 7px;min-width:0;background:#131e25;border:1px solid #3e4c54}.lk-filters input{flex:1;user-select:text}.locker nav {flex-wrap:wrap;gap:4px;max-height:23vh;overflow:auto;flex-shrink:0}
+.lk-filters>* {padding:10px 7px;min-width:0;background:#131e25;border:1px solid #3e4c54}.lk-filters input{flex:1;user-select:text}.lk-name-mode{display:flex;align-items:center;gap:6px;white-space:nowrap}.lk-name-mode input{accent-color:var(--acc)}.locker nav {flex-wrap:wrap;gap:4px;max-height:23vh;overflow:auto;flex-shrink:0}
 .locker nav button,.lk-list button {border:1px solid transparent;background:#172128;cursor:pointer;padding:7px}.lk-list {overflow:auto;min-height:0;scrollbar-color:#58676c transparent}
 .lk-list button {width:100%;margin-bottom:3px;min-height:48px;color:#e3edef;text-align:left;background:#10181e;font-size:clamp(12px,1.08vw,17px)}.lk-list button small:first-child{min-width:44px}.lk-list button small:last-child {white-space:nowrap;margin-left:auto}
 .locker button:hover,.locker button:focus-visible {border-color:#a6bbc2}.locker button[aria-pressed=true] {border-color:#d4f24a88;color:var(--acc);background:#262f1c}.locker button:disabled{opacity:.45;cursor:default}

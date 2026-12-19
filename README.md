@@ -1,5 +1,13 @@
 # Morden Line · Modern Frontline 1.1.4
 
+## Windows startup
+
+1. Install Node.js 18 or later (first run only).
+2. Double-click `launch.cmd` in the project root.
+3. Open `http://localhost:8080` in Chrome or Edge. Keep the command window open while playing; close it or press Ctrl+C to stop the server.
+
+The launcher runs the bundled `server.mjs` directly. You do not need to run `npm install`.
+
 一款运行在现代 Chromium 浏览器中的第一人称射击游戏。项目使用 Three.js 构建，贴图、枪械与士兵模型、地图场景、粒子效果和 Web Audio 音效均由代码在运行时生成，不依赖外部美术或音频素材包。
 
 本仓库名称为 **Morden Line**，当前 `main` 分支发布的是 **Modern Frontline 1.1.4** 源码与文档；游戏界面仍显示原项目名称“现代战线 / MODERN FRONTLINE”。

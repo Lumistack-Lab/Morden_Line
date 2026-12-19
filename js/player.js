@@ -256,16 +256,20 @@ export class Player {
     }
     this.proneT = damp(this.proneT, this.prone ? 1 : 0, 12, dt);
     if (input.crouchPressed) {
-      if (this.sprinting && this.onGround && !this.sliding) {
-        this.sliding = true; this.slideT = 0.75; this.crouching = true;
+      if (this.sprinting && !this.sliding && Math.hypot(this.vel.x, this.vel.z) > 4.5) {
+        this.sliding = true; this.slideT = 0.82; this.crouching = true; this.sprinting = false;
         const f = new THREE.Vector3(this.vel.x, 0, this.vel.z).normalize();
-        this.vel.x = f.x * 9.5; this.vel.z = f.z * 9.5;
+        const launch = Math.max(10.8, Math.hypot(this.vel.x, this.vel.z) * 1.18);
+        this.vel.x = f.x * launch; this.vel.z = f.z * launch;
         game.audio.click(500, 0.3, 0.3);
       } else this.crouching = !this.crouching;
     }
     if (this.sliding) {
       this.slideT -= dt;
-      if (this.slideT <= 0) { this.sliding = false; }
+      if (this.slideT <= 0) {
+        this.sliding = false;
+        if (!this.prone) this.crouching = false;
+      }
     }
     // 移动输入
     const fx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -292,7 +296,7 @@ export class Player {
     const wl = Math.hypot(wx, wz);
     if (wl > 0) { wx /= wl; wz /= wl; }
     if (this.sliding) {
-      const dec = Math.exp(-1.8 * dt);
+      const dec = Math.exp(-0.92 * dt);
       this.vel.x *= dec; this.vel.z *= dec;
     } else if (this.onGround) {
       const k = 1 - Math.exp(-14 * dt);
@@ -422,7 +426,8 @@ export class Player {
     cam.rotation.order = 'YXZ';
     cam.rotation.y = this.yaw + sx;
     cam.rotation.x = this.pitch + ws.rp + this.punchV + sy;
-    cam.rotation.z = this.sliding ? -0.06 : (ws.sprintT * Math.sin(ws.bobPhase) * 0.01);
+    const rollTarget = this.sliding ? -0.06 : (ws.sprintT * Math.sin(ws.bobPhase) * 0.01);
+    cam.rotation.z += (rollTarget - cam.rotation.z) * (1 - Math.exp(-9 * dt));
     const zoom = lerp(1, ws.w ? ws.w.stats.zoom : 1, ws.adsT * ws.adsT);
     const base = this.game.settings.fov;
     const f = 2 * Math.atan(Math.tan(base * DEG / 2) / zoom) / DEG;
