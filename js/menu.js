@@ -74,6 +74,7 @@ export class Menu {
     this.el.addEventListener('mouseover', e => { const t = e.target.closest('.mbtn,.btn,.pick,.cls,.slotc,.gs-att,.gs-slot,.mode,.mapc,.diff'); if (t && t !== this._hov) { this._hov = t; game.audio.ui('hover'); } });
     this.el.addEventListener('click', e => { if (e.target.closest('.mbtn,.btn,.pick,.cls,.slotc,.gs-att,.gs-slot,.mode,.mapc,.diff,.seg div,.camo')) game.audio.ui('click'); });
     window.addEventListener('keydown', e => {
+      if (this._keybindCapture) return;
       if (e.code !== 'Escape' || e.repeat) return;
       if (this.back()) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
@@ -227,7 +228,13 @@ export class Menu {
     return this.el.firstChild;
   }
   on(root, sel, fn) { root.querySelectorAll(sel).forEach((el, i) => el.addEventListener('click', e => fn(el, e, i))); }
-  hide() { this.el.innerHTML = ''; this.screen = ''; this.overlayOpen = false; }
+  hide() {
+    this._releaseCapture && this._releaseCapture();
+    this._releaseCapture = null;
+    this.el.innerHTML = '';
+    this.screen = '';
+    this.overlayOpen = false;
+  }
   back() {
     if (this._pickerClose) { this._pickerClose(); return true; }
     const screen = this.screen;
@@ -985,9 +992,10 @@ export class Menu {
   // ---------------- 自定义键位 ----------------
   showKeybinds(from) {
     this.keybindFrom = from || this.keybindFrom || 'main';
-    const inGame = from === 'pause';
+    const source = this.keybindFrom;
+    const inGame = source === 'pause';
     const g = this.game;
-    const row = a => `<div class="bind-row"><span>${a.name}</span><button class="bind-key" data-bind="${a.id}" title="点击改键 · 右键解绑">${esc(g.bindLabel(a.id))}</button></div>`;
+    const row = a => `<div class="bind-row"><span>${a.name}</span><button type="button" class="bind-key" data-bind="${a.id}" title="点击改键 · 右键解绑">${esc(g.bindLabel(a.id))}</button></div>`;
     const groups = BIND_GROUPS.map(gr => `<div class="bind-group"><div class="bind-gt">${gr}</div>${BIND_ACTIONS.filter(a => a.group === gr).map(row).join('')}</div>`).join('');
     const r = this.render(`
       <div class="bindpage">
@@ -995,53 +1003,95 @@ export class Menu {
         <div class="bind-note">「切换武器」始终支持鼠标滚轮，这里可额外绑一个键；冲刺和近战各带一个备用键（右 Shift / 鼠标侧键）。改到已被占用的键时，两个动作自动互换。</div>
         <div class="bind-grid">${groups}</div>
         <div class="bind-actions">
-          <button class="btn" data-a="kbback">返回</button>
-          <button class="btn ghost small" data-a="kbreset">恢复默认键位</button>
+          <button type="button" class="btn" data-a="kbback">返回</button>
+          <button type="button" class="btn ghost small" data-a="kbreset">恢复默认键位</button>
           <span id="kbTip" style="color:var(--acc);font-size:13px"></span>
         </div>
       </div>`, inGame ? 'solid' : 'dim', 'keybinds');
 
     const paintAll = () => r.querySelectorAll('.bind-key').forEach(b => { b.classList.remove('waiting'); b.textContent = g.bindLabel(b.dataset.bind); });
     const tip = (txt) => { const el = r.querySelector('#kbTip'); if (el) { el.textContent = txt; clearTimeout(this._kbTipT); this._kbTipT = setTimeout(() => { if (el.isConnected) el.textContent = ''; }, 2200); } };
-    let cap = null;
-    this._releaseCapture = () => { if (cap) cap(); };
+    let capture = null;
+    const stopCapture = () => {
+      if (!capture) return;
+      const current = capture;
+      capture = null;
+      window.removeEventListener('keydown', current.onKey, true);
+      window.removeEventListener('mousedown', current.onMouse, true);
+      window.removeEventListener('blur', current.onBlur);
+      this._keybindCapture = false;
+      this._releaseCapture = null;
+      if (current.btn.isConnected) current.btn.classList.remove('waiting');
+      paintAll();
+    };
+    this._releaseCapture = stopCapture;
+    const startCapture = (btn) => {
+      if (capture) stopCapture();
+      const act = btn.dataset.bind;
+      const action = BIND_ACTIONS.find(a => a.id === act);
+      const finish = (code) => {
+        if (!capture || capture.btn !== btn) return;
+        stopCapture();
+        if (code) {
+          const prevOwner = BIND_ACTIONS.find(a => a.id !== act && g.bindOf(a.id) === code);
+          const old = g.bindOf(act);
+          g.setBind(act, code);
+          if (old) tip(`已绑定 ${g.bindLabel(act)}${prevOwner ? `，与「${prevOwner.name}」互换` : ''}`);
+          else tip(`已绑定 ${g.bindLabel(act)}`);
+        } else {
+          tip(`已取消修改「${action ? action.name : act}」`);
+        }
+        paintAll();
+      };
+      const onKey = e => {
+        if (e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+        if (e.code === 'Escape') {
+          e.preventDefault(); e.stopImmediatePropagation();
+          finish('');
+          return;
+        }
+        if (!e.code || e.code === 'Unidentified' || e.code === 'Process') {
+          e.preventDefault(); e.stopImmediatePropagation();
+          tip('没有识别到物理按键，请关闭中文输入法后重试');
+          return;
+        }
+        e.preventDefault(); e.stopImmediatePropagation();
+        finish(e.code);
+      };
+      const onMouse = e => {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const block = ev => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+        window.addEventListener('click', block, true);
+        window.addEventListener('contextmenu', block, true);
+        setTimeout(() => {
+          window.removeEventListener('click', block, true);
+          window.removeEventListener('contextmenu', block, true);
+        }, 0);
+        finish('Mouse' + e.button);
+      };
+      const onBlur = () => finish('');
+      capture = { btn, onKey, onMouse, onBlur };
+      this._keybindCapture = true;
+      btn.classList.add('waiting');
+      btn.textContent = '按任意键…';
+      tip(`正在修改「${action ? action.name : act}」：按键盘或鼠标键，Esc 取消`);
+      window.addEventListener('keydown', onKey, true);
+      window.addEventListener('mousedown', onMouse, true);
+      window.addEventListener('blur', onBlur);
+      try { btn.focus({ preventScroll: true }); } catch { btn.focus(); }
+    };
     r.querySelectorAll('.bind-key').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (cap) cap();
-        const act = btn.dataset.bind;
-        btn.classList.add('waiting'); btn.textContent = '按任意键…';
-        const finish = (code) => {
-          window.removeEventListener('keydown', onKey, true);
-          window.removeEventListener('mousedown', onMouse, true);
-          cap = null; this._releaseCapture = null;
-          if (code) {
-            const prevOwner = BIND_ACTIONS.find(a => a.id !== act && g.bindOf(a.id) === code);
-            const old = g.bindOf(act);
-            g.setBind(act, code);
-            if (old) tip(`已绑定 ${g.bindLabel(act)}${prevOwner ? `，与「${prevOwner.name}」互换` : ''}`);
-            else tip(`已绑定 ${g.bindLabel(act)}`);
-          }
-          paintAll();
-        };
-        const onKey = e => {
-          e.preventDefault(); e.stopPropagation();
-          finish(e.code === 'Escape' ? '' : e.code);
-        };
-        const onMouse = e => { e.preventDefault(); e.stopPropagation(); finish('Mouse' + e.button); };
-        window.addEventListener('keydown', onKey, true);
-        window.addEventListener('mousedown', onMouse, true);
-        cap = () => finish('');
-      });
+      btn.addEventListener('click', () => startCapture(btn));
       btn.addEventListener('contextmenu', e => {
         e.preventDefault(); e.stopPropagation();
-        if (cap) cap();
+        if (capture) stopCapture();
         g.setBind(btn.dataset.bind, '');
         paintAll();
         tip(`已解绑「${BIND_ACTIONS.find(a => a.id === btn.dataset.bind).name}」`);
       });
     });
-    this.on(r, '[data-a=kbback]', () => this.showSettings(from));
-    this.on(r, '[data-a=kbreset]', () => { g.resetBinds(); this.showKeybinds(from); });
+    this.on(r, '[data-a=kbback]', () => { stopCapture(); this.showSettings(source); });
+    this.on(r, '[data-a=kbreset]', () => { stopCapture(); g.resetBinds(); this.showKeybinds(source); });
   }
 
   // ---------------- 暂停 ----------------

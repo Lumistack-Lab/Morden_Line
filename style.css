@@ -371,9 +371,9 @@ html, body { position: fixed; inset: 0; }
 #tacMode { color: var(--acc); letter-spacing: 1px; }
 
 /* 自定义键位 */
-.bindpage { margin: auto; width: 880px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; padding: 22px 26px; background: rgba(8, 10, 12, .82); border: 1px solid rgba(255,255,255,.09); border-radius: 8px; }
+.bindpage { box-sizing: border-box; margin: auto; width: min(880px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: 22px 26px; background: rgba(8, 10, 12, .82); border: 1px solid rgba(255,255,255,.09); border-radius: 8px; }
 .bind-note { font-size: 12px; color: #9aa0a8; line-height: 1.75; margin-bottom: 16px; border-left: 2px solid rgba(212,242,74,.5); padding-left: 10px; }
-.bind-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 22px; align-items: start; overflow-y: auto; flex: 1 1 auto; padding-right: 8px; margin-right: -8px; }
+.bind-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 22px; align-items: start; min-height: 0; overflow-y: auto; flex: 1 1 auto; padding-right: 8px; margin-right: -8px; }
 .bind-group { background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.1); border-radius: 6px; padding: 10px 14px 6px; }
 .bind-gt { font-size: 11px; letter-spacing: 3px; color: #9aa0a8; margin-bottom: 2px; }
 .bind-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.06); font-size: 14px; }
@@ -502,6 +502,9 @@ html, body { position: fixed; inset: 0; }
   .player-card { top: 10px; right: 10px; max-width: calc(100vw - 20px); flex-wrap: wrap; }
   .back { left: 10px; bottom: 10px; }
   .lobby { padding: 12px; }
+  .bindpage { padding: 14px; }
+  .bind-grid { grid-template-columns: 1fr; }
+  .bind-actions { flex-wrap: wrap; }
   .hdr { font-size: clamp(20px, 6vw, 30px); letter-spacing: clamp(1px, 1vw, 6px); overflow-wrap: anywhere; }
 }
 @media (max-height: 560px) {
