@@ -472,3 +472,41 @@ html, body { position: fixed; inset: 0; }
   .opts { grid-template-columns: minmax(0, 1fr); }
   .opts > * { grid-column: 1 / -1; }
 }
+
+
+/* Keep menus and overlays reachable when the browser window is small. */
+#menu > .screen { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+#scoreboard { box-sizing: border-box; width: min(820px, calc(100vw - 20px)); max-height: calc(100vh - 20px); overflow: auto; }
+.sbt { max-width: 100%; }
+.death-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .menu-left { box-sizing: border-box; width: min(520px, 100%); padding: clamp(16px, 5vw, 54px) 16px 18px clamp(16px, 6vw, 80px); }
+  .mbtn { box-sizing: border-box; width: min(380px, 100%); }
+  .brief { box-sizing: border-box; width: min(640px, 100%); margin: auto; padding: 20px; }
+  .brief h1 { font-size: clamp(30px, 7vw, 54px); letter-spacing: clamp(2px, 1vw, 8px); overflow-wrap: anywhere; }
+  .brief .meta { flex-wrap: wrap; gap: 12px 22px; }
+  .settings, .results { box-sizing: border-box; width: min(620px, 100%); max-height: 100%; padding: 16px; overflow: auto; }
+  .results .big { font-size: clamp(34px, 10vw, 80px); letter-spacing: clamp(2px, 2vw, 16px); }
+  .res-stats { flex-wrap: wrap; gap: 12px 22px; }
+  .set-row { gap: 10px; flex-wrap: wrap; }
+  .set-row input[type=range] { width: min(260px, 48vw); }
+  .gs-title { top: 12px; max-width: calc(100vw - 24px); }
+  .gs-stats { box-sizing: border-box; width: min(640px, calc(100vw - 24px)); max-height: 38vh; overflow: auto; bottom: 12px; }
+  .gs-foot { right: 12px; bottom: 12px; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: flex-end; }
+}
+@media (max-width: 700px) {
+  #scoreboard { padding: 8px; }
+  .sbt { display: block; overflow-x: auto; white-space: nowrap; }
+  .sbt th, .sbt td { padding: 5px 6px; }
+  .player-card { top: 10px; right: 10px; max-width: calc(100vw - 20px); flex-wrap: wrap; }
+  .back { left: 10px; bottom: 10px; }
+  .lobby { padding: 12px; }
+  .hdr { font-size: clamp(20px, 6vw, 30px); letter-spacing: clamp(1px, 1vw, 6px); overflow-wrap: anywhere; }
+}
+@media (max-height: 560px) {
+  #scoreboard { max-height: calc(100vh - 12px); }
+  .menu-left { padding-top: 12px; }
+  .brief h1 { margin: 4px 0 8px; }
+  .brief p { line-height: 1.5; margin-bottom: 8px; }
+}
