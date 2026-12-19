@@ -204,7 +204,8 @@ export class HUD {
     const sc = $('scope');
     if (scoped) { sc.classList.remove('hidden'); sc.className = scoped; }
     else sc.classList.add('hidden');
-    const awp=w?.id==='awp'&&scoped==='sniper';
+    const awp=ws.factoryScope&&scoped==='sniper';
+    if(awp)sc.querySelector('.awpPower').textContent=`极夜  /  ${ws.zoomPower.toFixed(1)}×`;
     sc.classList.toggle('heavyGlass',awp);sc.classList.toggle('unsteady',awp&&ws.currentSpread()>.045);
     $('hitmarker').classList.toggle('awpConfirmed',game.awpMark>game.time);
     // 命中
@@ -241,7 +242,7 @@ export class HUD {
       if (canNight(game)) eq += `<span>[${game.bindLabel('nvg')}] 夜视仪 · ${game.nvg ? (scoped==='thermal'?'热像优先':'开'):'关'}</span>`;
       const s=w.stats;
       if(!ws.bladeEquipped){
-        if(ws.factoryScope)eq+=`<span>[${game.bindLabel('changeOptic')}] ${ws.zoomPower}× · 变倍</span>`;
+        if(ws.adjustable)eq+=`<span>[${game.bindLabel('melee')}] / 滚轮 · ${ws.zoomPower}×</span>`;
         else if(s.altOptic)eq+=`<span>[${game.bindLabel('changeOptic')}] ${ws.zoomPower}× · 换镜</span>`;
         if(w.lamp)eq+=`<span>[${game.bindLabel('light')}] 枪灯 · ${w.lightOn?'开':'关'}</span>`;
         if(s.bipod)eq+=`<span>脚架 · ${w.braced?'已展开':'蹲卧静止展开'}</span>`;

@@ -1,3 +1,4 @@
+import {encodeKit,decodeKit} from './kitCode.js';
 import {store} from './storage.js';
 import {workbench} from './workbench.js';
 import { consolePanel } from './orders.js';
@@ -22,11 +23,11 @@ const DIFF_NAMES = ['新兵', '正规军', '老兵'];
 // AI 强度档位：-1 是混合（每个 AI 随机水平）
 const AI_LEVELS = [
   [-1,'Off 关闭','不生成 AI，保留人数设置，仅限真人或独自探索。'],
-  [0,'Min 入门','反应慢，活动范围较小，偶尔进屋巡查，不使用战略支援。'],
-  [1,'Med 标准','会搜索房间和短时蹲守，偶尔翻窗，投掷失误较多。'],
-  [2,'High 进阶','更快发现目标，主动攀登屋顶，尝试操作定点设施。'],
-  [3,'Max 精英','更频繁地换层和利用高处，反应敏捷，会花积分呼叫支援。'],
-  [4,'Ultra 极限','反应最快，擅长复杂路线、固定设施与高处观察，投掷仍可能失误。'],
+  [0,'Min 入门','基础反应 660 ms · 瞄准 560 ms · 转向上限 105°/秒，适合练习。'],
+  [1,'Med 标准','基础反应 460 ms · 瞄准 390 ms · 转向上限 145°/秒，巡查与搜索。'],
+  [2,'High 进阶','基础反应 340 ms · 瞄准 280 ms · 转向上限 195°/秒，会利用楼层和固定设施。'],
+  [3,'Max 精英','基础反应 250 ms · 瞄准 210 ms · 转向上限 245°/秒，会使用战略支援。'],
+  [4,'Ultra 极限','基础反应 190 ms · 瞄准 160 ms · 转向上限 295°/秒，仍受武器举枪时间和视线限制。'],
 ];
 const aiHelp = v => (AI_LEVELS.find(x=>x[0]===Number(v)) || AI_LEVELS[2])[2];
 const aiLevelName = v => (AI_LEVELS.find(x => String(x[0]) === String(v)) || AI_LEVELS[1])[1];
@@ -356,7 +357,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.2.1 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.2.5 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r, '[data-a]', el => {
       const a = el.dataset.a;
@@ -373,7 +374,7 @@ export class Menu {
   showCampaign() {
     this.setCam('lobby');
     const best = this.game.profile.campaignBest;
-    const diffDesc = ['敌人反应迟缓，你能承受更多伤害。适合初次体验。', '标准的战斗体验，需要合理利用掩体。', '敌人致命而精准，每一次暴露都可能是最后一次。'];
+    const diffDesc = ['敌人反应和转向较慢。适合初次体验。', '标准的战斗体验，需要合理利用掩体。', '敌人反应更快，更善于追踪移动目标。'];
     const r = this.render(`
       <div class="brief">
         <div class="op">行动代号</div>
@@ -791,7 +792,7 @@ export class Menu {
     const streaks = P.streaks.map(id => KILLSTREAKS.find(k => k.id === id));
     const r = this.render(`
       <div class="loadout">
-        <div class="hdr">武器装备<small>自定义配装 · ${P.selClass === ci ? '当前使用中' : '未装备'}</small></div>
+        <div class="hdr">武器装备<small>自定义配装 · ${P.selClass === ci ? '当前使用中' : '未装备'}</small> <button class="btn small" data-a="shareKit">改枪码 · 导入 / 导出</button></div>
         <div style="display:flex;gap:24px;margin-top:26px;flex:1;min-height:0">
           <div class="classes">${P.classes.map((k, i) => `<div class="cls ${i === ci ? 'sel' : ''}" data-i="${i}">${esc(k.name)}${i === P.selClass ? ' <span style="color:var(--acc)">●</span>' : ''}<small>${WEAPONS[k.primary].name} · ${WEAPONS[k.secondary].name}</small></div>`).join('')}
             <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">
@@ -815,6 +816,7 @@ export class Menu {
         <button class="btn ghost back" data-a="back">返回</button>
       </div>`, 'dim', 'loadout');
     this.on(r, '[data-a=applyKit]',()=>this.closeFieldKit(true));
+    this.on(r,'[data-a=shareKit]',()=>this.shareKit(ci));
     this.on(r, '.cls', el => { this.selClass = +el.dataset.i; this.showLoadouts(); });
     this.on(r, '[data-a=equip]', () => { P.selClass = ci; this.game.saveProfile(); this.showLoadouts(); });
     this.on(r, '[data-a=rename]', () => { const n = prompt('配装名称', c.name); if (n && n.trim()) { c.name = n.trim().slice(0, 12); this.game.saveProfile(); this.showLoadouts(); } });
@@ -839,6 +841,33 @@ export class Menu {
     this._pickerClose = close;
     d.querySelector('[data-a=pback]').addEventListener('click', close);
     return d;
+  }
+  shareKit(ci){
+    const g=this.game,c=g.profile.classes[ci];
+    const d=this.picker('改枪码',`目标：第 ${ci+1} 套 · ${esc(c.name)}　｜　包含主副武器、配件、迷彩、刀、装备与技能`,
+      `<div style="max-width:680px;display:grid;gap:14px;margin-top:24px">
+        <button class="btn small" data-export>复制当前配装码</button>
+        <textarea maxlength="4096" spellcheck="false" style="height:128px;padding:14px;color:white;background:#121c22;border:1px solid #567;resize:vertical;word-break:break-all;user-select:text" placeholder="粘贴改枪码，预览后再替换"></textarea>
+        <div role="status" style="color:#c6e8ee;line-height:1.6">只替换当前选中的一套，不影响等级或其他配装。</div>
+        <button class="btn" data-import disabled>确认替换第 ${ci+1} 套</button></div>`);
+    const area=d.querySelector('textarea'),note=d.querySelector('[role=status]'),apply=d.querySelector('[data-import]');
+    area.oninput=()=>{
+      apply.disabled=true;
+      try{
+        const v=decodeKit(area.value);note.textContent=`${v.name} · ${WEAPONS[v.primary].name} + ${WEAPONS[v.secondary].name} · ${Object.keys(v.patt).length+Object.keys(v.satt).length} 件配件`;
+        apply.disabled=false;
+      }catch{note.textContent='请粘贴完整且兼容的 MF1 改枪码。现有配装未改变。';}
+    };
+    d.querySelector('[data-export]').onclick=async()=>{
+      area.value=encodeKit(c);area.select();apply.disabled=true;
+      try{await navigator.clipboard.writeText(area.value);note.textContent='已复制，可直接发给其他玩家。';}
+      catch{note.textContent='已选中改枪码，请按 Ctrl+C 复制。';}
+    };
+    apply.onclick=()=>{
+      let v;try{v=decodeKit(area.value);}catch{area.oninput();return;}
+      g.profile.classes[ci]=v;g.saveProfile();this._pickerClose();this.showLoadouts();
+    };
+    area.focus();
   }
   pickWeapon(ci,slot) { openLocker(this,ci,slot); }
   pickSimple(ci, kind) {
@@ -913,6 +942,10 @@ export class Menu {
     const r = this.render(`
       <div class="settings">
         <div class="hdr" style="margin-bottom:20px">设置<small>画面 · 操作 · 音频</small></div>
+        <div class="set-row"><span>全屏模式</span><button class="btn ghost small" data-a="fullscreen">${document.fullscreenElement?'退出全屏':'进入全屏'}</button></div>
+        <div class="qualityNote" data-full-note>请允许浏览器锁定 Esc，用于暂停和返回。长按 Esc 仍可紧急退出。</div>
+        ${tog('quiet','免打扰模式')}
+        <div class="qualityNote">隐藏战斗弹窗、击杀播报与方向提示。系统通知请开启 Windows「请勿打扰」。<br><span data-osd></span></div>
         <div class="set-row"><span>按键设置</span><button class="btn ghost small" data-a="keybinds">自定义键位…</button></div>
         <div class="set-row gradeRow"><span>画面质量</span><div class="seg" data-q="1">${PRESETS.map(q => `<div data-v="${q.id}" class="${S.quality === q.id ? 'sel' : ''}">${q.name}</div>`).join('')}</div></div>
         <div class="qualityNote">${qualityLabel(S.quality)}</div>
@@ -929,6 +962,7 @@ export class Menu {
         ${rng('adsSens', '开镜灵敏度倍率', 0.3, 1.5, 0.05, fmts.adsSens)}
         ${rng('volume', '主音量', 0, 1, 0.01, fmts.volume)}
         <div class="set-row"><span>瞄准方式</span><div class="seg" data-t="toggleAim"><div data-v="0" class="${S.toggleAim?'':'sel'}">长按瞄准</div><div data-v="1" class="${S.toggleAim?'sel':''}">切换瞄准</div></div></div>
+        <div class="qualityNote">可变倍镜开镜后：近战键（默认 V）循环倍率，滚轮上推放大、下拉缩小。B 切换独立副镜。</div>
         ${tog('invertY', '反转 Y 轴')}
         ${tog('voice', '语音播报')}
         <div class="set-row"><span>播报音色</span><div class="voiceSelect"><select aria-label="播报音色" data-bank><option value="field">前线 · 沉稳男声</option><option value="tower">塔台 · 清晰女声</option></select><button type="button" class="btn ghost small" data-listen>试听</button></div></div>
@@ -936,7 +970,7 @@ export class Menu {
         ${tog('showFps', '显示帧数')}
         ${tog('damageNumbers', '伤害数字')}
         <div style="font-size:11px;color:#777;margin-top:8px">阴影、过滤和泛光立即生效。天气密度在换图后生效，纹理分辨率在刷新页面后生效。</div>
-        <div style="margin-top:24px;display:flex;gap:12px"><button class="btn" data-a="back">返回</button><button class="btn ghost small" data-a="resetp">重置存档</button></div>
+        <div style="margin-top:24px;display:flex;gap:12px"><button class="btn" data-a="back">返回</button><button class="btn ghost small" data-a="resetp">重置存档</button></div><div class="qualityNote">${store.status}</div>
       </div>`, inGame ? 'solid' : 'dim', 'settings');
     r.querySelectorAll('input[type=range]').forEach(inp => inp.addEventListener('input', () => {
       const k = inp.dataset.k; S[k] = +inp.value;
@@ -964,9 +998,25 @@ export class Menu {
     r.querySelector('[data-setting="frameLimit"]').addEventListener('change', e => {
       S.frameLimit = Number(e.target.value) || 0; this.game._lastRenderedAt = 0; this.game.saveSettings();
     });
+    this.on(r,'[data-a=fullscreen]',async()=>{
+      try{
+        if(document.fullscreenElement)await document.exitFullscreen();
+        else {
+          await document.documentElement.requestFullscreen({navigationUI:'hide'});
+          try{
+            await navigator.keyboard.lock(['Escape']);
+            r.querySelector('[data-full-note]').textContent='短按 Esc 暂停或返回，使用这里的按钮退出全屏。';
+          }catch{
+            r.querySelector('[data-full-note]').textContent='未获键盘锁定权限。请允许此站点锁定键盘，或退出网页全屏后按 F11。';
+          }
+        }
+      }catch{r.querySelector('[data-full-note]').textContent='浏览器拒绝了全屏请求，请按 F11。';}
+    });
     r.querySelectorAll('.seg[data-t]').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
       const k = sg.dataset.t; S[k] = d.dataset.v === '1';
       sg.querySelectorAll('div').forEach(x => x.classList.toggle('sel', x === d));
+      if(k==='quiet'){r.querySelector('[data-osd]').textContent='';this.game.applyQuiet();}
+      if(k==='toggleAim')this.game.player?.ws?.clearZoom();
       if (k === 'voice') {audio.voice=S[k];if(!audio.voice)audio.stopVoice();}
       if (k === 'showFps') { const f = document.getElementById('fps'); if (f) f.classList.toggle('hidden', !S[k]); }
       if (k === 'damageNumbers' && !S[k]) this.game.hud.clearDamageNumbers();
@@ -978,7 +1028,7 @@ export class Menu {
       this.game.saveSettings(); this.game.applyQuality();
     }));
     this.on(r, '[data-a=keybinds]', () => this.showKeybinds(from));
-    this.on(r, '[data-a=resetp]', () => { if (confirm('确定要重置所有配装与经验值吗？')) { store.removeItem('mf_profile'); location.reload(); } });
+    this.on(r, '[data-a=resetp]', async () => { if (confirm('确定要重置所有配装与经验值吗？')) { store.removeItem('mf_profile'); if(await store.flush())location.reload(); } });
   }
 
   // ---------------- 自定义键位 ----------------

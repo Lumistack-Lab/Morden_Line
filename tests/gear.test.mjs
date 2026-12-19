@@ -20,11 +20,13 @@ test('reload signatures vary by feed; insertion is not the same event as cycling
  const ws={w,state:'reload',stateT:1.8,stateDur:2,game:{audio:{reload(){}}},reloadStage:0};
  motion.advanceReload(ws,{});assert.equal(w.mag,8);assert.equal(w.reserve,0);assert.equal(ws.state,'reload');ws.stateT=2.1;motion.advanceReload(ws,{});assert.equal(w.mag,8);assert.equal(ws.state,'idle');
 });
-test('hold or toggle aim stays up through the bolt cycle; B changes magnification',()=>{
+test('aim and zoom are independent, variable zoom clamps the wheel',()=>{
  const ws=Object.assign(Object.create(WeaponSystem.prototype),{slots:[{id:'awp',stats:{zoom:6},info:{optic:'sniper'}}],cur:0,game:{settings:{},audio:{click(){}}},cycleT:1,state:'idle'});
- assert.ok(ws.aimInput({ads:true}));assert.equal(ws.zoomPower,3.2);assert.ok(ws.toggleOptic());assert.equal(ws.zoomPower,8);assert.ok(!ws.aimInput({}));
- for(const id of ['awp','m4']){ws.w.id=id;ws.game.settings.toggleAim=true;assert.ok(ws.aimInput({adsPressed:true}));assert.ok(ws.aimInput({}));assert.ok(!ws.aimInput({adsPressed:true}));}
-
+ assert.ok(ws.aimInput({ads:true}));assert.equal(ws.zoomPower,3.2);assert.ok(!ws.adjustZoom(1));
+ ws.adsT=1;assert.ok(ws.adjustZoom(0));assert.equal(ws.zoomPower,8);ws.adjustZoom(-1);assert.equal(ws.zoomPower,3.2);
+ ws.w.att={optic:'OPT-09'};ws.w.stats={zoom:10,altZoom:2.5,altOptic:'sniper'};
+ ws.adjustZoom(-1);assert.ok(ws.zoomPower<10&&ws.zoomPower>2.5);for(let i=0;i<20;i++)ws.adjustZoom(-1);assert.equal(ws.zoomPower,2.5);
+ ws.w.id='m4';assert.ok(ws.aimInput({ads:true}));assert.ok(!ws.aimInput({}));ws.game.settings.toggleAim=true;assert.ok(ws.aimInput({adsPressed:true}));assert.ok(ws.aimInput({}));assert.ok(!ws.aimInput({adsPressed:true}));
 });
 
 import {NetPlayer} from '../js/netplayer.js';

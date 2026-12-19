@@ -12,12 +12,15 @@ test('改装倍率与夜视夹镜可反复切换，原配 AWP 的双段模式不
     const stats=computeStats(id,{optic});
     const ws=Object.assign(Object.create(WeaponSystem.prototype),{slots:[{stats,id,att:{optic},info:{optic:stats.optic}}],cur:0,state:'idle',game:{audio:{click(){}}}});
     assert.equal(ws.zoomPower,z);assert.ok(ws.aimInput({ads:true}));
-    assert.ok(ws.toggleOptic());assert.equal(ws.viewOptic,mode);assert.equal(ws.zoomPower,z2);
-    assert.ok(ws.toggleOptic());assert.equal(ws.zoomPower,z);
+    ws.adsT=1;
+    if(z!==z2){assert.ok(!ws.toggleOptic());assert.ok(ws.adjustZoom(0));}else assert.ok(ws.toggleOptic());
+    assert.equal(ws.viewOptic,mode);assert.equal(ws.zoomPower,z2);
+    if(z!==z2){for(let i=0;i<16;i++)ws.adjustZoom(1);}else assert.ok(ws.toggleOptic());
+    assert.equal(ws.zoomPower,z);
   }
   assert.equal(sanitizeBinds({reload:'KeyB'}).changeOptic,'');
   assert.equal(sanitizeBinds({reload:'KeyL'}).light,'');
-  assert.equal(Object.keys(normalizeKit('m4',{optic:'OPT-06',ammo:'AMM-04',muzzle:'MZL-03',stock:'heavy',under:'UB-01',rear:'rubber'})).length,5);
+  assert.equal(Object.keys(normalizeKit('m4',{optic:'OPT-06',ammo:'AMM-04',muzzle:'MZL-03',stock:'heavy',under:'UB-01',rear:'rubber'})).length,6);
 });
 
 test('红外仅在夜视下显示；脚架在移动、悬空、贴墙时收拢',()=>{

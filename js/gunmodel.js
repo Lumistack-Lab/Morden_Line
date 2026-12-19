@@ -232,6 +232,18 @@ function buildGunInner(weaponId, view, camo, opts) {
   }
 
   // ---------- 长枪 ----------
+  const is95=weaponId==='qbz95'||weaponId==='qbb95';
+  // Bevelled side profiles in the Z/Y plane. Keep indexed buffers for distant material batches.
+  function shell(name,outline,width,material,parent=root){
+    const key=name+':'+width+':'+outline.join(';')+':'+low;
+    if(!geoCache.has(key)){
+      const shape=new THREE.Shape(outline.map(([z,y])=>new THREE.Vector2(-z,y)));
+      const geo=new THREE.ExtrudeGeometry(shape,{depth:width,bevelEnabled:!low,bevelThickness:.002,bevelSize:.002,bevelSegments:2});
+      geo.translate(0,0,-width/2);geo.rotateY(Math.PI/2);
+      geo.setIndex(Array.from({length:geo.attributes.position.count},(_,i)=>i));geoCache.set(key,geo);
+    }
+    add(geoCache.get(key),material,0,0,0,0,0,0,parent).name=name;
+  }
   const recv = M.recv, hand = M.hand;
   const bullpup = !!M.bullpup;          // 无托：握把前移、弹匣移到握把后方
   const topMag = M.mag === 'top';       // P90 顶置弹匣
@@ -273,8 +285,15 @@ function buildGunInner(weaponId, view, camo, opts) {
   // 护木
   const hz0 = zFront, hz1 = zFront - hand;
   const handH = M.color === 'wood' ? 0.05 : 0.06;
-  add(bgeo(0.056, handH, hand), furn, 0, 0.03, (hz0 + hz1) / 2);
-  if (!low) {
+  if(is95){
+    shell('95-hand',[[hz0+.034,.061],[hz1+.022,.061],[hz1,.044],[hz1,.012],[hz1+.034,-.008],[hz0+.02,-.014]],.057,furn);
+    for(const side of [-1,1]){
+      for(let i=0;i<7;i++)det(bgeo(.003,.013,.014),dark,side*.031,.041,hz0-.026-i*hand*.115,.22);
+      for(let i=0;i<8;i++)det(bgeo(.004,.021,.005),body,side*.031,.007,hz0-.018-i*hand*.105,-.16);
+    }
+    add(bgeo(.054,.048,.013),metal,0,.03,hz1);
+  }else add(bgeo(0.056, handH, hand), furn, 0, 0.03, (hz0 + hz1) / 2);
+  if (!low && !is95) {
     if (M.color !== 'wood') {
       for (let i = 0; i < 4; i++) add(bgeo(0.058, 0.006, 0.03), metal, 0, 0.03 + (i % 2 ? -0.012 : 0.012), hz0 - 0.03 - i * (hand / 4.5));
       // M-LOK 槽：两侧与底部各开一组，用深色内衬表现
@@ -385,7 +404,7 @@ function buildGunInner(weaponId, view, camo, opts) {
   const optic = att.optic;
   const opticLift = topMag ? 0.05 : 0; // P90 的顶置弹匣把瞄具整体抬高
   const sightY = railY + 0.035 + opticLift;
-  if (!optic) {
+  if (!optic && !is95) {
     const fy = railY + 0.006 + opticLift, py = railY + 0.02 + opticLift;
     add(bgeo(0.02, 0.012, 0.012), metal, 0, fy, hz1 + 0.02);                 // 准星座
     add(bgeo(0.004, 0.035, 0.006), steel, 0, py, hz1 + 0.02);                // 准星柱
@@ -398,7 +417,24 @@ function buildGunInner(weaponId, view, camo, opts) {
     calibrateIron(root, info, py + 0.018, zRear - 0.02, py + 0.0175, hz1 + 0.02, zRear + 0.13);
   }
   // 提把：95 式 / 95 班机的标志性造型
-  if (M.carry) {
+  if(is95){
+    const front=hz1+.064,back=.015,roof=optic?.077:.114;
+    shell('95-bridge',[[front-.031,.06],[front+.01,roof],[back-.033,roof],[back,.06],[back-.032,.06],[back-.05,roof-.014],[front+.03,roof-.014],[front+.004,.06]],.032,furn);
+    if(!optic){
+      add(bgeo(.021,.011,.1),dark,0,.076,-.16);
+      add(cgeo(.008,.008,.028,12),steel,0,.087,-.17,0,Math.PI/2);
+      for(const s of [-1,1]){
+        add(bgeo(.005,.026,.021),metal,s*.013,roof+.01,back-.047);
+        add(bgeo(.005,.027,.011),dark,s*.012,roof+.01,front+.016);
+      }
+      add(bgeo(.003,.017,.005),steel,0,roof+.009,front+.016);
+      calibrateIron(root,info,roof+.018,back-.047,roof+.018,front+.016,zRear+.12);
+    }
+    if(weaponId==='qbb95')for(const s of [-1,1]){
+      add(cgeo(.006,.006,.176,10),dark,s*.039,-.033,hz1-.014,-.38,s*.08);
+      add(bgeo(.02,.01,.026),metal,s*.046,-.065,hz1+.067);
+    }
+  }else if (M.carry) {
     const cy = railY + 0.032;
     const cf = hz1 + 0.02;                       // 提把前端（护木前部上方）
     const cb = zFront + recv * 0.3;              // 提把后端（机匣前段，给瞄具留位置）
@@ -473,6 +509,15 @@ function buildGunInner(weaponId, view, camo, opts) {
     info.sight.set(0, sightY + 0.005, oz + 0.14);
   } else if (optic === 'sniper') {
     const sy = sightY + 0.018;
+    if(weaponId==='awp'&&!parts.optic){
+      add(cgeo(.03,.03,.049,SEG),dark,0,sy,oz-.204);
+      add(cgeo(.024,.024,.045,SEG),mat('rubber'),0,sy,oz+.157);
+      add(new THREE.CircleGeometry(.0215,SEG),mat('lensDark'),0,sy,oz+.18);
+      for(let i=0;i<6;i++)det(cgeo(.025,.025,.003,SEG),steel,0,sy,oz+.137+i*.006);
+      for(const s of [-1,1])add(cgeo(.012,.012,.021,SEG),dark,.02*s,sy,oz,0,Math.PI/2);
+      add(cgeo(.021,.021,.007,SEG),steel,0,sy+.041,oz,Math.PI/2);
+      add(bgeo(.007,.008,.006),mat('brass'),0,sy+.024,oz+.137);
+    }
     add(bgeo(0.02, 0.03, 0.02), metal, 0, railY + 0.02 + opticLift, oz - 0.06);
     add(bgeo(0.02, 0.03, 0.02), metal, 0, railY + 0.02 + opticLift, oz + 0.06);
     add(cgeo(0.016, 0.016, 0.26, SEG), metal, 0, sy, oz);
@@ -548,6 +593,12 @@ function buildGunInner(weaponId, view, camo, opts) {
     det(bgeo(0.03, 0.014, 0.07), dark, 0, -L + 0.004, 0, tilt, 0, 0, magG);              // 底板
     det(bgeo(0.004, L * 0.55, 0.018), steel, 0.0135, -L * 0.52, 0, tilt, 0, 0, magG);    // 侧面加强筋
     det(bgeo(0.004, 0.008, 0.02), dark, 0.0145, -L * 0.18, 0, tilt, 0, 0, magG);         // 观察孔
+  } else if (is95 && M.mag==='curved') {
+    const L=.153*ext;
+    shell('95-feed',[[.032,.004],[-.031,.004],[-.027,-L*.46],[-.041,-L*.9],[.018,-L],[.036,-L*.53]],.029,mm,magG);
+    for(const side of [-1,1])for(let i=0;i<3;i++)det(bgeo(.003,L*.69,.005),dark,.017*side,-L*.49,-.019+i*.018,.08,0,0,magG);
+    add(bgeo(.035,.011,.065),dark,0,-L*.955,-.011,.24,0,0,magG);
+    if(att.mag==='fast')add(bgeo(.03,L,.06),mm,.036,-L*.5,0,.06,0,0,magG);
   } else if (M.mag === 'curved' || M.mag === 'curved_small') {
     const n = Math.round((M.mag === 'curved_small' ? 4 : 5) * ext);
     const seg = 0.04;
@@ -583,7 +634,17 @@ function buildGunInner(weaponId, view, camo, opts) {
   // 枪托
   const st = att.stock || null;
   const sz = zRear;
-  if (bullpup) {
+  if(is95){
+    shell('95-shell',[[.012,.059],[.096,.071],[.219,.067],[.237,.05],[.237,-.047],[.212,-.045],[.181,-.017],[.102,-.017],[.062,-.03],[.01,-.013]],.054,furn);
+    add(bgeo(.059,.111,.014),mat('rubber'),0,.009,.242,-.045);
+    add(bgeo(.047,.009,.152),body,0,.073,.139);
+    for(const s of [-1,1]){
+      add(bgeo(.004,.019,.071),dark,.03*s,.038,.117);
+      det(bgeo(.005,.009,.05),steel,.031*s,.035,.123);
+      for(const z of [.033,.19,.218])det(cgeo(.004,.004,.006,12),metal,.03*s,.01,z,0,Math.PI/2);
+      for(let i=0;i<6;i++)det(bgeo(.003,.004,.017),dark,.03*s,-.024+i*.012,.224);
+    }
+  }else if (bullpup) {
     // 无托布局：机匣直接延伸成一体式枪托
     add(bgeo(0.05, 0.075, 0.15), furn, 0, 0.025, sz + 0.085);
     add(bgeo(0.054, 0.1, 0.02), mat('rubber'), 0, 0.012, sz + 0.17);

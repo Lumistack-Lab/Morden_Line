@@ -71,3 +71,8 @@ for(const text of ['/','', 'help','/help','/help weapon']) {
     submit('/god on');assert.equal(g.manualGod,true);assert.equal(g.paused,false);
   });
 }
+
+test('space confirms death map deployment once, without jumping',t=>{
+ const {g,key}=setup(t);g.dead=true;g.player.alive=false;g.mode.respawns=[{e:g.player}];g.openTacMap();key('Space');
+ assert.equal(g.tacOpen,false);assert.equal(g.input.pressed.deploy,true);assert.ok(!g.input.pressed.Space);
+});

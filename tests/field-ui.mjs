@@ -51,6 +51,10 @@ try{
  await page.locator('[data-bay=optic]').click();await page.locator('[data-part]:not([disabled])').first().click();
  await page.locator('[data-save-kit]').click();assert.ok(await page.evaluate(()=>game.profile.classes[game.menu.selClass].patt.optic));
  await page.evaluate(()=>game.menu.showSettings('main'));
+ await page.locator('[data-a=fullscreen]').click({timeout:4000});await page.waitForFunction(()=>!!document.fullscreenElement,null,{timeout:3500});
+ await page.locator('[data-a=fullscreen]').click();await page.waitForFunction(()=>!document.fullscreenElement);
+ await page.locator('[data-t=quiet] [data-v="1"]').click({timeout:3000});
+ assert.ok(await page.evaluate(()=>getComputedStyle(document.getElementById('popups')).display==='none'));
  await page.locator('[data-t=toggleAim] [data-v="1"]').click();
  await page.evaluate(()=>speechSynthesis.getVoices());await page.waitForTimeout(350);
  const voices=await page.evaluate(()=>speechSynthesis.getVoices().filter(v=>v.lang.startsWith('zh')).map(v=>v.name));
@@ -113,7 +117,7 @@ try{
        if(gl.getError()!==gl.NO_ERROR)throw Error('GL '+item.id);
      };
      checkGlass();optics++;
-     if(w.w.stats.altOptic){step({ads:true,changeOptic:true});step({ads:true});checkGlass();alternates++;}
+     if(w.w.stats.altOptic){const prev=w.zoomPower;step(w.adjustable?{ads:true,zoomStep:0}:{ads:true,changeOptic:true});step({ads:true});checkGlass();if(w.adjustable&&prev===w.zoomPower)throw Error('变倍无效');alternates++;}
    }
    equip('m4',{under:'UB-05',laser:'IL-05',optic:'OPT-06'});step({lightPressed:true,crouchPressed:true});for(let i=0;i<26;i++)step();
    const lamp=w.w.lamp,devices=lamp.visible && w.w.braced && w.w.fold>.91;
@@ -143,13 +147,20 @@ try{
    step({blade:true});for(let j=0;j<17;j++)step();step({fire:true});const knife=w.knifeRig.visible&&!w.holder.visible&&w.state==='melee';
    for(let j=0;j<40;j++)step();step({slot1:true});for(let j=0;j<36;j++)step();
    g.settings.toggleAim=true;const result=order(g,'/weapon awp');for(let j=0;j<32;j++)step();step({adsPressed:true});advance(60);const scope=[g.scopeState,w.zoomPower];
-   step({changeOptic:true});step();scope.push(w.zoomPower);step({fire:true,firePressed:true});const cycle=w.cycleT;advance(8);if(g.scopeState!=='sniper'||w.adsT<.99)throw Error('开火退镜');g.settings.toggleAim=false;
+   g.input.wheel=-1;const focus=g.snapshotInput();if(focus.swapPressed||focus.zoomStep!==1)throw Error('wheel conflict');
+   step(focus);g.input.wheel=1;step(g.snapshotInput());g.input.pressed.KeyV=true;const keyZoom=g.snapshotInput();if(keyZoom.meleePressed||keyZoom.zoomStep!==0)throw Error('V conflict');step(keyZoom);step();scope.push(w.zoomPower);step({fire:true,firePressed:true});const cycle=w.cycleT;advance(8);if(g.scopeState!=='sniper'||w.adsT<.99)throw Error('开火退镜');g.settings.toggleAim=false;
    for(let j=0;j<112;j++)step();step({reloadPressed:true});for(let j=0;j<50;j++)step();const hand=w.w.rig.active;for(let j=0;j<260;j++)step();const reloaded=w.w.mag===w.w.stats.mag;
    p.lethal={id:'frag',name:'破片',count:2,max:2};step({lethalPressed:true});step({fire:true,firePressed:true});for(let j=0;j<40;j++)step({fire:true});
    const pin=document.querySelector('#pinTimer b').textContent,arc=g.throwArc.points;step();const fuse=g.projectiles.at(-1)?.fuse;
    const start=p.pos.clone();order(g,'/gamemode spectator');for(let j=0;j<25;j++)step({fwd:true});const flew=p.pos.distanceTo(start)>1;order(g,'/gamemode survival');const returned=p.pos.distanceTo(start)<.001;
    const mode=g.mode;g.mode={...mode,isNet:true,update(){this.calls=(this.calls||0)+1;}};g.paused=true;g._pendingFrameDt=.04;g.input.keys.KeyW=true;const old=p.pos.clone();g.frame();
    const suspended=g.mode.calls===1&&p.pos.distanceTo(old)===0;g.mode=mode;g.paused=false;
+   p.takeDamage(99999,{attacker:p,weapon:'test'});advance(550);if(p.alive)throw Error('timed respawn');
+   g.openTacMap();g.deployLayer='roof';g.pickRedeploy(roof.x,roof.z);if(!g.redeployAt)throw Error('missing marker');
+   window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}));g.update(.016,g.snapshotInput());
+   if(g.tacOpen||!p.alive||g.redeployAt||Math.abs(p.pos.y-roof.y)>.2)throw Error('map deployment');
+   if(!order(g,'/summon enemy 2').ok||g.bots.length<2||!order(g,'/points 5000').ok||!order(g,'/score 50').ok||g.mode.balance()!==5000)throw Error('commands');
+   advance(240);if(g.bots.some(b=>!Number.isFinite(b.pos.x+b.yaw+b.pitch+b.hp)))throw Error('AI movement');
    return {speeds,optics,alternates,devices,hints,stowed,sprintFire,twin,pair,aux,night,roof,inside,knife,order:result.ok,scope,cycle,hand,reloaded,pin,arc,fuse,flew,returned,suspended};
  });
  console.log('scene checks',gameplay);
@@ -157,7 +168,7 @@ try{
  assert.ok(gameplay.speeds[0][2]>gameplay.speeds[1][2] && gameplay.speeds[1][2]>gameplay.speeds[2][2]);
  for(const name of ['devices','stowed','sprintFire','twin','pair','aux','night','knife','order','hand','reloaded','flew','returned','suspended'])assert.ok(gameplay[name],name);
  assert.ok(gameplay.roof.y>gameplay.inside.y);assert.deepEqual(gameplay.scope,['sniper',3.2,8]);assert.ok(gameplay.cycle>0 &&gameplay.arc>1 && gameplay.fuse<3 && gameplay.pin.length>2);
- await page.keyboard.press('Slash');assert.equal(await page.evaluate(()=>game.menu.screen),'orders');await page.locator('.ops input').fill('/kit');await page.locator('.ops input').press('Enter');assert.equal(await page.evaluate(()=>game.menu.screen),'loadout');await page.locator('[data-a=applyKit]').click({timeout:5000});assert.equal(await page.evaluate(()=>game.editingKit),false);
+ await page.keyboard.press('Slash');assert.equal(await page.evaluate(()=>game.menu.screen),'orders');await page.locator('.ops input').fill('/kit');await page.locator('.ops input').press('Enter');assert.equal(await page.evaluate(()=>game.menu.screen),'loadout');await page.waitForFunction(()=>!document.pointerLockElement,null,{timeout:2500});await page.locator('[data-a=applyKit]').click({timeout:5000});assert.equal(await page.evaluate(()=>game.editingKit),false);
  assert.match(gameplay.hints,/枪灯/);assert.match(gameplay.hints,/脚架/);
  assert.deepEqual(errors,[]);
 }finally {console.log('browser errors:',errors.slice(0,4));await browser.close()}

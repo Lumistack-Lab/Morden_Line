@@ -554,3 +554,12 @@ html, body { position: fixed; inset: 0; }
 .bench-filter,.bench-help{flex:none}
 .bench-stage{min-height:0;overflow:hidden}
 @media(max-width:490px){#menu .bench{grid-template-rows:auto minmax(68px,20vh) minmax(0,1fr) auto auto}.bench-help{max-height:8vh;overflow:auto}}
+
+html.quiet :is(#popups,#announce,#killfeed,#supportFeed,#dmgDirs,#dmgNums,#alertEdge,#subtitles,#enemyName,#orderStatus,#markers){display:none!important}
+#deathScreen #respawnText{color:#e1ffe8;font-weight:700;text-shadow:0 2px 6px #000}
+
+.awpGrid,.awpPower,#scope.heavyGlass .scope-reticle{display:none}
+#scope.heavyGlass .scope-hole{width:88vmin;height:88vmin;border:1vmin solid #16191b;box-shadow:0 0 0 .22vmin #596467,0 0 0 1.35vmin #080b0d,0 0 0 220vmax black,inset 0 0 4vmin #071017c9}
+#scope.heavyGlass .awpGrid{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:87vmin;height:87vmin;filter:drop-shadow(0 0 .45px #fff9)}
+#scope.heavyGlass.unsteady .awpGrid{filter:blur(.65px)}
+#scope.heavyGlass .awpPower{display:block;position:absolute;top:calc(50% + 46vmin);left:50%;transform:translateX(-50%);color:#b3c8c8;font:600 1.45vmin monospace;letter-spacing:.24em}

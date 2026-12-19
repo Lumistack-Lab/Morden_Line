@@ -48,11 +48,23 @@ export class WeaponSystem {
   }
   get factoryScope(){return this.w?.id==='awp' && this.w.info.optic==='sniper' && !this.w.att?.optic;}
   get viewOptic(){return this.w?.alt ? this.w.stats.altOptic : this.w?.info.optic;}
+  get adjustable(){
+    const s=this.w?.stats;
+    return !this.bladeEquipped && (this.factoryScope || !!(s?.altZoom && s.altZoom!==s.zoom && (s.altOptic===this.w.info.optic || this.w.att?.optic==='OPT-06')));
+  }
+  adjustZoom(step){
+    if(!this.adjustable || !(this.adsT>.15) || this.state!=='idle')return false;
+    const w=this.w,lo=this.factoryScope?3.2:w.stats.altZoom,hi=this.factoryScope?8:w.stats.zoom;
+    const stages=this.factoryScope||w.att?.optic==='OPT-06'?[lo,hi]:[lo,...[2,3,4,6,8,10,12,15,16,20,24,28].filter(x=>x>lo&&x<hi),hi];
+    const i=stages.indexOf(this.zoomPower);
+    const next=stages[step===0?(i+1)%stages.length:clamp(i+Math.sign(step),0,stages.length-1)];
+    if(next===this.zoomPower)return false;
+    if(this.factoryScope)this.scopeStage=next===8?2:1;
+    else {w.focusZoom=next;w.alt=next===lo;}
+    this.game.audio.click(950+next*35,.035,.11);return true;
+  }
   toggleOptic(){
-    if(this.factoryScope && !this.bladeEquipped && this.state==='idle'){
-      this.scopeStage=this.scopeStage===2?1:2;
-      this.game.audio.click(this.scopeStage===2?1430:910,.045,.13);return true;
-    }
+    if(this.adjustable)return false;
     if(!this.w?.stats.altOptic || this.bladeEquipped || this.state!=='idle')return false;
     this.w.alt=!this.w.alt;this.scopeStage=0;
     this.game.audio.click(this.w.alt?850:1320,.05,.13);return true;
@@ -60,13 +72,14 @@ export class WeaponSystem {
   clearZoom(){this.aimLatched=false;this.mark=null;this.lockProgress=0;this.scopeStage=0;this.adsT=0;this.game.scopeState=null;}
   get zoomPower(){
     if(this.bladeEquipped)return 1;
+    if(!this.factoryScope && this.adjustable && this.w.focusZoom)return this.w.focusZoom;
     if(this.w?.alt)return this.w.stats.altZoom;
     if(this.factoryScope)return this.scopeStage===2?8:3.2;
     return this.w?.stats.zoom || 1;
   }
   aimInput(input){
     if(this.bladeEquipped || ['melee','throw','cook','use','switch','reload'].includes(this.state)){
-      this.aimLatched=false;return false;
+      this.scopeStage=0;this.aimLatched=false;return false;
     }
     if(!this.game.settings?.toggleAim){this.aimLatched=false;return !!input.ads;}
     if(input.adsPressed)this.aimLatched=!this.aimLatched;
@@ -245,7 +258,7 @@ export class WeaponSystem {
     }
     // 瞄准
     if(this.bladeEquipped && this.state==='idle' && (input.fire||input.firePressed))this.melee();
-    if(input.changeOptic && this.toggleOptic())game.hud.popup(`瞄具 · ${this.zoomPower}×`,'#b9e7e9');
+    if((input.zoomStep!=null && this.adjustZoom(input.zoomStep)) || (input.changeOptic && this.toggleOptic()))game.hud.popup(`瞄具 · ${this.zoomPower}×`,'#b9e7e9');
     if(input.lightPressed && w.lamp && !this.bladeEquipped) {w.lightOn=!w.lightOn;game.audio.click(720,.04,.1);}
     for(const slot of this.slots)slot.heat=Math.max(0,(slot.heat||0)-dt*.21);
     const wantAds=this.aimInput(input) && !sprinting;

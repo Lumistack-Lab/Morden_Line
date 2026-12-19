@@ -66,7 +66,7 @@ def build(args):
     for p in outputs:check(not p.exists(),f'Will not replace {p}')
     with tempfile.TemporaryDirectory(dir=args.scratch) as tmp:
         work=Path(tmp);stage=work/'payload';stage.mkdir();inputs={}
-        for name in ['index.html','style.css','server.mjs','package.json','package-lock.json','README.md','launch.cmd','launch.ps1']:
+        for name in ['index.html','style.css','server.mjs','package.json','package-lock.json','README.md','launch.cmd','launch.ps1','quiet.ps1']:
             inputs[name]=ROOT/name
         for folder in ['js','lib']:
             for src in (ROOT/folder).rglob('*'):

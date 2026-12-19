@@ -115,13 +115,12 @@ export function attachmentAllowed(weaponId, slot, att, selected) {
   return kitReason(weaponId,slot,att,selected ?? null) === '';
 }
 
-// 固定优先级：整套转换 > 弹种 > 独立部件。旧档、指令和工作台统一限制为五件。
+// 固定优先级：整套转换 > 弹种 > 独立部件。只检查槽位及互斥规则。
 const priority = ['kit','ammo',...Object.keys(SLOT_NAMES).filter(s => s !== 'kit' && s !== 'ammo')];
 export function normalizeKit(weaponId, att) {
   const out = {};
   if (!WEAPONS[weaponId] || !att || typeof att !== 'object' || Array.isArray(att)) return out;
   for (const slot of priority) {
-    if (Object.keys(out).length === 5) break;
     if (!Object.hasOwn(att,slot)) continue;
     const a = findAttachment(slot,keyOf(att[slot]));
     if (a && !kitReason(weaponId,slot,att[slot],out)) out[slot] = a.id;

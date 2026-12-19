@@ -2,17 +2,18 @@
 import * as THREE from 'three';
 import { startRide, advanceRide } from './traversal.js';
 import { createSoldierModel, animateSoldier, makeNameTag, applyFlashTex } from './soldier.js';
-import { computeStats, WEAPONS } from './data.js';
+import {carryFactor} from './field.js';
+import {armorFactor} from './devices.js';
+import { computeStats, WEAPONS, gearOf } from './data.js';
 import { fireHitscan, Projectile } from './combat.js';
 import { clamp, damp, rand, angleDiff, raySphere, rayAABB, spreadDir, DEG, pick } from './util.js';
 
+// Delays and motor control only: no extra damage, vision or movement stats.
 const DIFF = [
-  { react: 0.8, spread: 3.4, burst: [2, 4], pause: [0.6, 1.2], dmg: 0.55, view: 50, turn: 4 },
-  { react: 0.5, spread: 2.2, burst: [3, 6], pause: [0.35, 0.8], dmg: 0.8, view: 65, turn: 6 },
-  { react: 0.3, spread: 1.4, burst: [4, 8], pause: [0.2, 0.5], dmg: 1.0, view: 80, turn: 9 },
-  { react: 0.22, spread: 1.15, burst: [5, 9], pause: [0.17, 0.42], dmg: 1.05, view: 105, turn: 11 },
-  { react: 0.16, spread: 0.9, burst: [5, 11], pause: [0.13, 0.35], dmg: 1.1, view: 130, turn: 13 },
-];
+  [.66,.56,105,.23], [.46,.39,145,.18], [.34,.28,195,.15], [.25,.21,245,.12], [.19,.16,295,.10]
+].map(([react,aim,degrees,sample])=>({react,aim,turn:degrees*DEG,sample}));
+const helmet=gearOf('standard','helmet'),vest=gearOf('standard','vest');
+const jitter=(p,r)=>p.clone().add(new THREE.Vector3(rand(-r,r),0,rand(-r,r)));
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 let botId = 0;
@@ -29,6 +30,8 @@ export class Bot {
     this.weaponId = o.weaponId || 'ak';
     this.att = o.att || {};
     this.stats = computeStats(this.weaponId, this.att);
+    this.gearSpeed=helmet.mobility*vest.mobility;
+    this.reserve=this.stats.reserve;this.dmgT=99;this.kick=0;
     this.maxHp = o.hp || 100; this.hp = this.maxHp;
     this.pos = o.pos.clone(); this.vel = new THREE.Vector3();
     this.yaw = o.yaw || 0; this.pitch = 0;
@@ -46,8 +49,8 @@ export class Bot {
     this.strafeDir = Math.random() < 0.5 ? -1 : 1; this.strafeT = 0; this.wantCrouch = false; this.crouchT = 0;
     this.stunT = 0; this.flashT = 0; this.revealT = 0;
     // 投掷物：难度越高带得越多、用得越勤。新兵（0）基本不扔，免得新手刚出门就被炸。
-    this.grenades = o.grenades ?? (this.difficulty >= 2 ? 2 : 1);
-    this.tacs = o.tacs ?? (this.difficulty >= 2 ? 2 : this.difficulty >= 1 ? 1 : 0);
+    this.grenades = o.grenades ?? 2;
+    this.tacs = o.tacs ?? 2;
     this.grenadeCD = rand(3, 9); this.tacCD = rand(5, 12);
     this.throwCount = 0;
     this.home = o.home ? o.home.clone() : this.pos.clone();
@@ -88,17 +91,18 @@ export class Bot {
   takeDamage(dmg, info) {
     if (!this.alive) return false;
     info = info || {};
+    this.dmgT=0;
+    dmg*=armorFactor(1-(info.head?helmet.headArmor:vest.bodyArmor),info.penetration);
     this.hp -= dmg;
     if (this.game.damageNumber) this.game.damageNumber(this, dmg, info, this.hp <= 0);
     const a = info.attacker;
     if (a) this.dmgTaken.set(a, (this.dmgTaken.get(a) || 0) + dmg);
     this.anim.recoil = 0.5;
-    // 被攻击时立即察觉
-    if (a && a.alive && a.pos) {
-      this.lastSeenPos = a.pos.clone(); this.lastSeenT = this.game.time;
-      this.alerted = true;
-      if (!this.target) { this.target = a; this.acquireT = this.game.time - this.diff.react * 0.5; }
-      if (this.group) this.game.alertGroup && this.game.alertGroup(this.group, a.pos);
+    // Damage suggests a direction, not the attacker's current coordinates.
+    if(a?.alive && a.pos && !this.targetVisible){
+      const bearing=a.pos.clone().sub(this.pos).setY(0).normalize();
+      this.hint(this.pos.clone().addScaledVector(bearing,9));
+      if(this.group)this.game.alertGroup?.(this.group,this.lastSeenPos);
     }
     if (this.hp <= 0) {
       this.die(info);
@@ -124,16 +128,18 @@ export class Bot {
     this.anim.dead = false; this.anim.deadT = 0; this.model.root.rotation.set(0, yaw, 0);
     this.mag = this.stats.mag; this.target = null; this.lastSeenPos = null; this.path = null; this.goal = null;
     this.stunT = 0; this.reloadT = 0; this.streak = 0;
+    this.reserve=this.stats.reserve;this.dmgT=99;this.kick=this.fireT=this.burstLeft=0;
+    this.targetVisible=false;this.aimPoint=this.searchGoal=null;this.pitch=0;this.nextRadar=0;
     this.ride = this.route = this.vaultMove = null; this.routeAfter = this.game.time + rand(3,8);
-    this.grenades = this.difficulty >= 2 ? 2 : 1;
-    this.tacs = this.difficulty >= 2 ? 2 : this.difficulty >= 1 ? 1 : 0;
+    this.grenades = 2;
+    this.tacs = 2;
     this.grenadeCD = rand(3, 8); this.tacCD = rand(4, 10);
     if (this.tag) this.tag.visible = true;
     this.model.root.visible = true;
     this.dmgTaken.clear();
   }
   stun(t) { this.stunT = Math.max(this.stunT, t); }
-  hint(pos) { if (!this.target || !this.targetVisible) { this.lastSeenPos = pos.clone(); this.lastSeenT = this.game.time - 2; this.alerted = true; } }
+  hint(pos) { if (!this.target || !this.targetVisible) { this.lastSeenPos = jitter(pos,2.5); this.searchGoal=null;this.lastSeenT = this.game.time - 1; this.alerted = true; } }
 
   isEnemy(e) { return e.team !== this.team && e.alive && e.targetable !== false; }
 
@@ -142,16 +148,22 @@ export class Bot {
     const eye = this.eyePos(_a);
     const fwd = this.forward(_b);
     let best = null, bestD = 1e9;
-    const view = game.world.def.night && !game.nightVisionForBots ? this.diff.view * 0.7 : this.diff.view;
+    const view = game.world.def.night && !game.nightVisionForBots ? 58 : 92;
+    const scan=game.time>=(this.nextRadar||0);
+    let clue=null,nearest=Infinity;
+    if(scan)this.nextRadar=game.time+rand(.65,1.05);
     for (const e of game.entities) {
       if (!this.isEnemy(e)) continue;
       const tc = e.chestPos(_c);
       const dx = tc.x - eye.x, dy = tc.y - eye.y, dz = tc.z - eye.z;
       const dist = Math.hypot(dx, dy, dz);
+      if(scan && dist<nearest && (e.revealT>0 || (game.mode?.uavActive?.(this.team)&&!e.hasPerk?.('ghost')))){
+        clue=e.pos;nearest=dist;
+      }
       if (dist > view) continue;
       const cos = (dx * fwd.x + dz * fwd.z) / Math.max(0.01, Math.hypot(dx, dz));
       const tracking = e === this.target && game.time - this.lastSeenT < 1.5;
-      const fovOK = cos > 0.35 || dist < 4 || tracking;
+      const fovOK = cos > (tracking?.37:.55);
       if (!fovOK) continue;
       // 蹲伏或远距离降低发现概率
       const stealthCheck = !tracking && !this.alerted && this.role === 'guard';
@@ -179,10 +191,12 @@ export class Bot {
         let react = this.diff.react * rand(0.8, 1.3);
         if (best.isPlayer && best.hasPerk('coldblooded')) react *= 1.8;
         if (!this.alerted) react *= 1.5;
-        this.acquireT = game.time + react;
-        this.aimSettle = 1;
+        this.reactUntil=game.time+react;
+        this.acquireT=this.reactUntil+Math.max(this.stats.ads,this.diff.aim*rand(.92,1.18))+bestD*.002;
+        this.burstLeft=0;
       }
       this.target = best; this.targetVisible = true;
+      this.aimPoint=best.chestPos(new THREE.Vector3());this.searchGoal=null;
       this.lastSeenPos = best.pos.clone(); this.lastSeenT = game.time;
       this.searchCount = 0;
       if (!this.alerted) { this.alerted = true; if (this.group && game.alertGroup) game.alertGroup(this.group, best.pos); }
@@ -192,12 +206,13 @@ export class Bot {
     }
     // 听觉
     if (!this.targetVisible) {
+      if(clue && (!this.lastSeenPos||game.time-this.lastSeenT>1.5))this.hint(clue);
       for (const n of game.noises) {
         if (n.team === this.team || game.time - n.t > 0.5) continue;
         const d = n.pos.distanceTo(this.pos);
         if (d < n.r) {
           if (!this.lastSeenPos || game.time - this.lastSeenT > 2) {
-            this.lastSeenPos = n.pos.clone(); this.lastSeenT = game.time - 1;
+            this.lastSeenPos = jitter(n.pos,Math.min(6,.6+d*.13));this.searchGoal=null; this.lastSeenT = game.time - 1;
             if (!this.alerted && this.group && game.alertGroup && !n.footstep) game.alertGroup(this.group, n.pos);
             this.alerted = true;
           }
@@ -260,15 +275,18 @@ export class Bot {
       animateSoldier(this.model,A,dt); this.model.root.position.copy(this.pos); return;
     }
     A.ride = '';
+    this.dmgT+=dt;if(this.dmgT>4)this.hp=Math.min(this.maxHp,this.hp+40*dt);
+    this.fireT-=dt;this.kick=damp(this.kick,0,5,dt);
     this.perceiveT -= dt;
-    if (this.perceiveT <= 0) { this.perceiveT = 0.15 + Math.random() * 0.08; this.perceive(); }
+    if (this.perceiveT <= 0) { this.perceiveT = this.diff.sample * rand(.88,1.12); this.perceive(); }
     this.stunT -= dt; this.flashT -= dt; this.revealT -= dt; this.grenadeCD -= dt; this.tacCD -= dt; this.reloadT -= dt;
     this.model.flash.visible = this.flashT > 0;
     A.recoil = damp(A.recoil, 0, 10, dt);
 
     const desired = _d.set(0, 0, 0);
     let lookYaw = null, lookPitch = 0;
-    let speed = 4.6 * this.stats.mobility;
+    const mobility=this.stats.mobility*this.gearSpeed*carryFactor(this.stats.weight);
+    let speed=4.7*mobility;
     const t = this.target;
     const stunned = this.stunT > 0;
     let wantCrouch = false;
@@ -276,10 +294,12 @@ export class Bot {
     if (stunned) {
       desired.set(Math.sin(game.time * 2 + this.id) * 1.2, 0, Math.cos(game.time * 1.7 + this.id) * 1.2);
       lookYaw = this.yaw + Math.sin(game.time * 3) * 0.05;
+    } else if (t?.alive && this.targetVisible && game.time<this.reactUntil){
+      desired.copy(this.vel).setY(0);lookYaw=this.yaw;lookPitch=this.pitch;
     } else if (t && this.targetVisible && t.alive) {
       // 战斗
       const eye = this.eyePos(_a);
-      const tc = t.chestPos(_b);
+      const tc = this.aimPoint;
       const dx = tc.x - eye.x, dy = tc.y - eye.y, dz = tc.z - eye.z;
       const dist = Math.hypot(dx, dz);
       lookYaw = Math.atan2(-dx, -dz);
@@ -292,7 +312,7 @@ export class Bot {
         const sx = Math.cos(lookYaw), sz = -Math.sin(lookYaw);
         const pref = this.stats.type === 'shotgun' ? 6 : this.stats.type === 'smg' ? 12 : this.stats.type === 'sniper' ? 35 : 20;
         const fx = -Math.sin(lookYaw), fz = -Math.cos(lookYaw);
-        let adv = dist > pref * 1.4 ? 1 : dist < pref * 0.4 ? -0.6 : 0;
+        const adv = this.reloadT>0 || dist<pref*.48 ? -.65 : dist>pref*1.4 && !wantCrouch ? .28 : 0;
         const ss = wantCrouch ? 0 : 2.2;
         desired.set(sx * this.strafeDir * ss + fx * adv * 3, 0, sz * this.strafeDir * ss + fz * adv * 3);
         // 撞墙检测：若侧移方向被阻挡则反向
@@ -301,7 +321,8 @@ export class Bot {
         if (!game.world.walkable(ix, iz)) { this.strafeDir *= -1; desired.set(0, 0, 0); }
       }
       // 射击
-      const facing = Math.abs(angleDiff(this.yaw, lookYaw)) < 0.25;
+      speed*=.55;
+      const facing = Math.abs(angleDiff(this.yaw, lookYaw)) < .032 && Math.abs(lookPitch-this.pitch)<.028;
       if (!this.mounted && game.time > this.acquireT && facing && this.reloadT <= 0) this.tryFire(dt, t, dist);
       // 投掷物（手雷 / 闪光 / 烟雾）
       if (!this.mounted) this.maybeThrow(dt, t, dist, true);
@@ -310,7 +331,14 @@ export class Bot {
     } else if (this.lastSeenPos && game.time - this.lastSeenT < 12 && (this.alerted) && !this.static) {
       // 搜索：追到最后目击点后继续在附近扫楼，进屋把躲在里面的敌人清出来
       const lp = this.lastSeenPos;
-      this.steer(lp, speed, desired);
+      if(!this.searchGoal){
+        const side=rand(3,7)*this.strafeDir,dx=lp.x-this.pos.x,dz=lp.z-this.pos.z,len=Math.max(1,Math.hypot(dx,dz));
+        const spot=lp.clone();spot.x+=(-dz*side-dx*3)/len;spot.z+=(dx*side-dz*3)/len;
+        this.searchGoal=game.world.walkable(...game.world.cellOf(spot.x,spot.z))?spot:game.world.randomWalkable(lp.x,lp.z,7);
+      }
+      if(this.pos.distanceTo(lp)>14 && this.reloadT<=0)speed=7.1*mobility;
+      this.steer(this.searchGoal,speed,desired);
+      if(this.pos.distanceTo(lp)<14)lookYaw=Math.atan2(this.pos.x-lp.x,this.pos.z-lp.z)+.32*Math.sin(game.time*2+this.id);
       if (desired.lengthSq() < 0.01 && game.time - this.lastSeenT > 3) {
         this.searchT += dt;
         if (this.searchT > 1.2) {
@@ -321,7 +349,7 @@ export class Bot {
           if (this.searchCount > 8 || (this.leash && next.distanceTo(this.home) > this.leash)) {
             this.lastSeenPos = null; this.searchCount = 0;
           } else {
-            this.lastSeenPos = next;
+            this.lastSeenPos = next;this.searchGoal=null;
             this.lastSeenT = Math.max(this.lastSeenT, game.time - 10);
           }
         }
@@ -340,20 +368,25 @@ export class Bot {
       if (this.stunT > 0 || game.time > this.stationUntil || game.mode.over) game.mode.stations.leave(this);
       else {
         this.vel.set(0,0,0); desired.set(0,0,0);
-        if (t?.alive && this.targetVisible && lookYaw !== null && game.time > this.acquireT && Math.abs(angleDiff(this.yaw,lookYaw)) < 0.2)
+        if (t?.alive && this.targetVisible && lookYaw !== null && game.time > this.acquireT && Math.abs(angleDiff(this.yaw,lookYaw)) < .035 && Math.abs(this.pitch-lookPitch)<.035)
           game.mode.stations.fire(this);
       }
     }
     if (this.static) desired.set(0, 0, 0);
     // 限速
     const dl = Math.hypot(desired.x, desired.z);
-    const maxS = (wantCrouch ? 2.0 : speed) * (stunned ? 0.4 : 1);
+    const maxS=(wantCrouch ? 2.4*this.gearSpeed*carryFactor(this.stats.weight)*(this.targetVisible?.55:1) : speed)*(stunned?.5:1);
     if (dl > maxS) desired.multiplyScalar(maxS / dl);
     // 分离
     for (const o of game.bots) {
       if (this.mounted || o === this || !o.alive) continue;
       const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, d2 = dx * dx + dz * dz;
       if (d2 < 0.7 && d2 > 0.0001) { const d = Math.sqrt(d2); desired.x += dx / d * 1.5; desired.z += dz / d * 1.5; }
+    }
+    if(desired.length()>maxS)desired.setLength(maxS);
+    if(!this.targetVisible && desired.lengthSq()>.1 && !stunned && lookYaw===null){
+      lookYaw=Math.atan2(-desired.x,-desired.z);
+      desired.multiplyScalar(clamp(1-Math.abs(angleDiff(this.yaw,lookYaw))/2.1,.08,1));
     }
     const k = 1 - Math.exp(-10 * dt);
     this.vel.x += (desired.x - this.vel.x) * k;
@@ -378,8 +411,9 @@ export class Bot {
     }
     const turn = this.diff.turn * (this.targetVisible ? 1 : 0.7);
     const ad = angleDiff(this.yaw, lookYaw);
-    this.yaw += clamp(ad, -turn * dt, turn * dt);
-    this.pitch = damp(this.pitch, lookPitch, 8, dt);
+    const gain=1-Math.exp(-3.5*dt/this.diff.aim);
+    this.yaw+=clamp(ad*gain,-turn*dt,turn*dt);
+    this.pitch+=clamp((lookPitch-this.pitch)*gain,-turn*.7*dt,turn*.7*dt);
     this.crouchT = damp(this.crouchT, wantCrouch ? 1 : 0, 8, dt);
     // 动画
     A.speed = spd; A.phase += dt * spd * 2.2; A.crouch = this.crouchT; A.pitch = this.pitch;
@@ -416,9 +450,12 @@ export class Bot {
         this.steer(this.assaultTarget, 4.5, desired);
         if (this.pos.distanceTo(this.assaultTarget) < 3) {
           this.assaultTarget = null;
-          if (game.player) this.hint(game.player.pos);
+          this.goal=null;
         }
-      } else if (game.player && game.player.alive) this.hint(game.player.pos);
+      } else {
+        if(!this.goal||this.pos.distanceTo(this.goal)<2)this.goal=game.world.randomWalkable(this.pos.x,this.pos.z,16);
+        this.steer(this.goal,4.7,desired);
+      }
       return;
     }
     if (this.role==='mp' && !this.static && this.mapRoute(desired)) return;
@@ -428,7 +465,7 @@ export class Bot {
       this.goal = game.mode && game.mode.botGoal ? game.mode.botGoal(this) : game.world.randomWalkable();
       this.goalT = rand(6, 14);
     }
-    this.steer(this.goal, 4.6 * this.stats.mobility, desired);
+    this.steer(this.goal, 4.7 * this.stats.mobility, desired);
   }
 
   mapRoute(desired) {
@@ -479,42 +516,36 @@ export class Bot {
   }
 
   reload() {
-    this.reloadT = this.stats.reload * 1.1 * (this.stats.shellReload ? Math.max(1,this.stats.mag-this.mag) : 1);
-    this.mag = this.stats.mag;
+    const count=Math.min(this.stats.mag-this.mag,this.reserve);if(!count)return;
+    this.reloadT=this.stats.reload*(this.stats.shellReload?count:1);
+    this.mag+=count;this.reserve-=count;
     this.game.audio.reload('out');
   }
 
   tryFire(dt, target, dist) {
     const game = this.game, st = this.stats;
-    this.fireT -= dt;
-    if (this.fireT > 0) return;
-    if (this.holdFire && this.holdFire()) return;
-    if (this.mag <= 0) { this.reload(); return; }
-    if (this.burstLeft <= 0) {
-      this.burstLeft = st.fire === 'burst' ? 3 : st.fire === 'auto' ? Math.floor(rand(this.diff.burst[0], this.diff.burst[1] + 1)) : 1;
-      this.fireT = rand(this.diff.pause[0], this.diff.pause[1]) * (st.fire === 'auto' ? 1 : 0.6);
-      if (st.fire === 'bolt') this.fireT = rand(1.2, 2.0);
-      return;
-    }
-    this.burstLeft--;
-    this.fireT = Math.max(60 / st.rpm, st.fire === 'auto' || st.fire === 'burst' ? 0.07 : 0.25);
-    this.mag--;
-    // 瞄准
-    const eye = this.eyePos(new THREE.Vector3());
-    const aim = target.chestPos(new THREE.Vector3());
-    if (Math.random() < 0.18 + this.difficulty * 0.06) aim.y += 0.42; // 爆头尝试
-    const tv = target.vel ? Math.hypot(target.vel.x, target.vel.z) : 0;
-    this.aimSettle = Math.max(0, (this.aimSettle || 0) - 0.18);
-    let spread = this.diff.spread * (1 + tv / 6 * 0.8) * (1 + Math.hypot(this.vel.x, this.vel.z) / 5 * 0.4) * (1 + this.aimSettle * 1.2) * this.accuracyMul;
-    if (dist > 35) spread *= 0.8;
-    if (st.type === 'sniper') spread *= 0.5;
-    const dir = aim.sub(eye).normalize();
+    if(this.fireT>0 || this.holdFire?.())return;
+    if(this.mag<=0){this.reload();return;}
+    const eye=this.eyePos(new THREE.Vector3());
+    if(game.world.lineBlocked(eye,this.aimPoint)||game.effects.smokeBlocks(eye,this.aimPoint))return;
+    if(this.burstLeft<=0)this.burstLeft=st.fire==='burst'?3:st.fire==='auto'?Math.floor(rand(2,dist>30?5:8)):1;
+    this.burstLeft--;this.mag--;
+    this.fireT=60/st.rpm;
+    if(!this.burstLeft)this.fireT=Math.max(this.fireT,rand(.14,.32)+this.diff.aim*.4);
+    // Shoot along the delayed view, never a ray snapped to the live target.
+    const speed=Math.hypot(this.vel.x,this.vel.z),precision=['sniper','marksman'].includes(st.type);
+    const base=precision&&speed<.18?0:st.adsSpread*(1+speed/6*(precision?5:1.2));
+    const spread=base+(.42+Math.min(1.6,dist*.018)+speed*.14)*this.accuracyMul;
+    const pitch=this.pitch+this.kick,cp=Math.cos(pitch);
+    const dir=new THREE.Vector3(-Math.sin(this.yaw)*cp,Math.sin(pitch),-Math.cos(this.yaw)*cp);
+    this.kick+=st.recoilV*.55*DEG*.75*(this.crouchT>.5?.85:1);
+    this.yaw+=(Math.random()-.4)*st.recoilH*.5*DEG*.75;
     const pellets = st.pellets;
     const muzzle = this.model.muzzle.getWorldPosition(new THREE.Vector3());
     let r;
     for (let i = 0; i < pellets; i++) {
-      const d = spreadDir(dir, (spread + (pellets > 1 ? st.hip * 0.5 : 0)) * DEG * 0.5, new THREE.Vector3());
-      r = fireHitscan(game, this, eye, d, st, st.name, { dmgMul: this.diff.dmg * (game.botDmgMul || 1) });
+      const d = spreadDir(dir, spread * DEG * 0.5, new THREE.Vector3());
+      r = fireHitscan(game, this, eye, d, st, st.name);
       if (i === 0) {
         if (Math.random() < 0.5) game.effects.tracer(muzzle, r.point, [1.5, 1.0, 0.5]);
         if (this.netCid != null) game.mode?.netShot?.(eye,d,r.t,st,this.netCid);

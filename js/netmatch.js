@@ -220,7 +220,7 @@ export class NetMatch extends MPMatch {
       const atk = this.players.get(m.s) || { name: '玩家', team: '?', pos: new THREE.Vector3(m.from[0], m.from[1], m.from[2]), alive: true };
       const point = new THREE.Vector3(m.from[0], m.from[1], m.from[2]);
       const dir = new THREE.Vector3(m.from[0] - bot.pos.x, m.from[1] - (bot.pos.y + 1.2), m.from[2] - bot.pos.z).normalize();
-      const dead = bot.takeDamage(m.dmg, { attacker: atk, dir, weapon: m.w || '', head, explosive: m.exp, burn: m.burn, melee: m.melee, point });
+      const dead = bot.takeDamage(m.dmg, { attacker: atk, dir, weapon: m.w || '', head, penetration:m.pen, explosive: m.exp, burn: m.burn, melee: m.melee, point });
       if (dead) {
         this.net.bc({ e: 'kill', k: { c: m.s, n: atk.name || '玩家', t: atk.team }, v: { c: m.bot, n: bot.name, t: bot.team }, w: m.w, h: head, i: { melee: !!m.melee, explosive: !!m.exp } });
       }
@@ -467,7 +467,8 @@ export class NetMatch extends MPMatch {
     }
     // 死亡画面
     game.dead = true; game.deathKiller = killer;
-    this.respawns.push({ e: victim, t: 4.5 });
+    this.respawns.push({ e: victim, t: 0 });
+    document.getElementById('respawnText').textContent=`[空格] 重新部署　·　[${game.bindLabel('map')}] 地图选点`;
     const el = document.getElementById('deathScreen');
     el.classList.remove('hidden');
     document.getElementById('killerInfo').innerHTML = killer && killer !== victim ? `被 <b>${escName(killer.name)}</b> 使用 ${escName(weapon)} ${head ? '爆头' : ''}击杀` : '你自杀了';
@@ -487,8 +488,7 @@ export class NetMatch extends MPMatch {
       const r = this.respawns[i];
       r.t -= dt;
       if (r.e.isPlayer) {
-        document.getElementById('respawnText').textContent = (r.t > 0 ? `${Math.ceil(r.t)} 秒后重新部署…` : `按 [${game.bindLabel('jump')}] 重新部署`) + `　·　[${game.bindLabel('map')}] 战术地图选择部署点`;
-        if (r.t <= 0 && (inp.jumpPressed || game.down('jump') || r.t < -4)) {
+        if (inp?.deployPressed) {
           if (game.tacOpen) game.closeTacMap(false);
           const sp = this.respawnPoint(pl.team);
           if (this.nextLoadout) { pl.equip(this.nextLoadout); this.nextLoadout = null; this.updateStreakHUD(); }
@@ -545,10 +545,6 @@ export class NetMatch extends MPMatch {
     // UAV
     for (const t in this.uav) {
       this.uav[t] -= dt;
-      if (this.uav[t] > 0 && t !== pl.team) {
-        this.uavPing = (this.uavPing || 0) - dt;
-        if (this.uavPing <= 0) this.uavPing = 2.5;
-      }
     }
     // 连杀奖励
     this.stations.update(dt);
