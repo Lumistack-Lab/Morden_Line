@@ -284,11 +284,34 @@ const ips = [];
 for (const [_, ifs] of Object.entries(os.networkInterfaces()))
   for (const i of ifs || []) if (i.family === 'IPv4' && !i.internal) ips.push(i.address);
 
+function printStartup(port, fallback = false) {
 console.log('==========================================');
 console.log('  现代战线 · 局域网联机服务器已启动');
-console.log(`  本机访问：  http://localhost:${PORT}`);
-for (const ip of ips) console.log(`  局域网访问： http://${ip}:${PORT}`);
+  if (fallback) console.log('  Port ' + PORT + ' was busy; switched to ' + port + '.');
+console.log(`  本机访问：  http://localhost:${port}`);
+for (const ip of ips) console.log(`  局域网访问： http://${ip}:${port}`);
 console.log('  其他玩家在浏览器地址栏输入上面的「局域网访问」地址加入。');
 console.log('  停止请在终端按 Ctrl+C。');
 console.log('==========================================');
-server.listen(PORT, '0.0.0.0', () => { });
+}
+
+function listenOnAvailablePort(port) {
+  const onListening = () => {
+    server.removeListener('error', onError);
+    printStartup(port, port !== PORT);
+  };
+  const onError = err => {
+    server.removeListener('listening', onListening);
+    if (err.code === 'EADDRINUSE' && port < PORT + 20) {
+      listenOnAvailablePort(port + 1);
+      return;
+    }
+    console.error(`Unable to start server on port ${port}: ${err.message}`);
+    process.exitCode = 1;
+  };
+  server.once('listening', onListening);
+  server.once('error', onError);
+  server.listen(port, '0.0.0.0');
+}
+
+listenOnAvailablePort(PORT);
