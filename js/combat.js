@@ -215,7 +215,7 @@ export function flashAt(game, pos, owner) {
     if (!e.alive || !e.eyePos) continue;
     e.eyePos(eye);
     const d = eye.distanceTo(pos);
-    // 10m 内全额，之后平滑衰减到 55m；再远就没有了
+    // 70 米有效范围；正面直视保证致盲时间，侧视按角度和距离衰减。
     if (d > 70) continue;
     if (owner && e.team === owner.team && e !== owner) continue;
     if (game.world.lineBlocked(pos.clone().setY(pos.y + 0.2), eye)) continue;
@@ -228,8 +228,11 @@ export function flashAt(game, pos, owner) {
     let t = 3.2 * distK * (0.08 + 0.92 * facing);
     if (t < 0.08) continue;
     if (e.isPlayer) {
-      if (e.hasPerk('eod')) t *= 0.5;
-      game.hud.flash(Math.min(4.5, t));
+      const protection=e.hasPerk('eod') ? .5 : 1;
+      const direct=clamp((dot-.8)/.17,0,1);
+      const hold=2.2*direct;
+      t=Math.max(t,2.85*direct)*protection;
+      game.hud.flash(Math.min(4.5,t),hold*protection);
       if (t > 0.7) game.audio.ring(Math.min(4, t), 0.15);
     } else if (e.stun) e.stun(Math.min(4.5, t + 0.25));
   }

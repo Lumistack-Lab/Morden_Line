@@ -1,4 +1,9 @@
-# Morden Line · Modern Frontline 1.2.5
+# Morden Line · Modern Frontline 1.2.6
+
+## 1.2.6 · 火线工坊 · KoiRain
+
+- 正面直视无遮挡闪光弹时，白屏保持 2.2 秒再渐退。爆破专家仍减半。
+- 自定义键位支持一键多用。下方列出冲突按键和动作，右键仅解绑选中的动作，不自动互换。
 
 ## 1.2.5 · 火线工坊 · KoiRain
 
@@ -64,9 +69,9 @@ The launcher runs the bundled `server.mjs` directly. You do not need to run `npm
 
 一款运行在现代 Chromium 浏览器中的第一人称射击游戏。项目使用 Three.js 构建，贴图、枪械与士兵模型、地图场景、粒子效果和 Web Audio 音效均由代码在运行时生成，不依赖外部美术或音频素材包。
 
-本仓库名称为 **Morden Line**，当前 `main` 分支发布的是 **Modern Frontline 1.2.5** 源码与文档；游戏界面仍显示原项目名称“现代战线 / MODERN FRONTLINE”。
+本仓库名称为 **Morden Line**，当前 `main` 分支发布的是 **Modern Frontline 1.2.6** 源码与文档；游戏界面仍显示原项目名称“现代战线 / MODERN FRONTLINE”。
 
-本仓库基于 **OPUS 5.5-COD 单机版快照**继续演进：保留原有七阶段战役和核心多人玩法，同时重做了武器库、装备与技能、投掷物、AI、地图、渲染管线，并加入局域网联机、射击训练场、自定义键位和热更新等系统。1.2.5 在现有仓库历史上继续开发；使用版本标签查阅对应源码。
+本仓库基于 **OPUS 5.5-COD 单机版快照**继续演进：保留原有七阶段战役和核心多人玩法，同时重做了武器库、装备与技能、投掷物、AI、地图、渲染管线，并加入局域网联机、射击训练场、自定义键位和热更新等系统。1.2.6 在现有仓库历史上继续开发；使用版本标签查阅对应源码。
 
 ## 核心亮点
 
@@ -80,7 +85,7 @@ The launcher runs the bundled `server.mjs` directly. You do not need to run `npm
 
 ## 相对 OPUS 5.5-COD 的主要变化
 
-| 维度 | OPUS 5.5-COD 快照 | Modern Frontline 1.2.5 |
+| 维度 | OPUS 5.5-COD 快照 | Modern Frontline 1.2.6 |
 | --- | --- | --- |
 | 运行方式 | 静态网页，需要另起 HTTP 服务器 | 静态网页与零依赖 `server.mjs`；便携包可另行发布 |
 | 交互 | 基础菜单 | 装备工作台、双层部署、本地演练面板 |
@@ -101,7 +106,7 @@ The launcher runs the bundled `server.mjs` directly. You do not need to run `npm
 
 保留 OPUS 的“行动代号：午夜清道夫”七阶段任务：渗透、清剿前哨、穿越村庄、击毙目标并收集情报、坚守阵地、撤离。战役包含警报与潜行、检查点、三档难度、夜视仪、队友协同和最佳通关时间记录。
 
-1.2.5 会把手雷、互动、复活等提示同步为玩家当前的自定义键位，避免界面仍显示已经失效的默认按键。
+1.2.6 会把手雷、互动、复活等提示同步为玩家当前的自定义键位，避免界面仍显示已经失效的默认按键。
 
 ### 多人在线与本地 AI 对战
 
@@ -188,7 +193,7 @@ The launcher runs the bundled `server.mjs` directly. You do not need to run `npm
 
 渲染器使用本地 Three.js r169，不依赖 CDN。主要效果包括 PBR 材质、ACES 色调映射、实时阴影、泛光、调色、FXAA、夜视、热成像、受伤、闪光致盲、白磷灼烧和冲击波画面反馈。
 
-1.2.5 的画质档位不是只切一个像素比，而是同时控制：
+1.2.6 的画质档位不是只切一个像素比，而是同时控制：
 
 - 渲染像素上限与每帧预算；
 - 纹理分辨率、各向异性过滤和法线强度；
@@ -354,7 +359,7 @@ Git 源码仓库不提交 Node.js 二进制、`runtime/` 或 `node_modules/`。`
 
 ## 验证状态与已知限制
 
-1.2.5 的自动检查覆盖配件及模型、游戏规则、浏览器内操作与双客户端房间。`npm run test:art` 另行验证日间阴影和雨夜反射。光照采用 WebGL 深度缓冲与屏幕空间采样，不是硬件光线追踪。
+1.2.6 的自动检查覆盖配件及模型、游戏规则、浏览器内操作与双客户端房间。`npm run test:art` 另行验证日间阴影和雨夜反射。光照采用 WebGL 深度缓冲与屏幕空间采样，不是硬件光线追踪。
 
 当前快照仍有以下边界：
 

@@ -177,15 +177,10 @@ class Game {
 
   // ---------- 键位绑定 ----------
   bindOf(action) { return (this.settings.binds && this.settings.binds[action]) || ''; }
-  // 动作当前生效的键码：主键 + 固定副键（副键一旦被别的动作占用就自动让路）
+  // 固定副键也允许与其他动作共享。
   bindCodes(action) {
-    const b = this.settings.binds || {};
-    const out = [];
-    if (b[action]) out.push(b[action]);
-    for (const c of (BIND_EXTRA[action] || [])) {
-      if (!Object.keys(b).some(k => k !== action && b[k] === c)) out.push(c);
-    }
-    return out;
+    const code=this.bindOf(action),extra=BIND_EXTRA[action]||[];
+    return code && !extra.includes(code)?[code,...extra]:extra;
   }
   // 按住判定（持续型动作：移动、冲刺、开火、瞄准…）
   down(action) {
@@ -206,12 +201,7 @@ class Game {
   setBind(action, code) {
     const b = this.settings.binds;
     if (!b || !(action in b)) return;
-    if (!code) { b[action] = ''; this.saveSettings(); this.syncKeyHints(); return; }
-    // 一个键只归一个动作：若该键已被占用，占用者接手当前动作原来的键（等价于互换）
-    for (const k of Object.keys(b)) {
-      if (k !== action && b[k] === code) { b[k] = b[action] || ''; break; }
-    }
-    b[action] = code;
+    b[action] = code || '';
     this.saveSettings();
     this.syncKeyHints();
   }

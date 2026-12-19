@@ -15,7 +15,7 @@ import { createSoldierModel, animateSoldier } from './soldier.js';
 import { mat, camoSwatch } from './materials.js';
 import { damp, fmtTime } from './util.js';
 import { buildNetCfg } from './netmatch.js';
-import { BIND_ACTIONS, BIND_GROUPS, bindLabel } from './keybinds.js';
+import { BIND_ACTIONS, BIND_GROUPS, bindLabel, keyName } from './keybinds.js';
 
 const NET_MODE_NAMES = { tdm: '团队死斗', dom: '占领', ffa: '自由混战' };
 
@@ -357,7 +357,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.2.5 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.2.6 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r, '[data-a]', el => {
       const a = el.dataset.a;
@@ -1042,8 +1042,9 @@ export class Menu {
     const r = this.render(`
       <div class="bindpage">
         <div class="hdr" style="margin-bottom:14px">自定义键位<small>点击键位即可修改 · Esc 取消 · 右键解绑</small></div>
-        <div class="bind-note">「切换武器」始终支持鼠标滚轮，这里可额外绑一个键；冲刺和近战各带一个备用键（右 Shift / 鼠标侧键）。改到已被占用的键时，两个动作自动互换。</div>
+        <div class="bind-note">「切换武器」始终支持鼠标滚轮，这里可额外绑一个键；冲刺和近战各带一个备用键（右 Shift / 鼠标侧键）。同一按键可绑定多个动作，冲突仅提示，不自动交换。</div>
         <div class="bind-grid">${groups}</div>
+        <div id="kbConflicts" role="status" aria-live="polite" hidden style="flex:none;max-height:16vh;overflow:auto;white-space:pre-line;font-size:13px;line-height:1.55;color:#ffc478;padding:8px 12px;margin-top:8px;border-left:3px solid #efa753;background:#efa75312"></div>
         <div class="bind-actions">
           <button type="button" class="btn" data-a="kbback">返回</button>
           <button type="button" class="btn ghost small" data-a="kbreset">恢复默认键位</button>
@@ -1051,7 +1052,28 @@ export class Menu {
         </div>
       </div>`, inGame ? 'solid' : 'dim', 'keybinds');
 
-    const paintAll = () => r.querySelectorAll('.bind-key').forEach(b => { b.classList.remove('waiting'); b.textContent = g.bindLabel(b.dataset.bind); });
+    const paintAll = () => {
+      const owners=new Map();
+      for(const a of BIND_ACTIONS)for(const code of g.bindCodes(a.id)){
+        if(!owners.has(code))owners.set(code,[]);
+        owners.get(code).push(a);
+      }
+      const conflicts=new Set(),messages=[];
+      for(const [code,actions] of owners){
+        if(actions.length<2)continue;
+        for(const a of actions)conflicts.add(a.id);
+        messages.push(`${keyName(code)}：${actions.map(a=>a.name+(g.bindOf(a.id)===code?'':'（备用键）')).join('、')}`);
+      }
+      const note=r.querySelector('#kbConflicts');
+      note.hidden=!messages.length;
+      note.textContent=messages.length?'键位冲突（已保留全部绑定）\n'+messages.join('\n'):'';
+      r.querySelectorAll('.bind-key').forEach(b=>{
+        const id=b.dataset.bind;
+        b.classList.remove('waiting');b.textContent=g.bindLabel(id);
+        b.style.borderColor=conflicts.has(id)?'#efa753':'';
+      });
+    };
+    paintAll();
     const tip = (txt) => { const el = r.querySelector('#kbTip'); if (el) { el.textContent = txt; clearTimeout(this._kbTipT); this._kbTipT = setTimeout(() => { if (el.isConnected) el.textContent = ''; }, 2200); } };
     let capture = null;
     const stopCapture = () => {
@@ -1075,11 +1097,8 @@ export class Menu {
         if (!capture || capture.btn !== btn) return;
         stopCapture();
         if (code) {
-          const prevOwner = BIND_ACTIONS.find(a => a.id !== act && g.bindOf(a.id) === code);
-          const old = g.bindOf(act);
           g.setBind(act, code);
-          if (old) tip(`已绑定 ${g.bindLabel(act)}${prevOwner ? `，与「${prevOwner.name}」互换` : ''}`);
-          else tip(`已绑定 ${g.bindLabel(act)}`);
+          tip(`已绑定 ${g.bindLabel(act)}`);
         } else {
           tip(`已取消修改「${action ? action.name : act}」`);
         }

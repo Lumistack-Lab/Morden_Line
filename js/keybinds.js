@@ -45,7 +45,7 @@ export const BIND_GROUPS = ['移动', '战斗', '武器与道具', '界面'];
 
 export const DEFAULT_BINDS = Object.fromEntries(BIND_ACTIONS.map(a => [a.id, a.def]));
 
-// 固定保留的副键（不进界面，避免一个动作开多行；与主键冲突时自动让路）
+// 固定保留的副键（不进界面，避免一个动作开多行；可与其他动作共享）
 export const BIND_EXTRA = { sprint: ['ShiftRight'], melee: ['Mouse3'] };
 
 const SPECIAL = {

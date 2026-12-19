@@ -76,3 +76,11 @@ test('space confirms death map deployment once, without jumping',t=>{
  const {g,key}=setup(t);g.dead=true;g.player.alive=false;g.mode.respawns=[{e:g.player}];g.openTacMap();key('Space');
  assert.equal(g.tacOpen,false);assert.equal(g.input.pressed.deploy,true);assert.ok(!g.input.pressed.Space);
 });
+
+test('shared key triggers all actions and unbinding removes only the chosen one',t=>{
+ const {g}=setup(t);g.saveSettings=g.syncKeyHints=()=>{};
+ g.setBind('jump','KeyR');g.setBind('light','KeyR');g.input.pressed.KeyR=true;
+ assert.equal(g.bindOf('reload'),'KeyR');assert.ok(['jump','light','reload'].every(k=>g.tapped(k)));
+ g.setBind('jump','');assert.ok(g.tapped('light')&&g.tapped('reload')&&!g.tapped('jump'));
+ g.setBind('jump','ShiftRight');g.input.keys.ShiftRight=true;assert.ok(g.down('sprint')&&g.down('jump'));
+});

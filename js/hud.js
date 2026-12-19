@@ -49,7 +49,18 @@ export class HUD {
     h.style.opacity = 1; this.hitT = kill ? 0.35 : 0.18;
     h.style.transform = `scale(${kill ? 1.3 : 1})`;
   }
-  flash(t) { this.flashT = t; this.flashMax = Math.max(0.001, t); this.flashPower = clamp(t / 1.5, 0.12, 1); }
+  flash(t,hold=0) {
+    const remaining=Math.max(0,this.flashT-(this.flashMax??0));
+    if(this.flashT>t && remaining>=hold)return;
+    this.flashHold=Math.max(hold,remaining);
+    this.flashT=Math.max(this.flashT,t);
+    this.flashMax=Math.max(.001,this.flashT-this.flashHold);
+    this.flashPower=this.flashHold>0?1:clamp(t/1.5,.12,1);
+  }
+  stepFlash(dt){
+    this.flashT=Math.max(0,this.flashT-dt);
+    return Math.pow(clamp(this.flashT/this.flashMax,0,1),1.25)*(this.flashPower??1);
+  }
   damageFrom(pos) {
     const el = document.createElement('div'); el.className = 'dmgdir';
     $('dmgDirs').appendChild(el);
@@ -211,7 +222,7 @@ export class HUD {
     // 命中
     if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) $('hitmarker').style.opacity = 0; }
     // 闪光
-    if (this.flashT > 0) { this.flashT -= dt; const k = clamp(this.flashT / this.flashMax, 0, 1); $('flashOverlay').style.opacity = Math.pow(k, 1.25) * (this.flashPower ?? 1); }
+    if(this.flashT>0)$('flashOverlay').style.opacity=this.stepFlash(dt);
     else $('flashOverlay').style.opacity = 0;
     // 受伤
     const hpk = pl.hp / pl.maxHp;

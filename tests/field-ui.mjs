@@ -60,11 +60,20 @@ try{
  const voices=await page.evaluate(()=>speechSynthesis.getVoices().filter(v=>v.lang.startsWith('zh')).map(v=>v.name));
  await page.locator('[data-bank]').selectOption('tower');await page.locator('[data-a=back]').click();
  assert.equal(await page.evaluate(()=>game.settings.voiceBank),'tower');console.log('Mandarin system voices',voices);
+ await page.evaluate(()=>game.menu.showKeybinds('main'));
+ await page.click('[data-bind=light]');await page.keyboard.press('KeyP');
+ const conflict=page.locator('#kbConflicts');assert.ok(await conflict.isVisible());
+ assert.match(await conflict.innerText(),/换弹.*切换枪灯/);
+ assert.deepEqual(await page.evaluate(()=>[game.bindOf('reload'),game.bindOf('light')]),['KeyP','KeyP']);
  const checkpoint=await page.evaluate(()=>({profile:game.profile,binds:game.settings.binds,voice:game.settings.voiceBank}));
  await page.reload();await page.waitForFunction(()=>window.game?.state==='menu',null,{timeout:48000});
  const restored=await page.evaluate(()=>({profile:game.profile,binds:game.settings.binds,voice:game.settings.voiceBank}));
  assert.ok(await page.evaluate(()=>game.settings.toggleAim));await page.evaluate(()=>{game.settings.toggleAim=false;});
  assert.deepEqual(restored,checkpoint);console.log('legacy → save → reload: profile, blade, loadout, custom shortcuts and voice match');
+ await page.evaluate(()=>game.menu.showKeybinds('main'));assert.ok(await conflict.isVisible());
+ await page.click('[data-bind=light]',{button:'right'});assert.ok(await conflict.isHidden());
+ assert.equal(await page.evaluate(()=>game.bindOf('reload')),'KeyP');
+ await page.evaluate(()=>{game.setBind('light','KeyL');game.menu.showMain()});
  for(const size of [{width:800,height:510},{width:1280,height:720}]){
    await page.setViewportSize(size);
    for(const type of ['Campaign','Training','Lobby','Settings']){
