@@ -528,6 +528,13 @@ html, body { position: fixed; inset: 0; }
 #scope.heavyGlass .scope-dot{display:none}#scope.heavyGlass .scope-hole{box-shadow:0 0 0 220vmax #010304,inset 0 0 32px 16px #050908b0;border:2px solid #000}
 #scope.heavyGlass:after{content:attr(data-magnification);position:absolute;top:69%;left:50%;font:600 13px monospace;letter-spacing:2px;color:#080d0caa;transform:translateX(-50%)}
 #scope.heavyGlass .scope-reticle{transition:filter .08s}#scope.unsteady .scope-reticle{filter:blur(1px);opacity:.78}#hitmarker.awpConfirmed i{background:#ffdf8e!important;box-shadow:0 0 6px #ff8f4a}
+/* AWP 新式狙击镜：厚镜筒、镜片反光和独立倍率铭牌 */
+#scope.awp .scope-hole{width:92vh;height:92vh;box-shadow:0 0 0 220vmax #010304,0 0 0 .9vh #050809,inset 0 0 0 .45vh #1b282b,inset 0 0 7vh 2.2vh #000,inset 0 0 1.4vh .5vh #000c}
+#scope.awp .scope-hole::before{content:'';position:absolute;inset:3.5%;border-radius:50%;pointer-events:none;background:radial-gradient(circle at 34% 28%,#8ecdda24,transparent 38%),radial-gradient(circle at 70% 72%,#50829110,transparent 42%),radial-gradient(circle at 50% 50%,transparent 58%,#0000006b 100%)}
+#scope.awp .scope-reticle{filter:drop-shadow(0 0 1px #000000e6)}
+#scope.awp .scope-reticle .rt,#scope.awp .scope-reticle .rb{width:1.5px;left:-.75px}
+#scope.awp .scope-reticle .rl,#scope.awp .scope-reticle .rr{height:1.5px;top:-.75px}
+#scope.awp:after{top:auto;bottom:6.5%;padding:3px 12px;background:#05090ad9;border:1px solid #1d2b2e;border-radius:2px;color:#b9cdd1;letter-spacing:.16em;font-size:12px}
 
 .ops{align-self:center;margin:auto;width:min(92%,760px);max-height:94%;overflow:auto;background:#0b1319ee;border:1px solid #3e545f;padding:clamp(16px,3vw,35px)}
 .ops header,.ops form,.ops-buttons{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.ops header b{font:700 22px system-ui;letter-spacing:.12em}.ops header small{color:#a8b8c2}.ops .navReturn{margin-left:auto}.ops p{line-height:1.9;color:#b7c4ca;margin:15px 0;font-size:14px;white-space:pre-line}.ops-buttons button{background:#172630;border:1px solid #435862;color:#e2f3fe;font:600 14px system-ui;padding:10px;cursor:pointer}.ops-buttons button:hover{color:var(--acc);border-color:var(--acc)}.ops input{flex:1;min-width:0;background:#111e25;color:#d5fa9e;border:1px solid #506772;padding:12px;user-select:text;font:16px monospace}.ops output{display:block;color:var(--acc);margin-top:13px}.ops .error{color:#ff947f}#orderStatus:not(:empty){position:absolute;top:13%;left:50%;transform:translateX(-50%);background:#081016ce;padding:4px 8px;font:12px monospace;color:#e2f8aa}.fieldApply{align-self:flex-end;margin-top:8px}#menu .classes{overflow:auto;flex-shrink:0;max-width:32vw}.pause{max-height:95%;overflow:auto}

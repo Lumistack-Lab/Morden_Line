@@ -30,6 +30,17 @@ test('红外仅在夜视下显示；脚架在移动、悬空、贴墙时收拢',
   assert.ok(!sim.dotVisible(ir,false)&&sim.dotVisible(ir,true));
 });
 
+test('变倍镜只在开镜后响应 V / 滚轮调焦，原配 AWP 使用同一套调焦入口',()=>{
+  const stats=computeStats('awp',{optic:'OPT-11'});
+  const ws=Object.assign(Object.create(WeaponSystem.prototype),{slots:[{stats,id:'awp',att:{optic:'OPT-11'},info:{optic:stats.optic}}],cur:0,state:'idle',adsT:0,game:{audio:{click(){}},hud:{popup(){}}}});
+  assert.equal(ws.zoomAdjustable,true);assert.equal(ws.zoomPower,32);
+  assert.equal(ws.canAdjustZoom(),false);assert.equal(ws.adjustZoom(-1),false);
+  ws.adsT=.7;assert.equal(ws.canAdjustZoom(),true);
+  assert.equal(ws.adjustZoom(-1),true);assert.equal(ws.zoomPower,4);
+  assert.equal(ws.adjustZoom(1),true);assert.equal(ws.zoomPower,32);
+  ws.bladeEquipped=true;assert.equal(ws.zoomAdjustable,false);assert.equal(ws.canAdjustZoom(),false);
+});
+
 test('声音半径、持续使用积热与弹种护甲效果由实际改装驱动',()=>{
   assert.equal(typeof sim.acoustics,'function');
   const base=computeStats('m4'),soft=computeStats('m4',{muzzle:'MZL-06'}),vent=computeStats('m4',{muzzle:'MZL-07'});

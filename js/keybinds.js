@@ -15,7 +15,7 @@ export const BIND_ACTIONS = [
   { id: 'fire', name: '射击', group: '战斗', def: 'Mouse0' },
   { id: 'ads', name: '瞄准', group: '战斗', def: 'Mouse2' },
   { id: 'reload', name: '换弹', group: '战斗', def: 'KeyR' },
-  { id: 'changeOptic', name: '变倍 / 切换副镜', group: '战斗', def: 'KeyB' },
+  { id: 'changeOptic', name: '切换副镜 / 倍增器', group: '战斗', def: 'KeyB' },
   { id: 'device', name: '操作专属套件', group: '战斗', def: 'KeyT' },
   { id: 'light', name: '切换枪灯', group: '战斗', def: 'KeyL' },
   { id: 'melee', name: '近战', group: '战斗', def: 'KeyV' },

@@ -395,11 +395,17 @@ export class Player {
     const game=this.game, ws=this.ws;
     // 武器输入
     if (input.reloadPressed) ws.startReload();
-    if (input.swapPressed) ws.switchTo((ws.cur + 1) % ws.slots.length);
+    // 开镜调焦时滚轮只改变倍率，不切换武器。
+    let wheelZoom=false;
+    if (input.wheel && ws.canAdjustZoom?.()) wheelZoom=!!ws.adjustZoom?.(input.wheel<0?1:-1);
+    if (input.swapPressed && !wheelZoom) ws.switchTo((ws.cur + 1) % ws.slots.length);
     if (input.slot1) ws.switchTo(0);
     if (input.slot2) ws.switchTo(1);
     if (input.blade) ws.drawBlade();
-    if (input.meleePressed) ws.melee();
+    // 开镜时 V（默认近战键）改为调焦。
+    if (input.meleePressed) {
+      if (!(ws.canAdjustZoom?.() && ws.adjustZoom?.(0))) ws.melee();
+    }
     if (input.throwSlot) {
       const previous = ws.grenade?.kind;
       ws.cancelThrow();

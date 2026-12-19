@@ -32,6 +32,7 @@ export class WeaponSystem {
     this.nadeRig = null; this.nadeHand = null; this.throwReleased = false;
     this.reloadStage = 0;
     this.meleeHit = false;
+    this.scopeOn = false; this.scopeHigh = false;
   }
   dispose() {
     this.knife?.userData.dispose();
@@ -48,26 +49,56 @@ export class WeaponSystem {
   }
   get factoryScope(){return this.w?.id==='awp' && this.w.info.optic==='sniper' && !this.w.att?.optic;}
   get viewOptic(){return this.w?.alt ? this.w.stats.altOptic : this.w?.info.optic;}
+  // 可调焦距瞄具：原配 AWP 狙击镜，以及同镜体、只有倍率不同（optic === altOptic）的变倍镜。
+  get zoomAdjustable(){
+    if(this.bladeEquipped)return false;
+    const s=this.w?.stats;
+    return !!(this.factoryScope || (s?.altOptic && s.altOptic===s.optic && s.altZoom && s.altZoom!==s.zoom));
+  }
   toggleOptic(){
     if(!this.w?.stats.altOptic || this.bladeEquipped || this.state!=='idle')return false;
-    this.w.alt=!this.w.alt;this.scopeStage=0;
+    this.w.alt=!this.w.alt;
     this.game.audio.click(this.w.alt?850:1320,.05,.13);return true;
   }
-  clearZoom(){this.mark=null;this.lockProgress=0;this.scopeStage=0;this.adsT=0;this.game.scopeState=null;}
+  clearZoom(){this.mark=null;this.lockProgress=0;this.scopeOn=false;this.scopeHigh=false;this.adsT=0;this.game.scopeState=null;}
   get zoomPower(){
     if(this.bladeEquipped)return 1;
     if(this.w?.alt)return this.w.stats.altZoom;
-    if(this.factoryScope)return this.scopeStage===2?8:3.2;
+    if(this.factoryScope)return this.scopeHigh?8:3.2;
     return this.w?.stats.zoom || 1;
   }
   aimInput(input){
-    if(this.bladeEquipped || ['melee','throw','cook','use','switch','reload'].includes(this.state)){this.scopeStage=0;return false;}
+    if(this.bladeEquipped || ['melee','throw','cook','use','switch','reload'].includes(this.state)){this.scopeOn=false;return false;}
     if(!this.factoryScope)return !!input.ads;
     if(input.adsPressed){
-      this.scopeStage=((this.scopeStage||0)+1)%3;
-      this.game.audio.click(this.scopeStage===2?1430:910,.045,.13);
+      this.scopeOn=!this.scopeOn;
+      this.game.audio.click(this.scopeOn?1430:910,.045,.13);
     }
-    return !!this.scopeStage && this.cycleT<=0;
+    return this.scopeOn && this.cycleT<=0;
+  }
+  canAdjustZoom(){
+    if(!this.zoomAdjustable || this.state!=='idle' || this.game?.tacOpen)return false;
+    // AWP 原配镜由右键开关，开镜期间即可调焦；其余变倍镜需要在 ADS 完成后再调。
+    if(this.factoryScope)return this.scopeOn && this.cycleT<=0;
+    return this.adsT > .6;
+  }
+  // delta>0 放大、delta<0 缩小、0 在开放倍率之间轮换。返回 true 表示已消费本次输入。
+  adjustZoom(delta=0){
+    if(!this.canAdjustZoom())return false;
+    const w=this.w;
+    if(this.factoryScope){
+      const next=delta===0?!this.scopeHigh:delta>0;
+      if(next===this.scopeHigh)return true;
+      this.scopeHigh=next;
+    }else{
+      const high=!w.alt;
+      const next=delta===0?!high:delta>0;
+      if(next===high)return true;
+      w.alt=!next;
+    }
+    this.game.audio?.click?.(this.zoomPower>4?1430:910,.045,.13);
+    this.game.hud?.popup?.(`焦距 · ${this.zoomPower}×`,'#b9e7e9');
+    return true;
   }
   confirmAWP(head){
     if(performance.now()-(this.lastConfirm??-1000)<90)return;
@@ -169,7 +200,7 @@ export class WeaponSystem {
   startReload() {
     const w = this.w;
     if (!w || this.bladeEquipped || this.state !== 'idle' || w.mag >= w.stats.mag || w.reserve <= 0) return;
-    this.reloadSeq=reloadSpec(w);this.dry=!w.mag;this.shellIndex=0;this.scopeStage=0;
+    this.reloadSeq=reloadSpec(w);this.dry=!w.mag;this.shellIndex=0;this.scopeOn=false;
     this.state = 'reload'; this.stateT = 0; this.reloadStage = 0;
     let t = w.stats.reload;
     if (this.owner.hasPerk('sleight')) t *= 0.65;

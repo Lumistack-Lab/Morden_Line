@@ -24,7 +24,8 @@ export function openLocker(menu,ci,slot) {
   </section>`, '', 'locker');
   const $=s=>root.querySelector(s), list=$('.lk-list'), search=$('input'),sort=$('select'),nav=$('nav');
   let selected=options.includes(old)?old:options[0], filter='全部';
-  const category=id=>WEAPONS[id].legacy?'经典':WEAPONS[id].cls;
+  // 原“经典”武器直接并入对应枪族；不再单独保留经典分类。
+  const category=id=>WEAPONS[id].cls;
   function inspect(id) {
     selected=id;const w=WEAPONS[id], at=compat(id), s=computeStats(id,at), stats=statBars(s);
     menu.showGun(id,at,c[skin]);

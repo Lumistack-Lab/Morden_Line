@@ -465,6 +465,7 @@ class Game {
       pronePressed: this.tapped('prone'), throwSlot: this.tapped('throwSlot'),
       fire: this.down('fire'), ads: this.down('ads'),
       reloadPressed: this.tapped('reload'), swapPressed: I.wheel !== 0 || this.tapped('swap'),
+      wheel: I.wheel,
       slot1:this.tapped('slot1'),slot2:this.tapped('slot2'),blade:this.tapped('blade'),
       meleePressed: this.tapped('melee'),
       lethalPressed: this.tapped('lethal'), lethal: this.down('lethal'),

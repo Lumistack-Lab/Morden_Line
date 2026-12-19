@@ -20,9 +20,15 @@ test('reload signatures vary by feed; insertion is not the same event as cycling
  const ws={w,state:'reload',stateT:1.8,stateDur:2,game:{audio:{reload(){}}},reloadStage:0};
  motion.advanceReload(ws,{});assert.equal(w.mag,8);assert.equal(w.reserve,0);assert.equal(ws.state,'reload');ws.stateT=2.1;motion.advanceReload(ws,{});assert.equal(w.mag,8);assert.equal(ws.state,'idle');
 });
-test('AWP toggles two zoom levels, unscopes to cycle then resumes prior level',()=>{
- const ws=Object.create(WeaponSystem.prototype);Object.assign(ws,{slots:[{id:'awp',stats:{zoom:6},info:{optic:'sniper'}}],cur:0,owner:{},game:{audio:{click(){}}},cycleT:0,state:'idle'});
- assert.equal(typeof ws.aimInput,'function');assert.ok(ws.aimInput({adsPressed:true}));const z=ws.zoomPower;assert.ok(ws.aimInput({adsPressed:true}) && ws.zoomPower>z);ws.cycleT=1;assert.ok(!ws.aimInput({}));ws.cycleT=0;assert.ok(ws.aimInput({}));assert.ok(!ws.aimInput({adsPressed:true}));
+test('AWP right-click scopes, V/wheel adjusts focal length, fire unscopes then resumes zoom',()=>{
+ const ws=Object.create(WeaponSystem.prototype);Object.assign(ws,{slots:[{id:'awp',stats:{zoom:6},info:{optic:'sniper'}}],cur:0,owner:{},game:{audio:{click(){}},hud:{popup(){}}},cycleT:0,state:'idle',scopeOn:false,scopeHigh:false,adsT:1});
+ assert.equal(typeof ws.aimInput,'function');assert.ok(ws.aimInput({adsPressed:true}));assert.equal(ws.zoomPower,3.2);
+ assert.ok(ws.canAdjustZoom());assert.ok(ws.adjustZoom(-1));assert.equal(ws.zoomPower,3.2);
+ assert.ok(ws.adjustZoom(1));assert.equal(ws.zoomPower,8);
+ assert.ok(ws.adjustZoom(0));assert.equal(ws.zoomPower,3.2);
+ assert.ok(ws.adjustZoom(0));assert.equal(ws.zoomPower,8);
+ ws.cycleT=1;assert.ok(!ws.aimInput({}));ws.cycleT=0;assert.ok(ws.aimInput({}));assert.equal(ws.zoomPower,8);
+ assert.ok(!ws.aimInput({adsPressed:true}));assert.ok(!ws.aimInput({}));
 });
 
 import {NetPlayer} from '../js/netplayer.js';

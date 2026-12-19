@@ -138,7 +138,10 @@ try{
    step({blade:true});for(let j=0;j<17;j++)step();step({fire:true});const knife=w.knifeRig.visible&&!w.holder.visible&&w.state==='melee';
    for(let j=0;j<40;j++)step();step({slot1:true});for(let j=0;j<36;j++)step();
    const result=order(g,'/weapon awp');for(let j=0;j<32;j++)step();step({adsPressed:true});for(let j=0;j<33;j++)step();const scope=[g.scopeState,w.zoomPower];
-   step({adsPressed:true});step();scope.push(w.zoomPower);step({fire:true,firePressed:true});const cycle=w.cycleT;
+   step({wheel:-1});step();scope.push(w.zoomPower);
+   step({meleePressed:true});step();scope.push(w.zoomPower);
+   step({meleePressed:true});step();scope.push(w.zoomPower);
+   step({fire:true,firePressed:true});const cycle=w.cycleT;
    for(let j=0;j<112;j++)step();step({reloadPressed:true});for(let j=0;j<50;j++)step();const hand=w.w.rig.active;for(let j=0;j<260;j++)step();const reloaded=w.w.mag===w.w.stats.mag;
    p.lethal={id:'frag',name:'破片',count:2,max:2};step({lethalPressed:true});step({fire:true,firePressed:true});for(let j=0;j<40;j++)step({fire:true});
    const pin=document.querySelector('#pinTimer b').textContent,arc=g.throwArc.points;step();const fuse=g.projectiles.at(-1)?.fuse;
@@ -151,7 +154,7 @@ try{
  assert.equal(gameplay.optics,22);assert.ok(gameplay.alternates>=7);
  assert.ok(gameplay.speeds[0][2]>gameplay.speeds[1][2] && gameplay.speeds[1][2]>gameplay.speeds[2][2]);
  for(const name of ['devices','stowed','sprintFire','twin','pair','aux','night','knife','order','hand','reloaded','flew','returned','suspended'])assert.ok(gameplay[name],name);
- assert.ok(gameplay.roof.y>gameplay.inside.y);assert.deepEqual(gameplay.scope,['sniper',3.2,8]);assert.ok(gameplay.cycle>0 &&gameplay.arc>1 && gameplay.fuse<3 && gameplay.pin.length>2);
+ assert.ok(gameplay.roof.y>gameplay.inside.y);assert.deepEqual(gameplay.scope,['sniper',3.2,8,3.2,8]);assert.ok(gameplay.cycle>0 &&gameplay.arc>1 && gameplay.fuse<3 && gameplay.pin.length>2);
  await page.keyboard.press('Slash');assert.equal(await page.evaluate(()=>game.menu.screen),'orders');await page.locator('.ops input').fill('/kit');await page.locator('.ops input').press('Enter');assert.equal(await page.evaluate(()=>game.menu.screen),'loadout');await page.locator('[data-a=applyKit]').click({timeout:5000});assert.equal(await page.evaluate(()=>game.editingKit),false);
  assert.match(gameplay.hints,/枪灯/);assert.match(gameplay.hints,/脚架/);
  assert.deepEqual(errors,[]);
