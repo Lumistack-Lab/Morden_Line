@@ -928,6 +928,10 @@ export class Menu {
         <div class="set-row gradeRow"><span>画面质量</span><div class="seg" data-q="1">${PRESETS.map(q => `<div data-v="${q.id}" class="${S.quality === q.id ? 'sel' : ''}">${q.name}</div>`).join('')}</div></div>
         <div class="qualityNote">${qualityLabel(S.quality)}</div>
         ${rng('renderScale', '渲染分辨率比例', 0.5, 1, 0.05, fmts.renderScale)}
+        ${rng('crosshairSize', '准星长度', 3, 20, 1, fmts.crosshairSize)}
+        ${rng('crosshairGap', '准星间距', 0, 16, 1, fmts.crosshairGap)}
+        ${rng('crosshairThickness', '准星粗细', 1, 6, 1, fmts.crosshairThickness)}
+        <div class="set-row"><span>准星颜色</span><input type="color" data-setting="crosshairColor" value="${S.crosshairColor || '#ffffff'}" style="width:52px;height:32px;padding:2px;background:#101418;border:1px solid #444;border-radius:5px"></div>
         <div class="set-row"><span>帧率上限</span><select data-setting="frameLimit"><option value="0">跟随浏览器 / 显示器</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option><option value="165">165 FPS</option><option value="240">240 FPS</option></select></div>
         ${rng('buttonScale', '界面按钮尺寸', 0.75, 1.25, 0.05, fmts.buttonScale)}
         <div class="qualityNote">网页无法切换显卡驱动垂直同步；实际帧率也受浏览器和显示器刷新率限制。渲染分辨率比例会降低画面内部像素数，不会更改 Windows 桌面分辨率。</div>
@@ -952,8 +956,11 @@ export class Menu {
     }));
     r.querySelector('[data-setting="frameLimit"]').value = String(S.frameLimit);
     const colorSelect = r.querySelector('[data-setting="crosshairColor"]');
-    colorSelect.value = S.crosshairColor || '#ffffff';
-    colorSelect.addEventListener('change', e => { S.crosshairColor = e.target.value; this.game.saveSettings(); });
+    if (colorSelect) {
+      S.crosshairColor = /^#[0-9a-f]{6}$/i.test(S.crosshairColor || '') ? S.crosshairColor : '#ffffff';
+      colorSelect.value = S.crosshairColor;
+      colorSelect.addEventListener('change', e => { S.crosshairColor = e.target.value; this.game.saveSettings(); });
+    }
     r.querySelector('[data-setting="frameLimit"]').addEventListener('change', e => {
       S.frameLimit = Number(e.target.value) || 0; this.game._lastRenderedAt = 0; this.game.saveSettings();
     });
