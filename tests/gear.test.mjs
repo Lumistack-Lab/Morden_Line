@@ -38,3 +38,9 @@ test('remote blade swaps are reversible and ignore unknown appearance keys',()=>
  const old=remote.blade;remote.syncBlade('k45');assert.equal(old,remote.blade);
  remote.syncBlade('invalid');assert.equal(remote.model.gun.visible,true);assert.equal(old.parent,null);
 });
+test('knife edge points up and forward, with opposite cuts and stable recovery',()=>{
+ const ws={knifeRig:new THREE.Group(),state:'idle',stateDur:.39,stateT:0,bladeEquipped:true,bobPhase:0};
+ const tip=()=>{blade.poseBlade(ws,.01);return ws.knifeRig.localToWorld(new THREE.Vector3(.3,0,0));};
+ const rest=tip(),axis=rest.clone().sub(ws.knifeRig.position);assert.ok(axis.y>.12&&axis.z<-.15);
+ for(const backhand of [false,true]){Object.assign(ws,{state:'melee',backhand,stateT:.07});const a=tip();ws.stateT=.17;const b=tip();assert.ok((b.x-a.x)*(backhand?1:-1)>.22);ws.stateT=.39;assert.ok(tip().distanceTo(rest)<.001);}
+});

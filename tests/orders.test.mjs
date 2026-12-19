@@ -9,3 +9,12 @@ test('commands denied in multiplayer; no eval or partial equipment on conflict',
 test('spectator flies beyond bounds then returns safely; creative and independent health locks',()=>{
  const g=setup();assert.ok(mod.order(g,'/gamemode spectator').ok);mod.fly(g,1,{jump:true,fwd:true,sprint:true,mdx:0,mdy:0});assert.ok(g.player.pos.y>0&&g.player.pos.z<-12);assert.ok(mod.order(g,'/gamemode survival').ok);assert.ok(g.player.pos.length()<.01);assert.ok(mod.order(g,'/gamemode creative').ok);assert.ok(g.godMode);mod.fly(g,1,{jump:true,mdx:0,mdy:0});assert.ok(g.player.pos.y>0);assert.ok(mod.order(g,'/gamemode survival').ok);assert.ok(!g.godMode);assert.ok(mod.order(g,'/health infinite').ok);assert.ok(g.infiniteHealth);assert.ok(mod.order(g,'/god on').ok);assert.ok(mod.order(g,'/health normal').ok);assert.ok(!g.infiniteHealth&&g.godMode);
 });
+
+test('local summons and independent spendable and scoreboard changes',()=>{
+ const g=setup(),bots=[];g.player.stats={score:300};g.player.team='A';Object.assign(g.mode,{spent:100,balance(){return g.player.stats.score-this.spent+(this.pointAdjustment||0)},updateStreakHUD(){},addBot(team){bots.push(team)}});
+ assert.ok(mod.order(g,'/summon enemy 2').ok);assert.deepEqual(bots,['B','B']);
+ assert.ok(mod.order(g,'/points set 5000').ok);assert.equal(g.player.stats.score,300);
+ assert.ok(mod.order(g,'/score +200').ok);assert.equal(g.player.stats.score,500);assert.equal(g.mode.balance(),5000);
+ assert.ok(!mod.order(g,'/points set -3').ok);assert.ok(!mod.order(g,'/summon ally 99999').ok);
+ g.mode.isNet=true;for(const cmd of ['/summon ally','/score 0','/points 0'])assert.ok(!mod.order(g,cmd).ok);
+});

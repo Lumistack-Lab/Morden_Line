@@ -71,6 +71,7 @@ export class Audio {
       rifle_heavy: { f: 1300, q: 0.7, dec: 0.22, thump: 70, tv: 1.0, vol: 0.8 },
       smg: { f: 2400, q: 0.9, dec: 0.11, thump: 110, tv: 0.6, vol: 0.55 },
       lmg: { f: 1200, q: 0.7, dec: 0.2, thump: 65, tv: 1.0, vol: 0.8 },
+      awp: { f: 1280, q: .74, dec: .39, thump: 63, tv: 1.22, vol: .94 },
       sniper: { f: 900, q: 0.6, dec: 0.5, thump: 50, tv: 1.3, vol: 1.0 },
       shotgun: { f: 800, q: 0.5, dec: 0.35, thump: 55, tv: 1.3, vol: 1.0 },
       pistol: { f: 2200, q: 0.9, dec: 0.12, thump: 120, tv: 0.6, vol: 0.55 },
@@ -97,6 +98,16 @@ export class Audio {
       os.frequency.setValueAtTime(P.thump * 2.2, t); os.frequency.exponentialRampToValueAtTime(P.thump * 0.5, t + 0.12);
       const og = c.createGain(); og.gain.setValueAtTime(P.tv * (1 - far * 0.5), t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
       os.connect(og); og.connect(o); os.start(t); os.stop(t + 0.2);
+    }
+    if(type==='awp' && !suppressed){
+      // Short high crack, hollow body and progressively darker reflections.
+      for(const [delay,hz,decay,level] of [[0,3540,.041,.82],[.012,370,.27,.78],[.082,1560,.17,.25],[.172,840,.35,.18],[.31,485,.68,.13]]){
+        const start=t+delay,src=this.noiseSrc(),band=c.createBiquadFilter(),env=c.createGain();
+        band.type='bandpass';band.frequency.value=hz*(1-.54*far);band.Q.value=.86;
+        env.gain.setValueAtTime(.0001,start);env.gain.exponentialRampToValueAtTime(level,start+.002);
+        env.gain.exponentialRampToValueAtTime(.0001,start+decay);
+        src.connect(band).connect(env).connect(o);src.start(start);src.stop(start+decay);
+      }
     }
     // 机械声
     if (!pos) {

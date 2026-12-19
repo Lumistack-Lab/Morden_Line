@@ -53,7 +53,7 @@ test('P90 顶匣、托底与消音前段独立，禁用普通弹鼓与枪托',()
   const s=computeStats('p90',gear), base=computeStats('p90');
   assert.ok(s.suppressed && s.mag===50 && s.reload<base.reload && s.recoilV<base.recoilV);
   assert.deepEqual(normalizeKit('p90',{mag:'drum',stock:'heavy'}),{});
-  assert.equal(Object.keys(normalizeKit('p90',{...gear,laser:'tac',optic:'holo',rear:'rubber'})).length,5);
+  assert.equal(Object.keys(normalizeKit('p90',{...gear,laser:'tac',optic:'holo',rear:'rubber'})).length,6);
 });
 
 test('鸟笼仅适配非重型步枪接口，保留重型消音器',()=>{

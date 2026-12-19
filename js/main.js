@@ -1,7 +1,7 @@
 import {store} from './storage.js';
 import {filteredKit} from './workbench.js';
 import { resetOrders,consolePanel,fly } from './orders.js';
-import {frameInput,deploy,canNight} from './field.js';
+import {frameInput,deploy,canNight,unrestricted} from './field.js';
 import { LightField } from './lightField.js';
 import { ZoneDial, drawContact } from './zoneDial.js';
 import { Wheel, pingInfo } from './wheel.js';
@@ -146,7 +146,7 @@ const GradeShader = {
 class Game {
   constructor() {
     const storedSettings = readJSON('mf_settings', {});
-    this.settings = Object.assign({ sens: 1.0, adsSens: 0.9, fov: 78, quality: 'high', volume: 0.8, voice: true, invertY: false, showFps: true, damageNumbers: true, renderScale: 1, frameLimit: 0, buttonScale: 1, weaponNamesFull: false, crosshairSize: 9, crosshairGap: 4, crosshairThickness: 2, crosshairColor: '#ffffff', binds: { ...DEFAULT_BINDS } }, storedSettings && typeof storedSettings === 'object' ? storedSettings : {});
+    this.settings = Object.assign({ sens: 1.0, toggleAim: false, quiet:false, adsSens: 0.9, fov: 78, quality: 'high', volume: 0.8, voice: true, invertY: false, showFps: true, damageNumbers: true, renderScale: 1, frameLimit: 0, buttonScale: 1, weaponNamesFull: false, crosshairSize: 9, crosshairGap: 4, crosshairThickness: 2, crosshairColor: '#ffffff', binds: { ...DEFAULT_BINDS } }, storedSettings && typeof storedSettings === 'object' ? storedSettings : {});
     this.settings.renderScale = Math.max(0.5, Math.min(1, Number(this.settings.renderScale) || 1));
     this.settings.buttonScale = Math.max(0.75, Math.min(1.25, Number(this.settings.buttonScale) || 1));
     this.settings.frameLimit = [0, 30, 60, 90, 120, 144, 165, 240].includes(Number(this.settings.frameLimit)) ? Number(this.settings.frameLimit) : 0;
@@ -242,7 +242,33 @@ class Game {
     });
   }
 
+  applyQuiet(){
+    const quiet=!!this.settings.quiet;
+    document.documentElement.classList.toggle('quiet',quiet);
+    clearInterval(this.quietTimer);
+    if(!/^https?:$/.test(location.protocol)||!['localhost','127.0.0.1'].includes(location.hostname))return;
+    const lease=()=>{
+      if(!document.hasFocus()||document.hidden)return;
+      fetch('/local/quiet',{method:'POST',headers:{'X-MF-Quiet':'on'},mode:'same-origin',cache:'no-store'}).then(r=>{
+        const el=document.querySelector('[data-osd]');if(!el||!this.settings.quiet)return;
+        const state=r.headers.get('X-MF-OSD');
+        el.textContent=({listening:'已监听小米键位浮窗',polling:'正在轮询小米键位浮窗',starting:'正在启动浮窗助手…'})[state]||'仅游戏内免打扰 · 未连接小米浮窗助手';
+      }).catch(()=>{});
+    };
+    if(quiet){lease();this.quietTimer=setInterval(lease,2000);}
+    else if(this.quietTimer){
+      this.quietTimer=null;
+      fetch('/local/quiet',{method:'POST',headers:{'X-MF-Quiet':'off'},mode:'same-origin'}).catch(()=>{});
+    }
+  }
   async init() {
+    this.applyQuiet();
+    document.addEventListener('fullscreenchange',()=>{
+      if(!document.fullscreenElement)navigator.keyboard?.unlock?.();
+      const button=document.querySelector('[data-a=fullscreen]');
+      if(button)button.textContent=document.fullscreenElement?'退出全屏':'进入全屏';
+      this.onResize();
+    });
     const q = qualityOf(this.settings.quality);
     this.settings.quality=q.id;
     setTextureSize(q.texture);
@@ -360,6 +386,15 @@ class Game {
     };
     window.addEventListener('keydown', e => {
       if(e.target?.closest?.('input,select,textarea,[contenteditable]') || this.menu?.screen==='orders')return;
+      if(e.code==='Space' && this.dead && !this.ending && this.mode?.respawns?.some(r=>r.e===this.player) &&
+          (this.tacOpen || (!this.paused && !this.menu.overlayOpen))){
+        e.preventDefault();
+        if(!e.repeat){
+          if(this.tacOpen)this.closeTacMap(false);
+          I.pressed.deploy=true;
+        }
+        return;
+      }
       if (menuAction(e.code, e)) return;
       if (e.code === 'Tab') e.preventDefault();
       if (e.code === 'Escape' && this.tacOpen) { e.preventDefault(); this.closeTacMap(); return; }
@@ -370,7 +405,7 @@ class Game {
       else if (!I.keys[e.code]) I.pressed[e.code] = true;
       I.keys[e.code] = true;
       if (this.state === 'play') {
-        if (e.code === 'Escape' && !document.pointerLockElement && !this.paused && !this.menu.overlayOpen) this.pause(true);
+        if (e.code === 'Escape' && !e.repeat && !this.paused && !this.menu.overlayOpen) { e.preventDefault(); this.pause(true); }
         if (this.dead && !this.paused && !this.ending && !this.menu.overlayOpen && !e.repeat && this.mode?.canChangeClass && this.bindCodes('changeClass').includes(e.code)) this.menu.showClassSelect();
       }
     });
@@ -416,6 +451,7 @@ class Game {
     window.addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === cv;
+      if(locked&&(this.menu.overlayOpen||this.paused||this.tacOpen||this.dead)){document.exitPointerLock();return;}
       MF.since = performance.now(); MF.avg = 0; MF.strikes = 0; I.mdx = 0; I.mdy = 0;
       document.getElementById('clickToPlay').classList.add('hidden');
       if (!locked && this.state === 'play' && !this.paused && !this.dead && !this.menu.overlayOpen && !this.ending) this.pause(true);
@@ -459,15 +495,19 @@ class Game {
   // 帧输入快照（动作 → 键位映射全部走 settings.binds，可自定义）
   snapshotInput() {
     const I = this.input;
+    const ws=this.player?.ws;
+    const focus=ws?.adjustable && ws.adsT>.15;
+    const quick=this.tapped('melee');
     const s = {
+      zoomStep:focus?(I.wheel?-Math.sign(I.wheel):quick?0:null):null,
       fwd: this.down('fwd'), back: this.down('back'), left: this.down('left'), right: this.down('right'),
-      sprint: this.down('sprint'), jumpPressed: this.tapped('jump'), crouchPressed: this.tapped('crouch'),
+      sprint: this.down('sprint'), deployPressed:!!I.pressed.deploy,jumpPressed: this.tapped('jump'), crouchPressed: this.tapped('crouch'),
       pronePressed: this.tapped('prone'), throwSlot: this.tapped('throwSlot'),
       fire: this.down('fire'), ads: this.down('ads'),
       reloadPressed: this.tapped('reload'), swapPressed: I.wheel !== 0 || this.tapped('swap'),
       wheel: I.wheel,
       slot1:this.tapped('slot1'),slot2:this.tapped('slot2'),blade:this.tapped('blade'),
-      meleePressed: this.tapped('melee'),
+      meleePressed: !focus && quick,
       lethalPressed: this.tapped('lethal'), lethal: this.down('lethal'),
       tacticalPressed: this.tapped('tactical'), tactical: this.down('tactical'),
       interact: this.down('interact'), interactPressed: this.tapped('interact'),
@@ -793,7 +833,7 @@ class Game {
     if (btn) btn.textContent = m === 'redeploy' ? '切换：标记' : '切换：部署点';
     const dead = this.player && !this.player.alive;
     this.tacHint(m === 'redeploy'
-      ? (dead ? '左键点击地图：选择复活部署点（离敌人 12m 以上）' : '左键点击地图：预设下次阵亡的部署点')
+      ? (dead ? (unrestricted(this)?'点击部署点 · 不限敌距 · 空格确认部署':'点击选择部署点（距敌人至少 12 米）· 空格确认部署') : '左键点击地图：预设下次阵亡的部署点')
       : '左键点击地图：放置全局可见标记');
     this.drawTacMap();
   }
@@ -822,10 +862,9 @@ class Game {
     const pl=this.player, result=deploy(this,x,z,this.deployLayer);
     if(result.error){this.tacHint(result.error);return;}
     const {y}=result;this.redeployAt=result;
-    this.addPing(new THREE.Vector3(x, y + 0.8, z), '部署点', pl ? pl.team : '', true, 'spawn');
-    this.tacHint(`${this.deployLayer==='inside'?'里层':'表层'} · 高度 ${y.toFixed(1)} m · 下次部署时生效`);
+    this.tacHint(`${this.deployLayer==='inside'?'里层':'表层'} · 高度 ${y.toFixed(1)} m · ${pl?.alive?'下次部署时生效':'按空格关闭地图并部署'}`);
     const rt = document.getElementById('respawnText');
-    if (rt && pl && !pl.alive) rt.textContent = `按 [${this.bindLabel('jump')}] 在标记点部署`;
+    if (rt && pl && !pl.alive) rt.textContent = `[空格] 在标记点部署`;
     this.drawTacMap();
   }
   drawTacMap() {
@@ -876,10 +915,10 @@ class Game {
     }
     if (this.redeployAt) {
       const { x, z } = this.redeployAt;
-      ctx.strokeStyle = '#7cff9a'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(px(x), pz(z), 10, 0, 7); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(px(x), pz(z) - 6); ctx.lineTo(px(x) + 6, pz(z)); ctx.lineTo(px(x), pz(z) + 6); ctx.lineTo(px(x) - 6, pz(z)); ctx.closePath(); ctx.stroke();
-      label(x, z, '部署点', '#7cff9a');
+      ctx.save();ctx.translate(px(x),pz(z));ctx.fillStyle='#061d18';ctx.strokeStyle='#7dffc6';ctx.lineWidth=3;
+      ctx.shadowColor='#000';ctx.shadowBlur=6;ctx.beginPath();ctx.arc(0,0,15,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.fillRect(-3,-9,6,18);ctx.fillRect(-9,-3,18,6);
+      ctx.restore();label(x,z-10/k,this.redeployAt.layer==='inside'?'室内部署':'表层部署','#9effd3');
     }
     const now=performance.now(), uav=pl && this.mode?.uavActive?.(pl.team);
     for(const e of this.bots) {
@@ -889,7 +928,7 @@ class Game {
       if (!ally && !uav && !fire) continue;
       drawContact(ctx,px(e.pos.x),pz(e.pos.z),ally,fire,now);
     }
-    if (pl) {
+    if (pl?.alive) {
       const X = px(pl.pos.x), Z = pz(pl.pos.z);
       ctx.save(); ctx.translate(X, Z); ctx.rotate(-pl.yaw);
       ctx.fillStyle = '#d4f24a'; ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 6); ctx.lineTo(0, 2); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill();
@@ -1080,6 +1119,7 @@ class Game {
 
 function buildName(id) { return WEAPONS[id] ? WEAPONS[id].name : id; }
 
+await store.init();
 const game = new Game();
 window.game = game;
 game.init().catch(e => { console.error(e); document.getElementById('loadText').textContent = '初始化失败：' + e.message; });

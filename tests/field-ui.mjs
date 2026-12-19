@@ -37,6 +37,9 @@ try{
  await page.locator('[data-finish=k45]').click();await page.locator('.bladeApply').click();
  assert.equal(await page.evaluate(()=>game.profile.classes[game.menu.selClass].blade),'k45');
  await page.locator('[data-g=primary]').click();assert.equal(await page.locator('[data-workbench]').count(),1);
+ const stage=page.locator('.bench-stage');await stage.hover();await page.mouse.wheel(14,95);
+ await page.waitForFunction(()=>game.menu.camTarget.pos.z>2);
+ assert.equal(await page.locator('#menu>.screen').evaluate(el=>el.scrollTop+el.scrollLeft),0);
  const original=await page.evaluate(()=>JSON.stringify(game.profile.classes[game.menu.selClass].patt));
  if(process.env.MF_CAPTURE){
    await page.setViewportSize({width:1350,height:810});await page.waitForTimeout(1500);
@@ -48,6 +51,11 @@ try{
  await page.locator('[data-bay=optic]').click();await page.locator('[data-part]:not([disabled])').first().click();
  await page.locator('[data-save-kit]').click();assert.ok(await page.evaluate(()=>game.profile.classes[game.menu.selClass].patt.optic));
  await page.evaluate(()=>game.menu.showSettings('main'));
+ await page.locator('[data-a=fullscreen]').click({timeout:4000});await page.waitForFunction(()=>!!document.fullscreenElement,null,{timeout:3500});
+ await page.locator('[data-a=fullscreen]').click();await page.waitForFunction(()=>!document.fullscreenElement);
+ await page.locator('[data-t=quiet] [data-v="1"]').click({timeout:3000});
+ assert.ok(await page.evaluate(()=>getComputedStyle(document.getElementById('popups')).display==='none'));
+ await page.locator('[data-t=toggleAim] [data-v="1"]').click();
  await page.evaluate(()=>speechSynthesis.getVoices());await page.waitForTimeout(350);
  const voices=await page.evaluate(()=>speechSynthesis.getVoices().filter(v=>v.lang.startsWith('zh')).map(v=>v.name));
  await page.locator('[data-bank]').selectOption('tower');await page.locator('[data-a=back]').click();
@@ -55,6 +63,7 @@ try{
  const checkpoint=await page.evaluate(()=>({profile:game.profile,binds:game.settings.binds,voice:game.settings.voiceBank}));
  await page.reload();await page.waitForFunction(()=>window.game?.state==='menu',null,{timeout:48000});
  const restored=await page.evaluate(()=>({profile:game.profile,binds:game.settings.binds,voice:game.settings.voiceBank}));
+ assert.ok(await page.evaluate(()=>game.settings.toggleAim));await page.evaluate(()=>{game.settings.toggleAim=false;});
  assert.deepEqual(restored,checkpoint);console.log('legacy → save → reload: profile, blade, loadout, custom shortcuts and voice match');
  for(const size of [{width:800,height:510},{width:1280,height:720}]){
    await page.setViewportSize(size);
@@ -108,7 +117,7 @@ try{
        if(gl.getError()!==gl.NO_ERROR)throw Error('GL '+item.id);
      };
      checkGlass();optics++;
-     if(w.w.stats.altOptic){step({ads:true,changeOptic:true});step({ads:true});checkGlass();alternates++;}
+     if(w.w.stats.altOptic){const prev=w.zoomPower;step(w.adjustable?{ads:true,zoomStep:0}:{ads:true,changeOptic:true});step({ads:true});checkGlass();if(w.adjustable&&prev===w.zoomPower)throw Error('变倍无效');alternates++;}
    }
    equip('m4',{under:'UB-05',laser:'IL-05',optic:'OPT-06'});step({lightPressed:true,crouchPressed:true});for(let i=0;i<26;i++)step();
    const lamp=w.w.lamp,devices=lamp.visible && w.w.braced && w.w.fold>.91;
@@ -148,6 +157,12 @@ try{
    const start=p.pos.clone();order(g,'/gamemode spectator');for(let j=0;j<25;j++)step({fwd:true});const flew=p.pos.distanceTo(start)>1;order(g,'/gamemode survival');const returned=p.pos.distanceTo(start)<.001;
    const mode=g.mode;g.mode={...mode,isNet:true,update(){this.calls=(this.calls||0)+1;}};g.paused=true;g._pendingFrameDt=.04;g.input.keys.KeyW=true;const old=p.pos.clone();g.frame();
    const suspended=g.mode.calls===1&&p.pos.distanceTo(old)===0;g.mode=mode;g.paused=false;
+   p.takeDamage(99999,{attacker:p,weapon:'test'});advance(550);if(p.alive)throw Error('timed respawn');
+   g.openTacMap();g.deployLayer='roof';g.pickRedeploy(roof.x,roof.z);if(!g.redeployAt)throw Error('missing marker');
+   window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}));g.update(.016,g.snapshotInput());
+   if(g.tacOpen||!p.alive||g.redeployAt||Math.abs(p.pos.y-roof.y)>.2)throw Error('map deployment');
+   if(!order(g,'/summon enemy 2').ok||g.bots.length<2||!order(g,'/points 5000').ok||!order(g,'/score 50').ok||g.mode.balance()!==5000)throw Error('commands');
+   advance(240);if(g.bots.some(b=>!Number.isFinite(b.pos.x+b.yaw+b.pitch+b.hp)))throw Error('AI movement');
    return {speeds,optics,alternates,devices,hints,stowed,sprintFire,twin,pair,aux,night,roof,inside,knife,order:result.ok,scope,cycle,hand,reloaded,pin,arc,fuse,flew,returned,suspended};
  });
  console.log('scene checks',gameplay);

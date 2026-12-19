@@ -14,7 +14,6 @@ export function filteredKit(id,a={}){
 function reason(id,slot,item,plan){
  if(!db.attachmentAllowed(id,slot,item))return '接口不匹配';
  const other={...plan};delete other[slot];
- if(Object.keys(other).length>=5)return '已装 5 件，请先移除其他部件';
  return db.kitReason?.(id,slot,item,other)||'';
 }
 const label=key=>key==='camo'?'涂装':db.SLOT_NAMES[key]||key;
@@ -49,7 +48,7 @@ export function workbench(menu,ci,which,fxList){
    const current=k==='camo'?db.CAMOS.find(a=>a.id===skin):db.findAttachment(k,kit[k]);
    return `<button type="button" data-bay="${text(k)}" aria-pressed="${k===bay}" ${k!=='camo'&&!entries(k).length?'disabled':''}><small>${String(i+1).padStart(2,'0')}　${text(label(k))}</small><b>${text(current?.name||'原装')}</b></button>`;
   }).join('');
-  $('[data-count]').textContent=`${Object.keys(kit).length} / 5 已装配`;
+  $('[data-count]').textContent=`${Object.keys(kit).length} 件已装配`;
   $('[data-undo]').disabled=undo.length===0;
  }
  function remember(){if(undo.length>=32)undo.shift();undo.push([{...kit},skin]);}
@@ -86,7 +85,7 @@ export function workbench(menu,ci,which,fxList){
  $('[data-center]').onclick=()=>{menu.gunRotY=-Math.PI*.47;menu.gunRotX=.09;menu.camTarget.pos.z=menu.gsZoom=2;menu.gunSpin=false;$('[data-spin]').textContent='旋转';};
  const baseButton=$('[data-base]');baseButton.onpointerdown=e=>{baseButton.setPointerCapture(e.pointerId);stats(base,c[ck],'进入时的配置');};baseButton.onlostpointercapture=()=>stats(kit);
  $('[data-save-kit]').onclick=()=>{
-  const clean=filteredKit(id,kit);if(Object.keys(clean).length>5){help.textContent='请将配件精简至 5 件。';return;}
+  const clean=filteredKit(id,kit);
   c[ak]=clean;c[ck]=skin;menu.game.saveProfile();menu.showLoadouts();
  };
  redraw();

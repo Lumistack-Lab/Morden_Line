@@ -4,7 +4,7 @@ import * as db from './data.js';
 const success=message=>({ok:true,message}),fail=message=>({ok:false,message});
 const names={survival:'常规',creative:'创造',spectator:'旁观'};
 const modes={'0':'survival','1':'creative','3':'spectator','生存':'survival','常规':'survival','创造':'creative','旁观':'spectator'};
-const help='/gamemode creative | spectator | survival　 /god on|off　 /health infinite|normal　 /fly on|off　 /weapon 型号 [1|2]　 /attach 槽位 配件ID|off　 /perk 技能ID　 /kit　 /ammo';
+const help='/gamemode creative | spectator | survival　 /god on|off　 /health infinite|normal　 /fly on|off　 /weapon 型号 [1|2]　 /attach 槽位 配件ID|off　 /perk 技能ID　 /kit　 /ammo　 /summon enemy|ally|heli [数量]　 /points 或 /score 数值（+增加、-减少、无符号设定）';
 export function resetOrders(g){
   g.godMode=g.manualGod=g.infiniteHealth=g.flyMode=g.editingKit=false;
   g.playMode='survival';g.originBeforeFlight=null;
@@ -52,6 +52,37 @@ export function order(g,raw) {
     return success(g.infiniteHealth?'已锁定生命值':'恢复正常生命值');
   }
   if(g.playMode==='spectator')return fail('旁观中不能改装武器');
+  if(op==='summon'||op==='spawn'){
+    const mode=g.mode;
+    if(!mode.addBot)return fail('召唤仅支持本地自定义对战');
+    const kind=a==='bot'?'enemy':a;
+    if(!['enemy','ally','heli'].includes(kind)||args.length>2)return fail('/summon enemy|ally|heli [数量]');
+    const n=args.length===1?1:/^\d+$/.test(b)?Number(b):0;
+    if(n<1||n>(kind==='heli'?3:16))return fail('每次可召唤 1–16 名 AI 或 1–3 架直升机');
+    if(mode.ffa&&kind==='ally')return fail('自由混战没有友军');
+    for(let i=0;i<n;i++){
+      const serial=mode.summoned=(mode.summoned||0)+1;
+      if(kind==='heli')mode.spawnHeli(p.team,p,'local:'+serial);
+      else {
+        const team=kind==='ally'?p.team:mode.ffa?'reinforce'+serial:p.team==='A'?'B':'A';
+        mode.addBot(team,(kind==='ally'?'友军':'敌军')+' · '+serial);
+      }
+    }
+    return success('已召唤'+({enemy:'敌军',ally:'友军',heli:'直升机'})[kind]+' × '+n);
+  }
+  if(op==='points'||op==='score'){
+    const mode=g.mode;
+    if(!mode.balance||!mode.updateStreakHUD)return fail('此模式没有支援积分');
+    const action=args.length===1?(/^[+-]/.test(a)?'add':'set'):a;
+    const rawValue=args.length===1?a:b;
+    if(args.length>2||!['add','set'].includes(action)||!(/^[+-]?\d+$/.test(rawValue)))return fail('/'+op+' set 数值 或 /'+op+' add 增减量');
+    const points=mode.balance(),score=p.stats.score;
+    const value=Number(rawValue)+(action==='add'?(op==='points'?points:score):0);
+    if(!Number.isSafeInteger(value)||value<0||value>2147483647)return fail('结果须为 0 至 2147483647 的整数');
+    if(op==='score'){mode.manualScore=(mode.manualScore||0)+value-score;p.stats.score=value;}
+    mode.pointAdjustment=(op==='points'?value:points)-p.stats.score+mode.spent;
+    mode.updateStreakHUD();return success(`可用积分 ${mode.balance()} · 计分板 ${p.stats.score}`);
+  }
   if(op==='ammo'){p.ws.fullAmmo();for(const k of ['lethal','tactical'])if(p[k])p[k].count=p[k].max;return success('弹药已补满');}
   if(op==='kit'){g.menu.openFieldKit();return success('已打开局内配装');}
   if(op==='weapon'){
@@ -67,7 +98,7 @@ export function order(g,raw) {
       const att=find(db.ATTACHMENTS[a]||[],b);
       if(!att||!db.attachmentAllowed(w.id,a,att))return fail('配件不兼容');
       const reason=db.kitReason?.(w.id,a,att,plan);if(reason)return fail(reason);
-      if(Object.keys(plan).length>=5)return fail('配件已满');plan[a]=att.id;
+      plan[a]=att.id;
     }
     ws.replaceSlot(ws.cur,{id:w.id,camo:w.camo,att:plan});return success('当前武器配件已更新');
   }
@@ -118,7 +149,7 @@ export function consolePanel(menu,fromPause=false){
     const result=order(g,text);out.textContent=result.message;out.classList.toggle('error',!result.ok);status(g);
     if(result.ok && menu.screen==='orders' && !result.keepOpen){menu.closeOrders(true);g.hud.popup(result.message,'#ceef97');}
   };
-  for(const [label,cmd] of [['常规','gamemode survival'],['创造','gamemode creative'],['旁观','gamemode spectator'],['飞行','fly '+(g.flyMode?'off':'on')],['无敌','god '+(g.manualGod?'off':'on')],['无限生命','health '+(g.infiniteHealth?'normal':'infinite')],['配装与枪匠','kit'],['补给','ammo']]){
+  for(const [label,cmd] of [['常规','gamemode survival'],['创造','gamemode creative'],['旁观','gamemode spectator'],['飞行','fly '+(g.flyMode?'off':'on')],['无敌','god '+(g.manualGod?'off':'on')],['无限生命','health '+(g.infiniteHealth?'normal':'infinite')],['配装与枪匠','kit'],['补给','ammo'],['召唤敌军','summon enemy'],['召唤友军','summon ally'],['召唤直升机','summon heli'],['积分 +1000','points +1000'],['得分 +100','score +100']]){
     const b=document.createElement('button');b.textContent=label;b.title='/'+cmd;b.onclick=()=>run('/'+cmd);r.querySelector('.ops-buttons').append(b);
   }
   const entries=[...Object.values(db.WEAPONS).map(x=>['weapon '+x.id,x.name]),...db.PERKS.flat().map(x=>['perk '+x.id,x.name])];

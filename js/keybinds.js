@@ -18,7 +18,7 @@ export const BIND_ACTIONS = [
   { id: 'changeOptic', name: '切换副镜 / 倍增器', group: '战斗', def: 'KeyB' },
   { id: 'device', name: '操作专属套件', group: '战斗', def: 'KeyT' },
   { id: 'light', name: '切换枪灯', group: '战斗', def: 'KeyL' },
-  { id: 'melee', name: '近战', group: '战斗', def: 'KeyV' },
+  { id: 'melee', name: '近战 / 开镜变倍', group: '战斗', def: 'KeyV' },
   { id: 'lethal', name: '致命装备', group: '战斗', def: 'KeyE' },
   { id: 'tactical', name: '战术装备', group: '战斗', def: 'KeyQ' },
   // 武器与道具

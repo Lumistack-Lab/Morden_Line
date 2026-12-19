@@ -194,6 +194,17 @@ export class Player {
   punch(a) { this.punchV += a; }
   cancelSprint() { this.sprinting = false; this.sprintLock = 0.25; }
 
+  steerSlide(dt) {
+    // 只跟随起铲以后的水平转头，斜向起铲不会被强制拉回正前方。
+    const target = clamp((this.yaw - this.slideYaw) * .45, -18 * DEG, 18 * DEG);
+    const limit = 85 * DEG * dt;
+    const turn = this.onGround ? clamp((target - this.slideTurn) * (1 - Math.exp(-14 * dt)), -limit, limit) : 0;
+    this.slideTurn += turn;
+    const x = this.vel.x, z = this.vel.z, c = Math.cos(turn), s = Math.sin(turn);
+    const decay = Math.exp(-.92 * dt);
+    this.vel.x = (x*c + z*s) * decay;
+    this.vel.z = (z*c - x*s) * decay;
+  }
   update(dt, input) {
     const game = this.game, world = game.world;
     if (!this.alive) return;
@@ -201,6 +212,7 @@ export class Player {
     const ws = this.ws;
     const zoom = lerp(1, ws.zoomPower, ws.adsT);
     const sens = game.settings.sens * 0.0022 * (ws.adsT > 0.5 ? game.settings.adsSens / Math.pow(zoom, 0.85) : 1);
+    const previousYaw = this.yaw;
     this.yaw -= input.mdx * sens;
     this.pitch -= input.mdy * sens * (game.settings.invertY ? -1 : 1);
     this.pitch = clamp(this.pitch, -1.5, 1.5);
@@ -263,6 +275,7 @@ export class Player {
     this.proneT = damp(this.proneT, this.prone ? 1 : 0, 12, dt);
     if (input.crouchPressed) {
       if (this.sprinting && !this.sliding && Math.hypot(this.vel.x, this.vel.z) > 4.5) {
+        this.slideYaw = previousYaw; this.slideTurn = 0;
         this.sliding = true; this.slideT = 0.82; this.crouching = true; this.sprinting = false;
         const f = new THREE.Vector3(this.vel.x, 0, this.vel.z).normalize();
         const launch = Math.max(10.8, Math.hypot(this.vel.x, this.vel.z) * 1.18);
@@ -302,8 +315,7 @@ export class Player {
     const wl = Math.hypot(wx, wz);
     if (wl > 0) { wx /= wl; wz /= wl; }
     if (this.sliding) {
-      const dec = Math.exp(-0.92 * dt);
-      this.vel.x *= dec; this.vel.z *= dec;
+      this.steerSlide(dt);
     } else if (this.onGround) {
       const k = 1 - Math.exp(-14 * dt);
       this.vel.x += (wx * speed - this.vel.x) * k;

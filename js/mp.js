@@ -179,12 +179,6 @@ export class MPMatch {
       const f = Math.random() < 0.7 ? list[0] : pick(list);
       return f.pos.clone().add(new THREE.Vector3(rand(-2.5, 2.5), 0, rand(-2.5, 2.5)));
     }
-    const enemies = this.enemiesOf(bot.team);
-    if (enemies.length && Math.random() < 0.55) {
-      const e = pick(enemies);
-      // 敌人可能躲在屋里：优先去它附近的室内区域，其次在周围找点
-      return w.randomIndoor(e.pos.x, e.pos.z, 12) || w.randomWalkable(e.pos.x, e.pos.z, 12);
-    }
     // 巡屋：有一定概率把下一个目标设在建筑内部，逼 AI 进屋清人
     if (Math.random() < 0.28) {
       const p = w.randomIndoor();
@@ -220,7 +214,8 @@ export class MPMatch {
     // 复活安排
     if (victim.isPlayer) {
       game.dead = true; game.deathKiller = killer;
-      this.respawns.push({ e: victim, t: 4.5 });
+      this.respawns.push({ e: victim, t: 0 });
+      document.getElementById('respawnText').textContent=`[空格] 重新部署　·　[${game.bindLabel('map')}] 地图选点`;
       const el = document.getElementById('deathScreen');
       el.classList.remove('hidden');
       document.getElementById('killerInfo').innerHTML = killer && killer !== victim ? `被 <b>${escName(killer.name)}</b> 使用 ${escName(weapon)} ${head ? '爆头' : ''}击杀` : '你自杀了';
@@ -277,7 +272,7 @@ export class MPMatch {
     this.streakDefs = [...pinned.map(id=>KILLSTREAKS.find(k=>k.id===id)), ...KILLSTREAKS.filter(k=>!pinned.includes(k.id))];
     this.streakState = this.streakDefs.map(d=>({id:d.id}));
   }
-  balance() { return Math.max(0, this.game.player.stats.score - this.spent); }
+  balance() { return Math.max(0, this.game.player.stats.score + (this.pointAdjustment||0) - this.spent); }
   chargeStreak() { this.updateStreakHUD(); }
   updateStreakHUD() {
     const pl = this.game.player;
@@ -333,9 +328,9 @@ export class MPMatch {
     const uav = supportCost(KILLSTREAKS.find(d=>d.id==='uav'));
     const cluster = supportCost(KILLSTREAKS.find(d=>d.id==='cluster'));
     if (bank < Math.min(uav,cluster)) return;
-    const targets = this.enemiesOf(bot.team);
-    if (!targets.length) return;
-    const strike = bank >= cluster && (bank < uav || Math.random() < 0.6);
+    const targets = this.enemiesOf(bot.team).filter(e=>e.revealT>0 || e===bot.target&&bot.targetVisible || this.uavActive(bot.team)&&!e.hasPerk?.('ghost'));
+    const strike = targets.length>0 && bank >= cluster && (bank < uav || Math.random() < 0.6);
+    if(!strike && bank<uav)return;
     if (strike) {
       const pos = pick(targets).pos.clone();
       const angle = rand(0,Math.PI*2);
@@ -423,8 +418,7 @@ export class MPMatch {
       const r = this.respawns[i];
       r.t -= dt;
       if (r.e.isPlayer) {
-        document.getElementById('respawnText').textContent = (r.t > 0 ? `${Math.ceil(r.t)} 秒后重新部署…` : `按 [${game.bindLabel('jump')}] 重新部署`) + `　·　[${game.bindLabel('map')}] 战术地图选择部署点`;
-        if (r.t <= 0 && ((inp && inp.jumpPressed) || game.down('jump') || r.t < -4)) {
+        if (inp?.deployPressed) {
           if (game.tacOpen) game.closeTacMap(false);
           const sp = this.respawnPoint(pl.team);
           if (this.nextLoadout) { pl.equip(this.nextLoadout); this.nextLoadout = null; this.updateStreakHUD(); }
@@ -480,16 +474,6 @@ export class MPMatch {
     // UAV
     for (const t in this.uav) {
       this.uav[t] -= dt;
-      if (this.uav[t] > 0 && t !== pl.team) {
-        this.uavPing = (this.uavPing || 0) - dt;
-        if (this.uavPing <= 0) {
-          this.uavPing = 2.5;
-          for (const b of game.bots) if (b.team === t && b.alive) {
-            const tg = this.enemiesOf(t).filter(e => !(e.isPlayer && e.hasPerk('ghost')));
-            if (tg.length) { tg.sort((a, c) => a.pos.distanceTo(b.pos) - c.pos.distanceTo(b.pos)); b.hint(tg[0].pos); }
-          }
-        }
-      }
     }
 
     // 连杀奖励
@@ -562,7 +546,7 @@ export class MPMatch {
     else win = winner === 'draw' ? 'draw' : winner === pl.team ? 'win' : 'lose';
     const r = this.ranking();
     const place = r.findIndex(x => x.e.isPlayer) + 1;
-    const xp = pl.stats.score + (win === 'win' ? 500 : 150);
+    const xp = Math.max(0,pl.stats.score-(this.manualScore||0)) + (win === 'win' ? 500 : 150);
     game.profile.xp += xp; game.saveProfile();
     game.audio.say(win === 'win' ? '胜利' : win === 'draw' ? '平局' : '失败');
     game.hud.announce(win === 'win' ? '胜利' : win === 'draw' ? '平局' : '失败', '', 3);

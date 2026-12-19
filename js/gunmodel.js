@@ -232,6 +232,18 @@ function buildGunInner(weaponId, view, camo, opts) {
   }
 
   // ---------- 长枪 ----------
+  const is95=weaponId==='qbz95'||weaponId==='qbb95';
+  // Bevelled side profiles in the Z/Y plane. Keep indexed buffers for distant material batches.
+  function shell(name,outline,width,material,parent=root){
+    const key=name+':'+width+':'+outline.join(';')+':'+low;
+    if(!geoCache.has(key)){
+      const shape=new THREE.Shape(outline.map(([z,y])=>new THREE.Vector2(-z,y)));
+      const geo=new THREE.ExtrudeGeometry(shape,{depth:width,bevelEnabled:!low,bevelThickness:.002,bevelSize:.002,bevelSegments:2});
+      geo.translate(0,0,-width/2);geo.rotateY(Math.PI/2);
+      geo.setIndex(Array.from({length:geo.attributes.position.count},(_,i)=>i));geoCache.set(key,geo);
+    }
+    add(geoCache.get(key),material,0,0,0,0,0,0,parent).name=name;
+  }
   const recv = M.recv, hand = M.hand;
   const bullpup = !!M.bullpup;          // 无托：握把前移、弹匣移到握把后方
   const topMag = M.mag === 'top';       // P90 顶置弹匣

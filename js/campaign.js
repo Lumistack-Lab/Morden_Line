@@ -28,14 +28,13 @@ export class Campaign {
     const game = this.game, w = game.world;
     game.playerSleeve = 'fab_ally';
     const pl = game.player = new Player(game, { team: 'A', pos: V(-88, 0), yaw: -Math.PI / 2, name: '你' });
-    pl.dmgMul = [0.45, 0.8, 1.3][this.diff];
+    pl.dmgMul = 1;
     pl.equip({
       primary: { id: 'm4', att: { muzzle: 'suppressor', optic: 'holo', laser: 'tac', under: 'vgrip' }, camo: 'none' },
       secondary: { id: 'm1911', att: { muzzle: 'suppressor' }, camo: 'none' },
       lethal: 'frag', tactical: 'flash', perks: ['sleight'], extraLethal: 1,
     });
     game.entities.push(pl);
-    game.botDmgMul = [0.7, 1, 1.25][this.diff];
     game.nvg = true;
     // 盟友
     const ally = (name, x, z, wid, att) => {
@@ -209,7 +208,7 @@ export class Campaign {
     const game = this.game;
     const b = game.addBot(new Bot(game, { team: 'B', name: pick(['叛军', '增援部队', '武装分子']), style: Math.random() < 0.3 ? 'enemy' : 'insurgent', weaponId: pick(['ak', 'ak', 'ak', 'pkm', 'm870', 'sks', 'mp5']), difficulty: this.diff, pos, yaw: 0, role: 'assault', assaultTarget: target.clone().add(V(rand(-3, 3), rand(-3, 3))), alerted: true, group: 'defense', grenades: this.diff > 0 ? 1 : 0 }));
     (this.groups.defense = this.groups.defense || []).push(b);
-    b.hint(game.player.pos);
+    if(game.player.revealT>0)b.hint(game.player.pos);
     return b;
   }
 
@@ -358,6 +357,5 @@ export class Campaign {
   dispose() {
     this.game.hud.progress(null);
     document.querySelector('#deathScreen .death-btns').style.display = '';
-    this.game.botDmgMul = 1;
   }
 }

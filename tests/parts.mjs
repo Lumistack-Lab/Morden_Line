@@ -227,3 +227,10 @@ test('可展开脚架保留独立转轴，垂直握把改变手部锚点，合�
   }
   assert.equal(window.__matMiss?.size??0,0);
 });
+
+test('95 family keeps sculpted stock and a connected handle while changing optics',()=>{
+ for(const id of ['qbz95','qbb95'])for(const kit of [{},{optic:'holo'}]){
+  const model=buildGun(id,kit);assert.ok(model.group.getObjectByName('95-shell'));assert.ok(model.group.getObjectByName('95-bridge'));
+  assert.equal(model.feed,id==='qbz95'?'curved':'drum');
+ }
+});

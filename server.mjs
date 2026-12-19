@@ -216,8 +216,78 @@ function onMsg(socket, text) {
 }
 
 // ---------------- 服务器 ----------------
+// Only the foreground launcher page can renew the short-lived OEM overlay filter.
+let quietWorker=null,quietTimer,quietStatus='off';
+function quietLease(enabled){
+  clearTimeout(quietTimer);
+  if(!enabled){quietWorker?.stdin.end();quietWorker=null;return;}
+  if(!quietWorker){
+    const exe=path.join(process.env.SystemRoot||'C:/Windows','System32/WindowsPowerShell/v1.0/powershell.exe');
+    const child=spawn(exe,['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',path.join(ROOT,'quiet.ps1')],
+      {windowsHide:true,stdio:['pipe','pipe','ignore']});
+    quietWorker=child;quietStatus='starting';
+    child.stdout.on('data',buf=>{if(child===quietWorker)quietStatus=String(buf).includes('listening')?'listening':'polling';});
+    const clear=()=>{if(child===quietWorker){quietWorker=null;quietStatus='unavailable';}};
+    child.on('error',clear);child.on('close',clear);child.stdin.on('error',clear);
+  }
+  quietTimer=setTimeout(()=>quietLease(false),5200);quietTimer.unref();
+}
+// Private player data is never served by the static or LAN paths.
+const saveKeys=['mf_profile','mf_settings','mf_netname','mf_netaddress','mf_range_best'];
+const saveDir=process.env.MF_SAVE_DIR || path.join(process.env.LOCALAPPDATA||path.join(os.homedir(),'.local','share'),'Modern-Frontline','Saves');
+const saveFile=path.join(saveDir,'player.json');
+function checkedSave(data){
+  if(!data||Array.isArray(data)||typeof data!=='object')throw Error('bad save');
+  for(const [k,v] of Object.entries(data)){
+    if(!saveKeys.includes(k)||typeof v!=='string')throw Error('bad key');
+    if(k==='mf_settings'||k==='mf_profile'){
+      const obj=JSON.parse(v);
+      if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('bad data');
+    }
+  }
+  return data;
+}
+async function localSave(req,res){
+  const host=req.headers.host,port=server.address().port;
+  res.setHeader('Cache-Control','no-store');
+  if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||
+     ![`localhost:${port}`,`127.0.0.1:${port}`].includes(host)||req.headers.origin!==`http://${host}`||
+     req.method!=='POST'||req.headers['x-mf-save']!=='1'){res.writeHead(403).end();return;}
+  if(!process.env.MF_SAVE_DIR&&process.env.MF_OPEN_BROWSER!=='1'){res.writeHead(204).end();return;}
+  try{
+    let body='';req.setEncoding('utf8');
+    for await(const piece of req){body+=piece;if(body.length>524288)throw Error('too large');}
+    const request=JSON.parse(body);
+    const exists=fs.existsSync(saveFile);
+    const prior=exists?JSON.parse(fs.readFileSync(saveFile,'utf8')):{version:1,revision:0,data:{}};
+    if(prior.version!==1||!Number.isSafeInteger(prior.revision))throw Error('bad revision');
+    checkedSave(prior.data);
+    let next=prior;
+    if(request.action==='write'){
+      if(request.revision!==prior.revision){res.writeHead(409).end();return;}
+      next={version:1,revision:prior.revision+1,data:checkedSave(request.data)};
+      fs.mkdirSync(saveDir,{recursive:true});
+      const tmp=saveFile+'.'+process.pid+'.tmp';
+      fs.writeFileSync(tmp,JSON.stringify(next,null,2),'utf8');
+      if(exists)fs.copyFileSync(saveFile,saveFile+'.bak');
+      fs.renameSync(tmp,saveFile);
+    }else if(request.action!=='read')throw Error('bad request');
+    res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(next));
+  }catch{res.writeHead(500).end();}
+}
 const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0].split('#')[0];
+  if(url==='/local/save')return localSave(req,res);
+  if(url==='/local/quiet'){
+    const port=server.address().port,host=req.headers.host,flag=req.headers['x-mf-quiet'];
+    if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||
+       ![`localhost:${port}`,`127.0.0.1:${port}`].includes(host)||req.headers.origin!==`http://${host}`||
+       req.method!=='POST'||!['on','off'].includes(flag)){res.writeHead(403).end();return;}
+    if(process.platform==='win32'&&process.env.MF_OPEN_BROWSER==='1'){
+      quietLease(flag==='on');res.setHeader('X-MF-OSD',flag==='on'?quietStatus:'off');
+    }
+    res.writeHead(204).end();return;
+  }
   if (url === '/favicon.ico') { res.writeHead(204); res.end(); return; }
   if (url === '/version') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
