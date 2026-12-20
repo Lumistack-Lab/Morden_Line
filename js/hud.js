@@ -189,7 +189,7 @@ export class HUD {
     if (!list) { el.innerHTML = ''; return; }
     el.innerHTML = list.map((s, i) => {
       const def = KILLSTREAKS.find(k => k.id === s.id);
-      return `<div class="stk ${s.ready ? 'ready' : ''}"><span>${s.ready ? `[${this.game.bindLabel('streak'+(i+1))}] ` : ''}${def.name}</span><span class="k">${s.ready ? '就绪' : s.cost}</span><span class="ic">${def.icon}</span></div>`;
+      return `<div class="stk ${s.ready ? 'ready' : ''}"><span>${s.ready ? `[${this.game.bindLabel('streak'+(i+1))}] ` : ''}${def.name}</span><span class="k">${s.ready ? '✓ ' : ''}${s.cost}</span><span class="ic">${def.icon}</span></div>`;
     }).join('') + `<div class="stk"><span>[${this.game.bindLabel('support')}] 积分</span><span class="k">${kills}</span></div>`;
   }
 

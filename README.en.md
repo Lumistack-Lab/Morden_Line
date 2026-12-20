@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.8.1
+# Morden Line · Modern Frontline 1.8.2
+
+**1.8.2** · Three active attack helicopters per player. Each successful call adds 25% of that support’s initial price for that player this match. Deduplicated shoot-down alerts and corrected aircraft/vehicle clearance. Update all peers.
 
 **1.8.1** · Neon combat shader warmup, sprint-slide input and optional local sound banks (sfx/cs2). Samples not included.
 

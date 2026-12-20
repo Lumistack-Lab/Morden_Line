@@ -298,6 +298,9 @@ export class MPMatch {
     this.chargeStreak(1);
   }
   setupSupport() {
+    this.supportUses=Object.create(null);
+    this.seenSupport=new Set();
+    this.lastAirAlert=-Infinity;
     this.spent = 0;
     this.stations = new Stations(this);
     this.bulletins=document.createElement('div'); this.bulletins.id='supportFeed';
@@ -309,8 +312,9 @@ export class MPMatch {
     this.streakState = this.streakDefs.map(d=>({id:d.id}));
   }
   balance() { return Math.max(0, this.game.player.stats.score + (this.pointAdjustment||0) - this.spent - (this.supportRequest?.cost||0)); }
-  supportLimit(id) { return id==='comet'?2:id==='uav'||id==='wp'?3:0; }
-  supportFull(id) {
+  supportLimit(id) { return id==='comet'?2:id==='uav'||id==='wp'||id==='heli'?3:0; }
+  supportFull(id,cid=this.myCid) {
+    if(id==='heli')return this.active.filter(a=>a instanceof Heli && a.alive && !a.dying && a.ownerCid===cid).length>=this.supportLimit(id);
     const limit=this.supportLimit(id);
     if(!limit)return false;
     if(id==='uav')return this.uavFlights.length>=limit;
@@ -319,6 +323,7 @@ export class MPMatch {
   }
   supportDenied(id) {
     const n=this.supportLimit(id), en=this.game.settings.language==='en';
+    if(id==='heli'){this.game.hud.popup(en?'Your helicopters: 3/3 · no charge':'个人武装直升机已满 3/3 · 未扣分','#ffa973');return false;}
     this.game.hud.popup(en?`Support full (${n}/${n}) · no charge`:`${KILLSTREAKS.find(d=>d.id===id).name} 全场已满 ${n}/${n} · 未扣分`,'#ffa973');
     return false;
   }
@@ -326,12 +331,16 @@ export class MPMatch {
     this.uavFlights.push(duration);
     this.uav[team]=Math.max(this.uav[team]||0,duration);
   }
+  paySupport(id,cost) {
+    this.spent+=cost;
+    this.supportUses[id]=(this.supportUses[id]||0)+1;
+  }
   chargeStreak() { this.updateStreakHUD(); }
   updateStreakHUD() {
     const pl = this.game.player;
     this.lastSupportScore = pl.stats.score;
     this.streakState.forEach((s,i)=>{
-      s.cost = supportCost(this.streakDefs[i],pl.hasPerk('hardline'));
+      s.cost = supportCost(this.streakDefs[i],pl.hasPerk('hardline'))*(1+(this.supportUses[s.id]||0)/4);
       s.ready = this.balance() >= s.cost && (s.id !== 'clear' || !!this.game.world.storm);
     });
     this.game.hud.streaks(this.streakState.slice(0,3), this.balance());
@@ -379,8 +388,9 @@ export class MPMatch {
   botStreak(bot) {
     if (this.over || bot.difficulty < 3 || Math.random() > 0.42 || this.game.time < (bot.supportAfter || 0)) return;
     const bank = bot.score - (bot.supportSpent || 0);
-    const uav = supportCost(KILLSTREAKS.find(d=>d.id==='uav'));
-    const cluster = supportCost(KILLSTREAKS.find(d=>d.id==='cluster'));
+    const uses=bot.supportUses??=Object.create(null);
+    const uav = supportCost(KILLSTREAKS.find(d=>d.id==='uav'))*(1+(uses.uav||0)/4);
+    const cluster = supportCost(KILLSTREAKS.find(d=>d.id==='cluster'))*(1+(uses.cluster||0)/4);
     if (bank < Math.min(uav,cluster)) return;
     const targets = this.enemiesOf(bot.team).filter(e=>e.revealT>0 || e===bot.target&&bot.targetVisible || this.uavActive(bot.team)&&!e.hasPerk?.('ghost'));
     const strike = targets.length>0 && bank >= cluster && (bank < uav || Math.random() < 0.6);
@@ -393,6 +403,7 @@ export class MPMatch {
       if(this.supportFull('uav'))return;
       this.launchUav(bot.team,25); this.net?.bc({e:'uav',t:bot.team,d:25});
     }
+    const id=strike?'cluster':'uav';uses[id]=(uses[id]||0)+1;
     bot.supportSpent=(bot.supportSpent || 0)+(strike ? cluster : uav);
     this.broadcastSupport(strike ? 'cluster' : 'uav',bot);
     bot.supportAfter=this.game.time+30;
@@ -428,14 +439,14 @@ export class MPMatch {
       case 'clear': this.clearUntil=Math.max(game.time,this.clearUntil||0)+35; break;
       case 'uav': this.launchUav(team,30); this.net?.bc({e:'uav',t:team,d:30}); break;
       case 'heli': {
-        this.airSeq=(this.airSeq||0)+1;
+        this.airSeq=this.supportSeq=(this.supportSeq||0)+1;
         this.spawnHeli(team,pl,`${this.myCid}:${this.airSeq}`);
         this.net?.bc({e:'heli',seq:this.airSeq}); break;
       }
       default: return false;
     }
     this.broadcastSupport(id,pl);
-    this.spent += s.cost; this.updateStreakHUD(); game.hud.popup(`${def.name}  −${s.cost} 积分`, '#d4f24a'); return true;
+    const paid=s.cost; this.paySupport(id,paid); this.updateStreakHUD(); game.hud.popup(`${def.name}  −${paid} 积分`, '#d4f24a'); return true;
   }
   areaEffect(kind,pos,owner,remote) {
     const game=this.game, w=game.world;
@@ -454,7 +465,7 @@ export class MPMatch {
     if (kind==='comet') this.active.push(new Comet(this,pos,owner,remote));
     if (kind==='wp') this.active.push(new Phosphorus(this,pos,owner,remote));
   }
-  spawnHeli(team, owner, airId) { this.active.push(new Heli(this.game, team, owner,{airId})); }
+  spawnHeli(team, owner, airId) { this.active.push(new Heli(this.game, team, owner,{airId,ownerCid:this.myCid})); }
   clusterStrike(pos, owner, ang) {
     const game = this.game;
     const dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
@@ -728,7 +739,7 @@ function raySphere(o, d, cx, cy, cz, r) {
 // ---------- 武装直升机 ----------
 export class Heli {
   constructor(game, team, owner, opts = {}) {
-    this.airId=opts.airId;
+    this.airId=opts.airId;this.ownerCid=opts.ownerCid;
     this.game = game; this.team = team; this.owner = owner; this.alive = true;
     this.name = '武装直升机';
     this.noFire = !!opts.noFire;
@@ -752,16 +763,16 @@ export class Heli {
     game.audio.loop('heli' + this.ang, 'rotor', 0.0);
     this.loopName = 'heli' + this.ang;
   }
-  // 命中球：机身（大球）+ 尾梁（小球）+ 旋翼毂（算「要害」，吃武器爆头倍率）
-  hitTest(o, d, maxT) {
-    if (!this.alive || this.dying) return null;
-    const p = this.pos, ry = this.mesh.rotation.y;
-    let t = raySphere(o, d, p.x, p.y, p.z, 2.4), part = 'body';
-    const tt = raySphere(o, d, p.x + Math.sin(ry) * 5.2, p.y + 0.4, p.z + Math.cos(ry) * 5.2, 1.5);
-    if (tt >= 0 && (t < 0 || tt < t)) { t = tt; part = 'body'; }
-    const tr = raySphere(o, d, p.x, p.y + 1.8, p.z, 1.35);
-    if (tr >= 0 && (t < 0 || tr < t)) { t = tr; part = 'head'; }
-    return t >= 0 && t < maxT ? { t, part } : null;
+  // Cheap enclosing sphere first; only nearby shots test the posed model.
+  hitTest(o,d,maxT) {
+    if(!this.alive || this.dying)return null;
+    const p=this.pos, near=raySphere(o,d,p.x,p.y,p.z,8.5);
+    if(near<0 || near>maxT)return null;
+    this.mesh.updateWorldMatrix(true,true);
+    const ray=this.hitRay??=new THREE.Raycaster();
+    ray.set(o,d);ray.far=maxT;
+    const hit=ray.intersectObject(this.mesh,true)[0];
+    return hit && hit.distance<maxT ? {t:hit.distance,part:hit.object.userData.hub?'head':'body'} : null;
   }
   chestPos(o) { return o.set(this.pos.x, this.pos.y, this.pos.z); }
   takeDamage(d, info = {}) {
@@ -781,7 +792,7 @@ export class Heli {
   }
   // 被击落：先失控坠落，落地再炸一次（remote = 联机远端广播来的，不重复结算奖励）
   shootDown(attacker, remote) {
-    if (this.dying) return;
+    if (!this.alive || this.dying) return;
     const game = this.game;
     this.dying = true; this.hp = 0; this.target = null;
     this.fallV = 3.5; this.spin = 0.05;
@@ -792,8 +803,12 @@ export class Heli {
       game.hud.popup('击落武装直升机 +200', '#ffd166', true);
     }
     const mine = game.player && this.team === game.player.team;
-    game.hud.announce('武装直升机被击落', mine ? '我方载具损失' : '空中威胁已解除', 3);
-    game.audio.say('直升机被击落');
+    // Group simultaneous losses, never suppress individual damage, rewards or sync.
+    if (!game.mode || game.time-(game.mode.lastAirAlert??-Infinity)>=4) {
+      if(game.mode)game.mode.lastAirAlert=game.time;
+      game.hud.announce('武装直升机被击落', mine ? '我方载具损失' : '空中威胁已解除', 3);
+      game.audio.say('直升机被击落');
+    }
     if (!remote && game.mode && game.mode.onHeliDown) game.mode.onHeliDown(this);
   }
   // 掉血后拖黑烟：让地面上的人看得出它快被打下来了
@@ -888,7 +903,7 @@ export function buildHeli(color = 0x3a4a3a) {
   const nose = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 10), mat('windowDark')); nose.position.set(0, 0.2, -2.2); nose.scale.set(0.9, 0.8, 0.8); g.add(nose);
   const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 5.5, 8).rotateX(Math.PI / 2), paint); boom.position.set(0, 0.4, 4.6); g.add(boom);
   const fin = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.6, 1), paint); fin.position.set(0, 1.1, 7.1); g.add(fin);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.6, 8), mat('darkMetal')); mast.position.y = 1.5; g.add(mast);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.6, 8), mat('darkMetal')); mast.userData.hub=true; mast.position.y = 1.5; g.add(mast);
   const rotor = new THREE.Group(); rotor.position.y = 1.8; g.add(rotor);
   for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.05, 7.5), mat('darkMetal')); b.rotation.y = i * Math.PI / 4 * 2 / 2 + i * Math.PI / 4; b.position.z = 0; rotor.add(b); }
   const tail = new THREE.Group(); tail.position.set(0.2, 1.2, 7.1); g.add(tail);

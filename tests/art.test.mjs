@@ -280,3 +280,21 @@ test('ground surfaces break up short tiling with a low-frequency layer, reset af
   tuneMaterials(high,4);
   const again=shader();grass.onBeforeCompile(again);assert.ok(again.uniforms.terrainDetail?.value?.isTexture);
 });
+
+test('shots pass under rotated vehicles, not through tyres or chassis',()=>{
+ for(const kind of ['truck','car'])for(const angle of [0,.37,Math.PI/2]){
+  const w=scene().world;w[kind](0,0,angle);
+  const shot=(y,z)=>w.raycast(local(angle,-4,y,z),local(angle,1,0,0),8);
+  assert.ok(!shot(.2,0),kind);assert.ok(shot(.2,kind==='truck'?1.4:1.3)?.box.hitProp);
+  assert.ok(shot(.86,0)?.box.hitProp);
+ }
+});
+test('transporters: both headings allow low sight lines but block wheels, struts and skin',()=>{
+ const game=scene(MAPS.airfield),w=game.world;MAPS.airfield.build(w,game);
+ for(const [x,z,d] of [[30,66,1],[-77,72,-1]]){
+  const shot=(u,y)=>w.raycast(new V(x+u*d,y,z-4),new V(0,0,1),8);
+  assert.ok(!shot(0,1.15));assert.ok(!shot(-11,1.65));assert.ok(shot(0,2));
+  assert.ok(shot(-4,.59));assert.ok(shot(-4,1.3));assert.ok(!shot(-3.3,.55));
+  assert.ok(!w.lineBlocked(new V(x,1.15,z-4),new V(x,1.15,z+4)));
+ }
+});

@@ -16,7 +16,7 @@ export const EN = {
  "基础反应 250 ms · 瞄准 210 ms · 转向上限 245°/秒，会使用战略支援。": "Basic reaction time 250 ms · Aiming 210 ms · Max rotation speed 245°/s, uses strategic support.",
  "基础反应 520 ms · 瞄准 440 ms · 转向上限 130°/秒，巡查与搜索。": "Basic reaction time 520 ms · Aiming 440 ms · Max rotation speed 130°/s, patrol and search.",
  "请检查房主的游戏服务器、TCP 转发端口和协议。可在上方改地址，留空回到当前网页服务器。": "Please check the host's game server, TCP forwarding port and protocol. You may change the address above; leave it blank to return to the current web server.",
- "中心选点约覆盖半图，20 秒入场，30 秒冲击。全图震感与耳鸣，固定 5000 积分。": "Center point covers roughly half the map, 20 seconds to enter, 30 seconds to assault. Whole-map tremor and ringing ears, fixed 5000 points.",
+ "中心选点约覆盖半图，20 秒入场，30 秒冲击。全图震感与耳鸣，首发 5000 积分，之后每次加 1250。": "Center point covers roughly half the map, 20 seconds to enter, 30 seconds to assault. Whole-map tremor and ringing ears, 5000 points initially, +1250 per use.",
  "基础反应 660 ms · 瞄准 560 ms · 转向上限 105°/秒，适合练习。": "Basic reaction time 660 ms · Aiming 560 ms · Max rotation speed 105°/s, suitable for practice.",
  "可变倍镜开镜后：近战键（默认 V）循环倍率，滚轮上推放大、下拉缩小。B 切换独立副镜。": "Variable zoom scope: after opening, melee key (default V) cycles magnification levels; scroll up to enlarge, down to shrink. B switches an independent secondary scope.",
  "加入：在此输入房主的局域网地址或 FRP 公网地址。无需换网页，使用本机配装和存档。": "Join: Enter here the host's LAN address or FRP public address. No need to switch webpage; use local equipment and saves.",
@@ -42,11 +42,11 @@ export const EN = {
  "战术地图选定一片区域，持续 10 秒；离开范围就能避开后续伤害": "Select area on tactical map; lasts 10 sec; leave range to avoid follow-up damage.",
  "敌方 AI 90 血、降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI 90 health, two-tier down · Enemy explosions halved · Flash brief flash",
  "frp-rib.com:25822（留空使用当前网页服务器）": "frp-rib.com:25822 (leave blank to use current web server)",
- "现代战线 · MODERN FRONTLINE 1.8.1": "Modern Frontline 1.8.1",
+ "现代战线 · MODERN FRONTLINE 1.8.2": "Modern Frontline 1.8.2",
  "战术装备上限 +2，且每次击杀额外补充 1 个闪光/烟雾。": "+2 tactical equipment cap; each kill also restores 1 flash/smoke.",
  "推荐 4–5 人 · 交错堆场、七处穿箱通路和三座高架栈桥": "Recommended for 4–5 players · Interlocked container yards, seven through-container routes and three elevated catwalks",
  "按住左键 0.85 秒 · 提前松开取消 · Esc 退出": "Hold left mouse button for 0.85 seconds; release early to cancel. Press Esc to exit.",
- "固定 3 项快捷位 · G 轮盘可用全部支援，积分单独消费": "Fixed 3 quick slots. The G wheel provides all support abilities; points are spent separately.",
+ "3 个快捷位 · G 打开轮盘 · 各项按个人本局使用次数涨价，每次加首价的 25%": "3 shortcuts · G for all support · Each call adds 25% of its initial price for you this match.",
  "优先使用自然普通话音色，可选声音取决于浏览器和系统语音包。": "Uses a natural voice when available; available voices depend on the browser and installed system voices.",
  "浏览器存档 · 使用 Windows 启动器可启用本机文件": "Browser save file. Use the Windows launcher to enable local files.",
  "首次连接请填完整的域名或 IP 和端口，不能只填公网端口": "On first connection, enter a complete domain or IP address plus port. You cannot use only a public port.",
@@ -58,7 +58,7 @@ export const EN = {
  "房主地址 · 域名或 IP + 端口（可粘贴完整网址）": "Host address: domain or IP + port (paste full URL if possible).",
  "浏览器未允许保存或存储已满，本次更改仅在当前页面有效。": "If the browser does not allow saving or storage is full, changes will only apply to this page.",
  "提示：冲刺时按下 Caps Lock 可以进行战术滑铲": "Tip: Press Caps Lock while sprinting to perform a tactical slide.",
- "直升机盘旋战场并攻击敌人 45秒，可被步枪或火箭击落": "Helicopter hovers over battlefield and attacks enemies for 45 seconds; it can be shot down by rifles or rockets.",
+ "每人同时最多 3 架，盘旋攻击 45 秒，可被步枪或火箭击落": "Up to 3 per player. Helicopter hovers over battlefield and attacks enemies for 45 seconds; it can be shot down by rifles or rockets.",
  "推荐 10 人以上 · 长跑道、哨塔、贯通机库与滑索": "Recommended for 10+ players · Long runway, watchtowers, connected hangar and ziplines",
  "请粘贴完整且兼容的 MF1 改枪码。现有配装未改变。": "Please paste a complete and compatible MF1 weapon mod code. Existing loadouts remain unchanged.",
  "未收到游戏服务器响应，请检查 FRP 转发端口与协议": "No response received from game server. Please check FRP relay port and protocol.",
@@ -162,7 +162,7 @@ export const EN = {
  "带夜视仪支架、配重包与通讯天线": "With night vision mount, weight package, and comms antenna",
  "只保护躯干要害，没有背包与护肩": "Only protects torso vital areas; no backpack or shoulder armor",
  "左键点击地图：放置全局可见标记": "Left-click map: place globally visible marker",
- "现代战线 v1.8.1 ·": "Modern Frontline v1.8.1 ·",
+ "现代战线 v1.8.2 ·": "Modern Frontline v1.8.2 ·",
  "还没有房间 · 在右侧创建一个": "No rooms yet · Create one on the right",
  "前线收到。保持警戒，准备行动。": "Front line received. Stay vigilant and prepare for action.",
  "确定要重置所有配装与经验值吗？": "Are you sure you want to reset all loadouts and experience values?",
@@ -2176,10 +2176,10 @@ export const EN_PATTERNS = [
  },
  {
   "parts": [
-   "现代战线 v1.8.1 · ",
+   "现代战线 v1.8.2 · ",
    " 单机指令"
   ],
-  "en": "Modern Frontline v1.8.1 · {0} Sandbox Commands"
+  "en": "Modern Frontline v1.8.2 · {0} Sandbox Commands"
  },
  {
   "parts": [

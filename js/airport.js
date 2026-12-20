@@ -23,9 +23,28 @@ function valley(w){
 
 // Rings share a common seam. All aircraft use the same six paint/metal batches.
 function transporter(w,x,z,dir,parked=true){
+ // Keep a small, unmerged CPU copy for round/tapered surfaces. Render batching
+ // can transform/dispose the original; only rays that enter the box reach here.
+ const ray=new T.Raycaster(),hits=[],surface=new T.MeshBasicMaterial({side:T.DoubleSide});
+ function skin(box,geo,px,py,pz,rx=0,rz=0){
+  if(!parked)return;
+  const mesh=new T.Mesh(geo.clone(),surface);
+  mesh.position.set(px,py,pz);mesh.rotation.set(rx,0,rz);mesh.updateMatrixWorld();
+  box.mat='metal';box.skinNormal=new T.Vector3();
+  box.skin=(ox,oy,oz,dx,dy,dz,limit)=>{
+   ray.ray.origin.set(ox,oy,oz);ray.ray.direction.set(dx,dy,dz);ray.far=limit;hits.length=0;
+   const hit=ray.intersectObject(mesh,false,hits)[0];if(!hit)return -1;
+   const n=box.skinNormal.copy(hit.face.normal).transformDirection(mesh.matrixWorld);
+   if(n.dot(ray.ray.direction)>0)n.negate();return hit.distance;
+  };
+ }
  const at=(dx,y,dz)=>[x+dir*dx,y,z+dir*dz];
  const part=(dx,y,dz,a,b,c,m,angle=0)=>w.box(...at(dx,y,dz),a,b,c,m,{collide:false,rotY:angle});
- const drum=(dx,y,dz,r1,r2,h,m)=>w.mesh(new T.CylinderGeometry(r1,r2,h,16),m,...at(dx,y,dz)).rotation.z=-dir*pi/2;
+ const drum=(dx,y,dz,r1,r2,h,m)=>{
+  const geo=new T.CylinderGeometry(r1,r2,h,16),[a,b,c]=at(dx,y,dz),r=Math.max(r1,r2);
+  w.mesh(geo,m,a,b,c).rotation.z=-dir*pi/2;
+  if(parked)skin(w.collider(a-h/2,b-r,c-r,a+h/2,b+r,c+r),geo,a,b,c,0,-dir*pi/2);
+ };
  const rings=[[-16,4.7,.34],[-13,4.4,1],[-9,3.65,1.78],[-6,3.54,2.12],[9,3.54,2.12],[12,3.4,1.9],[14.5,3.05,1.22],[16,2.92,.57],[16.4,2.92,.13]];
  const v=[],ix=[],uv=[];
  for(const [k,[dx,y,r]] of rings.entries())for(let j=0;j<=20;j++){
@@ -39,6 +58,10 @@ function transporter(w,x,z,dir,parked=true){
   const shape=new T.Shape(points.map(([a,b])=>new T.Vector2(a,b)));
   const geo=new T.ExtrudeGeometry(shape,{depth:thick,bevelEnabled:false});
   if(!fin)geo.rotateX(pi/2);geo.rotateY(dir===1?0:pi);w.mesh(geo,m,x,y,z);
+  if(parked){
+   geo.computeBoundingBox();const {min:a,max:b}=geo.boundingBox;
+   skin(w.collider(x+a.x,y+a.y,z+a.z,x+b.x,y+b.y,z+b.z),geo,x,y,z);
+  }
  }
  foil([[-15,4],[-9,4],[-14,10.4],[-16.7,10.4]],0,.38,'containerBlue',true);
  foil([[-16.5,10.41],[-14,10.41],[-14.7,11.1],[-16.95,11.1]],0,.4,'containerOrange',true);
@@ -54,21 +77,28 @@ function transporter(w,x,z,dir,parked=true){
    part(u-.37,3.7,d*s,2.1,1.02,.45,'darkMetal');
    drum(u,3.03,d*s,1.12,.8,3.65,'containerBlue');drum(u+1.8,3.03,d*s,1.14,1.12,.32,'steel');
    drum(u+1.98,3.03,d*s,.97,.97,.08,'darkMetal');drum(u+2.09,3.03,d*s,.12,.28,.28,'metal');
-   if(parked)w.collider(x+dir*u-1.8,1.94,z+dir*s*d-1.04,x+dir*u+1.95,4.12,z+dir*s*d+1.04);
+   if(parked){const a=x+dir*(u-.37),b=z+dir*s*d;w.collider(a-1.05,3.7,b-.225,a+1.05,4.72,b+.225).mat='metal';}
   }
   for(const dx of [-4,-2.55,11.8]){
    const dz=s*(dx>0?.56:1.72);part(dx,.46,dz,.21,1.74,.23,'steel');
-   w.mesh(new T.CylinderGeometry(.59,.59,.48,12),'darkMetal',...at(dx,.59,dz)).rotation.x=pi/2;
+   const wheel=new T.CylinderGeometry(.59,.59,.48,12),[cx,cy,cz]=at(dx,.59,dz);
+   w.mesh(wheel,'darkMetal',cx,cy,cz).rotation.x=pi/2;
+   if(parked){
+    skin(w.collider(cx-.59,0,cz-.24,cx+.59,1.18,cz+.24),wheel,cx,cy,cz,pi/2);
+    w.collider(cx-.105,.46,cz-.115,cx+.105,2.2,cz+.115).mat='metal';
+   }
   }
  }
  if(!parked)return;
  // The player can pass under each wing but not through the nacelles or landing gear.
- w.collider(x-13.2,0,z-2.1,x+13.2,5.5,z+2.1);
- w.collider(x+14.45*dir-1.3,1.8,z-1.18,x+14.45*dir+1.3,4.2,z+1.18);
- for(const s of [-1,1])for(let j=0;j<6;j++){
-  const a=z+s*(1.95+3*j),b=a+3*s,m=x-dir*(j*.54-.1),h=3.18-j*.39;
-  w.collider(m-h,4.61,Math.min(a,b),m+h,5.06,Math.max(a,b));
+ for(let i=1;i<rings.length;i++){
+  const [a,h,r]=rings[i-1],[b,k,q]=rings[i],bound=Math.max(r,q);
+  const lo=x+dir*a,hi=x+dir*b;
+  const strip=new T.BufferGeometry();strip.setAttribute('position',body.attributes.position);
+  strip.setIndex(ix.slice((i-1)*120,i*120));
+  skin(w.collider(Math.min(lo,hi),Math.min(h-r,k-q),z-bound,Math.max(lo,hi),Math.max(h+r,k+q),z+bound),strip,0,0,0);
  }
+
 }
 
 function gallery(w){
