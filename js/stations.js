@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { fireHitscan } from './combat.js';
 import { mat } from './materials.js';
 
+export const stationRange=kind=>kind==='turret'?360:240;
+
 export class Stations {
   constructor(mode) {
     this.mode = mode;
@@ -56,7 +58,7 @@ export class Stations {
       const actor = this.occupied(s);
       if (actor) { s.head.rotation.order = 'YXZ'; s.head.rotation.y = actor.yaw; s.head.rotation.x = actor.pitch; }
       s.cd -= dt;
-      s.heat = Math.max(0, s.heat - dt * (s.lock ? 0.38 : 0.18));
+      s.heat = Math.max(0, s.heat - dt * (s.lock ? 0.65 : 0.21));
       if (s.lock && s.heat < 0.22) s.lock = false;
     }
   }
@@ -66,11 +68,19 @@ export class Stations {
     const game = this.game, heavy = s.kind === 'turret';
     const dir = new THREE.Vector3(-Math.sin(actor.yaw) * Math.cos(actor.pitch), Math.sin(actor.pitch), -Math.cos(actor.yaw) * Math.cos(actor.pitch));
     const breech = s.pos.clone().add(Y), origin = breech.clone().addScaledVector(dir, 0.65);
-    if (game.world.lineBlocked(breech, origin)) return;
+    const maxDist=stationRange(s.kind);
+    if (actor===game.player && game.camera) {
+      // The sight and hitscan share one axis. Do not skip close cover between the pivot and muzzle.
+      const cam=game.camera;
+      cam.getWorldDirection(dir);
+      if(game.world.lineBlocked(breech,cam.position))return;
+      origin.copy(cam.position).addScaledVector(dir,.65);
+      if(game.world.lineBlocked(cam.position,origin))return;
+    } else if (game.world.lineBlocked(breech, origin)) return;
     const st = heavy ? HEAVY : LIGHT;
-    s.cd = heavy ? 0.24 : 0.095; s.heat += heavy ? 0.15 : 0.08;
+    s.cd = heavy ? 0.24 : 0.095; s.heat = Math.min(1,s.heat+(heavy ? 0.088 : 0.036));
     if (s.heat >= 1) s.lock = true;
-    const r = fireHitscan(game, actor, origin, dir, st, s.name, { maxDist: heavy ? 120 : 82 });
+    const r = fireHitscan(game, actor, origin, dir, st, s.name, { maxDist });
     game.effects.tracer(origin, r.point, [1.4, 1, 0.45]);
     game.effects.flashLight(origin, 0xffb060, 3, 0.06, 8);
     game.audio.shot(st.sound, origin); game.makeNoise(origin, 65, actor.team);
@@ -85,5 +95,5 @@ export class Stations {
   }
 }
 const Y = new THREE.Vector3(0, 1, 0);
-const LIGHT = { dmgNear: 24, dmgFar: 15, rangeNear: 25, rangeFar: 65, headMul: 1.3, type: 'lmg', sound: 'm4' };
-const HEAVY = { dmgNear: 46, dmgFar: 32, rangeNear: 45, rangeFar: 100, headMul: 1.3, type: 'lmg', sound: 'rifle_heavy' };
+const LIGHT = { dmgNear: 24, dmgFar: 15, rangeNear: 50, rangeFar: 155, headMul: 1.3, type: 'lmg', sound: 'm4' };
+const HEAVY = { dmgNear: 46, dmgFar: 32, rangeNear: 90, rangeFar: 240, headMul: 1.3, type: 'lmg', sound: 'rifle_heavy' };

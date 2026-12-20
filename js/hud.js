@@ -20,7 +20,7 @@ export class HUD {
     this.subQueue = []; this.subT = 0;
     this.announceT = 0;
     this.buildCompass();
-    this.fpsAcc = 0; this.fpsN = 0;
+    this.fpsStart = null; this.fpsN = 0;
   }
   show(v) { this.el.classList.toggle('hidden', !v); }
   buildCompass() {
@@ -176,25 +176,35 @@ export class HUD {
     }).join('') + `<div class="stk"><span>[${this.game.bindLabel('support')}] 积分</span><span class="k">${kills}</span></div>`;
   }
 
+  sampleFPS(now) {
+    if(this.fpsStart==null){ this.fpsStart=now;return; }
+    const elapsed=now-this.fpsStart;
+    this.fpsN++;
+    if(elapsed<500)return;
+    const fps=Math.round(1000*this.fpsN/elapsed);
+    this.fpsN=0;this.fpsStart=now;return fps;
+  }
   update(dt) {
     const game = this.game, pl = game.player;
     if (!pl) return;
     this.flushDamageMerges();
-    // FPS
-    this.fpsAcc += dt; this.fpsN++;
-    if (this.fpsAcc > 0.5) { $('fps').textContent = game.settings.showFps ? Math.round(this.fpsN / this.fpsAcc) + ' FPS' : ''; this.fpsAcc = 0; this.fpsN = 0; }
+    // Simulation dt is capped; report elapsed wall time instead.
+    const fps=this.sampleFPS(performance.now());
+    if(fps!==undefined)$('fps').textContent=game.settings.showFps?fps+' FPS':'';
     const ws = pl.ws, w = ws.w;
     // 准星
     const ch = $('crosshair');
     const scoped = game.scopeState;
-    const hideCross = ws.adsT > 0.4 || pl.sprinting || !pl.alive;
+    const hideCross = !pl.alive || (!pl.mounted && (ws.adsT > 0.4 || pl.sprinting));
+    ch.classList.toggle('station',!!pl.mounted);
+    ch.classList.toggle('overheat',!!pl.mounted?.lock);
     ch.style.display = hideCross ? 'none' : 'block';
     ch.style.setProperty('--crosshair-length', (game.settings.crosshairSize ?? 9) + 'px');
     ch.style.setProperty('--crosshair-gap', (game.settings.crosshairGap ?? 4) + 'px');
     ch.style.setProperty('--crosshair-thickness', (game.settings.crosshairThickness ?? 2) + 'px');
     ch.style.setProperty('--crosshair-color', game.settings.crosshairColor || '#ffffff');
     if (w && !hideCross) {
-      const spread = ws.currentSpread();
+      const spread = pl.mounted ? 0 : ws.currentSpread();
       const gap = game.settings.crosshairGap ?? 4;
       const length = game.settings.crosshairSize ?? 9;
       const px = gap + spread * (window.innerHeight / game.camera.fov) * 0.5;
@@ -247,6 +257,12 @@ export class HUD {
       const m = $('ammoMag'); m.textContent = w.mag; m.classList.toggle('low', w.mag <= Math.ceil(w.stats.mag * 0.25));
       if(ws.bladeEquipped){m.textContent='35';m.classList.remove('low');}
       $('ammoRes').textContent=ws.bladeEquipped?'近战':'/ '+w.reserve;
+      if(pl.mounted){
+        const s=pl.mounted;
+        $('weaponName').textContent=s.name;
+        m.textContent=Math.round(s.heat*100)+'%';m.classList.toggle('low',s.lock);
+        $('ammoRes').textContent=s.lock?'过热冷却':'热量';
+      }
       let eq = `<span>[${game.bindLabel('blade')}] 近战刀</span>`;
       if (pl.lethal) eq += `<span>[${game.bindLabel('lethal')}] ${pl.lethal.name}<b>×${pl.lethal.count}</b></span>`;
       if (pl.tactical) eq += `<span>[${game.bindLabel('tactical')}] ${pl.tactical.name}<b>×${pl.tactical.count}</b></span>`;

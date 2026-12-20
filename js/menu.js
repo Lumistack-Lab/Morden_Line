@@ -357,7 +357,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.2.7 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.2.8 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r, '[data-a]', el => {
       const a = el.dataset.a;
@@ -511,6 +511,35 @@ export class Menu {
     this._netMsgT = setTimeout(() => el.classList.remove('show'), 4000);
   }
 
+  discoverLan(r) {
+    const list=r.querySelector('#lanList');
+    if(!['localhost','127.0.0.1'].includes(location.hostname)){
+      list.textContent='自动发现需要本机启动版，也可手动输入服务器地址。';return;
+    }
+    let last='';
+    const poll=async()=>{
+      if(!r.isConnected || this.screen!=='netHelp')return;
+      try{
+        const res=await fetch('/local/lan',{method:'POST',headers:{'X-MF-LAN':'1'},signal:AbortSignal.timeout(3000)});
+        if(!res.ok)throw Error();
+        const servers=await res.json();
+        if(!r.isConnected)return;
+        const sig=JSON.stringify(servers.map(s=>[s.host,s.port,s.rooms]));
+        if(last!==sig){
+          list.replaceChildren(...servers.map(s=>{
+            const el=document.createElement('button'),addr=s.host+':'+s.port;
+            el.className='btn ghost small';el.dataset.port=s.port;
+            el.textContent=`${s.host==='127.0.0.1'?'本机':s.host}:${s.port} · ${s.rooms} 个房间`;
+            el.onclick=()=>{r.querySelector('#netAddress').value=addr;r.querySelector('#netConnect').click();};
+            return el;
+          }));last=sig;
+        }
+      }catch{last='';list.textContent='自动发现暂不可用，请手动填写地址。';}
+      if(r.isConnected)setTimeout(poll,1600);
+    };
+    poll();
+  }
+
   async showNetLobby() {
     this.setCam('lobby');
     const net = this.game.net;
@@ -522,11 +551,14 @@ export class Menu {
       <div style="margin-top:14px;padding:14px;background:#0d1013;border:1px solid #29323a;border-radius:7px">
         <label for="netAddress" style="display:block;color:#aaa;font-size:13px;margin-bottom:7px">房主地址 · 域名或 IP + 端口（可粘贴完整网址）</label>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="netAddress" value="${esc(net.address)}" placeholder="例如 frp-rib.com:25822" autocomplete="url" style="flex:1;min-width:240px;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:9px 12px;font-size:15px;outline:none"><button class="btn" id="netConnect">连接此地址</button></div>
-        <div id="netAddrMsg" style="color:#888;font-size:12px;margin-top:7px">普通 TCP 用 域名:端口 或 http:// 地址；加密服务用 https:// 或 wss://。</div>
+        <div id="netAddrMsg" style="color:#888;font-size:12px;margin-top:7px">自动忽略 http:// 和 https:// 前缀；加密 WebSocket 请显式填 wss://。</div>
       </div>
+      <div style="margin-top:14px;font-size:14px;color:#aad7ec">自动发现 · 本机与局域网服务器</div>
+      <div id="lanList" style="display:flex;gap:8px;flex-wrap:wrap;max-height:18vh;overflow:auto;padding:8px 0;color:#aaa;font-size:13px">正在等待局域网服务器…</div>
       <div style="margin-top:20px"><button class="btn" id="netGo">进入本机大厅</button> <button class="btn ghost" data-a="back">返回</button></div>
     </div>`;
     const r = this.render(hint, 'dim', 'netHelp');
+    this.discoverLan(r);
     this.on(r, '#netGo', () => { net.setAddress(''); this.showNetLobbyUI(); });
     this.on(r, '#netConnect', async () => {
       const input = r.querySelector('#netAddress'), msg = r.querySelector('#netAddrMsg'), button = r.querySelector('#netConnect');

@@ -203,6 +203,8 @@ html, body { position: fixed; inset: 0; }
 #flashOverlay { position: absolute; inset: 0; background: #fff; opacity: 0; }
 #fade { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 1s; }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+#crosshair.station::after { content:"";position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#80ffed;box-shadow:0 0 2px 1px #000; }
+#crosshair.station.overheat::after { background:#ff6633; }
 #crosshair i { position: absolute; background: var(--crosshair-color, rgba(255,255,255,.9)); box-shadow: 0 0 2px #000; }
 #crosshair .ct, #crosshair .cb { width: var(--crosshair-thickness, 2px); height: var(--crosshair-length, 9px); left: calc(var(--crosshair-thickness, 2px) / -2); }
 #crosshair .cl, #crosshair .cr { width: var(--crosshair-length, 9px); height: var(--crosshair-thickness, 2px); top: calc(var(--crosshair-thickness, 2px) / -2); }

@@ -1,3 +1,4 @@
+import {stationRange} from './stations.js';
 import {acoustics} from './devices.js';
 import { Comms } from './comms.js';
 // 局域网联机对局：继承 MPMatch，真人玩家互射
@@ -318,7 +319,7 @@ export class NetMatch extends MPMatch {
     const cid=m.s===this.hostCid && this.botCfg.some(b=>b.c===m.botCid)?m.botCid:m.s;
     const who=this.players.get(cid); if(who)who.revealT=1.5;
     this.game.audio.shot(s.kind==='turret'?'rifle_heavy':'m4',p);
-    this.game.effects.tracer(p,p.clone().addScaledVector(d,clamp(m.tr,0,120)),[1.4,1,0.45]);
+    this.game.effects.tracer(p,p.clone().addScaledVector(d,clamp(m.tr,0,stationRange(s.kind))),[1.4,1,0.45]);
     this.game.effects.flashLight(p,0xffb060,3,0.06,8);
   }
   netShot(origin, dir, tr, st, botCid=null) {

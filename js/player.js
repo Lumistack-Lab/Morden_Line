@@ -230,9 +230,10 @@ export class Player {
         stations.leave(this);
       } else {
         this.travelHint = `离开${s.name} · ${s.lock ? '过热冷却' : '热量 '+Math.min(100,Math.round(s.heat*100))+'%'}`;
-        this.pitch = clamp(this.pitch,-0.8,0.8);
+        this.pitch = clamp(this.pitch,-1.17,1.25);
+        this.updateCamera(dt);
         if (input.fire) stations.fire(this);
-        this.updateCamera(dt); return;
+        return;
       }
     } else if (nearby && !link) {
       this.travelHint = stations.occupied(nearby) ? `${nearby.name}（使用中）` : `操作${nearby.name}`;
@@ -445,6 +446,12 @@ export class Player {
     cam.rotation.order = 'YXZ';
     cam.rotation.y = this.yaw + sx;
     cam.rotation.x = this.pitch + ws.rp + this.punchV + sy;
+    if(this.mounted){
+      // A sight just above the rotating breech keeps the barrel below the reticle.
+      cam.position.copy(this.mounted.pos);cam.position.y+=1;
+      cam.rotation.set(this.pitch+this.punchV+sy,this.yaw+sx,0,'YXZ');
+      cam.translateY(.34);
+    }
     const rollTarget = this.sliding ? -0.06 : (ws.sprintT * Math.sin(ws.bobPhase) * 0.01);
     cam.rotation.z += (rollTarget - cam.rotation.z) * (1 - Math.exp(-9 * dt));
     const zoom = lerp(1, ws.zoomPower, ws.adsT * ws.adsT);

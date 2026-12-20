@@ -30,7 +30,10 @@ let browser,relay;try {
   await page.evaluate(async n=>{game.renderer.setAnimationLoop(null);game.net.setName(n);if(n==='Alpha')await game.net.connect();},name);
   if(name==='Bravo'){
    await page.evaluate(()=>game.menu.showNetLobby());
-   await page.fill('#netAddress','http://'+endpoint+'/');await page.click('#netConnect');
+   await page.locator(`#lanList [data-port="${port}"]`).click({timeout:8500});
+   await page.waitForFunction(p=>game.net.ws?.url===`ws://127.0.0.1:${p}/ws`&&game.net.cid>0,port,{timeout:7000});
+   await page.evaluate(()=>game.menu.showNetLobby());
+   await page.fill('#netAddress','https://'+endpoint+'/');await page.click('#netConnect');
    await page.waitForFunction(()=>game.net.cid>0||document.querySelector('#netAddrMsg')?.textContent.includes('失败'));
    assert.equal(await page.evaluate(()=>game.net.ws?.url||document.querySelector('#netAddrMsg')?.textContent),'ws://'+endpoint+'/ws');
    assert.equal(new URL(page.url()).port,String(local));

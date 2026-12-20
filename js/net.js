@@ -45,7 +45,9 @@ export class Net {
       const base=new URL(this.socketURL());
       raw=base.protocol+'//'+base.hostname+':'+raw;
     }
-    const explicit=/^(?:https?|wss?):\/\//i.test(raw);
+    // Pasted web links describe an address, not the FRP transport. Only wss:// opts into TLS on HTTP.
+    raw=raw.replace(/^https?:\/\//i,'');
+    const explicit=/^(?:wss?):\/\//i.test(raw);
     if (!explicit) raw=(location.protocol==='https:'?'wss://':'ws://')+raw;
     let u;
     try { u=new URL(raw); } catch { throw new Error('请输入域名或 IP 和有效端口'); }

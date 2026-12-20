@@ -5,6 +5,7 @@
 // 局域网玩家用浏览器打开 http://<本机局域网IP>:<端口> 即可加入房间。
 
 import http from 'node:http';
+import dgram from 'node:dgram';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -277,6 +278,13 @@ async function localSave(req,res){
 }
 const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0].split('#')[0];
+  if(url==='/local/lan'){
+    const host=req.headers.host,port=server.address().port;
+    if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||
+       ![`localhost:${port}`,`127.0.0.1:${port}`].includes(host)||req.headers.origin!==`http://${host}`||req.method!=='POST'||req.headers['x-mf-lan']!=='1')return res.writeHead(403).end();
+    const list=[{host:'127.0.0.1',port,rooms:rooms.size},...[...nearby.values()].filter(x=>Date.now()-x.seen<5200)];
+    return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(list));
+  }
   if(url==='/local/save')return localSave(req,res);
   if(url==='/local/quiet'){
     const port=server.address().port,host=req.headers.host,flag=req.headers['x-mf-quiet'];
@@ -355,13 +363,42 @@ const ips = [];
 for (const [_, ifs] of Object.entries(os.networkInterfaces()))
   for (const i of ifs || []) if (i.family === 'IPv4' && !i.internal) ips.push(i.address);
 
+// Passive, link-local game announcements. Never dial discovered endpoints from the server.
+const nearby=new Map(),instance=crypto.randomUUID();
+function advertise(port) {
+  const localOnly=process.env.MF_BIND_LOCAL==='1';
+  const interfaces=['127.0.0.1',...(localOnly?[]:ips)];
+  const group='239.255.77.18', channel=localOnly?47829:47828;
+  const udp=dgram.createSocket({type:'udp4',reuseAddr:true});
+  let tick;
+  udp.on('error',()=>{clearInterval(tick);try{udp.close();}catch{} });
+  udp.on('message',(bytes,source)=>{
+    if(bytes.length>192 || source.port!==channel || (localOnly && source.address!=='127.0.0.1'))return;
+    const msg=bytes.toString().match(/^MF-LAN1 ([a-f0-9-]{36}) (\d{1,5}) (\d{1,4})$/);
+    if(!msg || msg[1]===instance || +msg[2]<1 || +msg[2]>65535)return;
+    const host=interfaces.includes(source.address)?'127.0.0.1':source.address;
+    const key=host+':'+msg[2];
+    if(nearby.size<128 || nearby.has(key))nearby.set(key,{host,port:+msg[2],rooms:+msg[3],seen:Date.now()});
+  });
+  udp.bind(channel,'0.0.0.0',()=>{
+    udp.setMulticastTTL(1);udp.setMulticastLoopback(true);
+    const active=interfaces.filter(ip=>{try{udp.addMembership(group,ip);return true;}catch{return false;}});
+    const beat=()=>{
+      for(const [id,item] of nearby)if(Date.now()-item.seen>5200)nearby.delete(id);
+      const packet=Buffer.from(`MF-LAN1 ${instance} ${port} ${rooms.size}`);
+      for(const ip of active)try{udp.setMulticastInterface(ip);udp.send(packet,channel,group,()=>{});}catch{}
+    };
+    beat();tick=setInterval(beat,1400);tick.unref();
+  });
+  udp.unref();server.once('close',()=>{clearInterval(tick);try{udp.close();}catch{}});
+}
 function printStartup(port, fallback = false) {
 console.log('==========================================');
 console.log('  现代战线 · 局域网联机服务器已启动');
   if (fallback) console.log('  Port ' + PORT + ' was busy; switched to ' + port + '.');
 console.log(`  本机访问：  http://localhost:${port}`);
 if(process.env.MF_BIND_LOCAL!=='1')for (const ip of ips) console.log(`  局域网访问： http://${ip}:${port}`);
-console.log('  其他玩家在浏览器地址栏输入上面的「局域网访问」地址加入。');
+console.log('  其他玩家可在本机游戏的联机页选择自动发现的服务器或手动填写地址。');
 console.log('  停止请在终端按 Ctrl+C。');
 console.log('==========================================');
   if (process.env.MF_OPEN_BROWSER === '1' && process.platform === 'win32') {
@@ -380,6 +417,7 @@ console.log('==========================================');
 function listenOnAvailablePort(port) {
   const onListening = () => {
     server.removeListener('error', onError);
+    advertise(server.address().port);
     printStartup(server.address().port, port !== PORT);
   };
   const onError = err => {
