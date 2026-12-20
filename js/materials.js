@@ -63,12 +63,14 @@ function buildMaterials() {
   MATS.tiles = std('tiles', 2, { color: 0xd8cfc0 });
   const mk = (c) => std('metal', 2.5, { color: c, metalness: 0.39, roughness: 0.9 });
   MATS.metal = mk(0xb8bcc0);
-  MATS.containerRed = mk(0xa8382c);
-  MATS.containerBlue = mk(0x2f5f93);
-  MATS.containerGreen = mk(0x3f6b3f);
-  MATS.containerOrange = mk(0xc9772b);
-  MATS.containerGray = mk(0x7a7f85);
-  MATS.containerYellow = mk(0xc9a52b);
+  // Paint, not bare corrugated steel. The folded mesh supplies the large normal changes.
+  const paint=c=>std('metal',3.9,{color:c,normalScale:.075,metalness:.115,roughness:.89});
+  MATS.containerRed = paint(0xa8382c);
+  MATS.containerBlue = paint(0x2f5f93);
+  MATS.containerGreen = paint(0x3f6b3f);
+  MATS.containerOrange = paint(0xc9772b);
+  MATS.containerGray = paint(0x7a7f85);
+  MATS.containerYellow = paint(0xc9a52b);
   MATS.metalRoof = std('metal', 3, { color: 0x8a8f94, metalness: 0.6, roughness: 0.76 });
   MATS.wood = std('wood', 2, { roughness: 0.88 });
   MATS.crate = std('crate', 1, { roughness: 0.95 });
@@ -207,7 +209,7 @@ export function tuneMaterials(q,limit) {
   const vary=cinema?fineTerrain:q.id==='high'?macroVariation:plain;
   for(const [key,m] of Object.entries(MATS)){
     if(!m.normalMap||!m.roughnessMap||!m.map||/^(sand|snow|dirt|grass|rock|rockSnow|asphalt|asphaltWet|brick|brickDark|concrete|concreteDark|plaster|plasterWhite|plasterBlue|plasterRed)$/.test(key))continue;
-    const fn=cinema?fineSurface:plain;
+    const fn=cinema&&!key.startsWith('container')?fineSurface:plain;
     if(m.onBeforeCompile!==fn){m.onBeforeCompile=fn;m.needsUpdate=true;}
   }
   for(const key of ['sand','snow','dirt','grass','rock','rockSnow','asphalt','asphaltWet',

@@ -479,6 +479,7 @@ export class Player {
       const stride = this.sprinting ? 2.0 : 1.6;
       if (this.stepDist > stride) {
         this.stepDist = 0;
+        game.effects?.weather?.splash?.(this.pos,'foot',Math.atan2(this.pos.x-px,this.pos.z-pz));
         const quiet = this.hasPerk('ninja');
         const vol = quiet ? 0.04 : this.crouchT > 0.5 ? 0.07 : this.sprinting ? 0.22 : 0.14;
         game.audio.step(null, game.world.def.surface || 'dirt', vol);

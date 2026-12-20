@@ -367,8 +367,8 @@ class Game {
     if (Math.abs(this.renderer.getPixelRatio()-ratio)>.001) {
       this.renderer.setPixelRatio(ratio); this.composer?.setPixelRatio(ratio);
     }
-    this.renderer.setSize(w, h, false);
-    this.composer && this.composer.setSize(w, h);
+    const logical=this.renderer.getSize(new THREE.Vector2());
+    if(logical.x!==w||logical.y!==h){this.renderer.setSize(w,h,false);this.composer?.setSize(w,h);}
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.vmCamera.aspect = w / h; this.vmCamera.updateProjectionMatrix();
     const pr = this.renderer.getPixelRatio();
@@ -1057,6 +1057,8 @@ class Game {
     const limit = this.settings.frameLimit || 0;
     if (limit && this._lastRenderedAt && now - this._lastRenderedAt < 1000 / limit - 0.5) return;
     this._lastRenderedAt = now;
+    // Commit at the next rendered frame, not inside a menu click between presents.
+    if(this.qualityPending){this.qualityPending=false;this.applyQuality();}
     const dt = Math.min(0.05, this._pendingFrameDt);
     this._pendingFrameDt = 0;
     if (this.state === 'play' && !this.editingKit) {

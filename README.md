@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.5.1
+# Morden Line · Modern Frontline 1.5.2
+
+**1.5.2** · 柔化沙地与雪地阴影，清晰档增加低对比纹理，重做集装箱压筋、雨水互动及切档。
 
 **1.5.1** · 霓虹都市：世界坐标噪声积水、随移动倾斜的雨线和落地水花。
 

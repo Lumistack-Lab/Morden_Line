@@ -15,5 +15,5 @@ export function pixelRatio(q,renderer){
   return Math.min(q.pixels,ratio,renderer.capabilities.maxTextureSize/side,
      Math.sqrt(q.budget*1e6/Math.max(1,innerWidth*innerHeight)));
 }
-const hints=["核显 / 轻薄本 · 平涂建筑、简化山脊，保留抗锯齿", "入门独显 · 单层天际线、简化装饰和近景阴影", "游戏独显 · 双层远景、立体材质、接触阴影和光束", "高性能独显 / 拍摄 · 实体远景、精细表面、霓虹湿地射线反射"];
+const hints=["核显 / 轻薄本 · 轻纹理、简化山脊，保留抗锯齿", "入门独显 · 单层天际线、简化装饰和近景阴影", "游戏独显 · 双层远景、立体材质、接触阴影和光束", "高性能独显 / 拍摄 · 实体远景、精细表面、霓虹湿地射线反射"];
 export const qualityLabel=id=>hints[PRESETS.indexOf(qualityOf(id))];

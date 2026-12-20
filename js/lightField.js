@@ -85,7 +85,7 @@ const shader={
         }
         color*=1.-min(.47,occ*(2.15/float(AO_SAMPLES))*strength)*(1.-smoothstep(42.,86.,distanceZ));
         #if CONTACT_STEPS > 0
-          color*=1.-direct*contact(p,norm);
+          color*=1.-direct*contact(p,norm)*(1.-smoothstep(8.,26.,distanceZ));
         #endif
         #if REFLECT_STEPS > 0
         // 仅在雨夜街面做屏幕空间追踪；出屏或遮挡不确定时退回原有预过滤环境反射。
@@ -168,7 +168,7 @@ export class LightField extends ShaderPass {
         this.material.defines.CONTACT_STEPS=steps;
         this.material.defines.AO_SAMPLES=q.ao;this.material.defines.REFLECT_STEPS=taps;this.material.needsUpdate=true;
       }
-      this.uniforms.wet.value=taps>0?1:0;this.uniforms.strength.value=q.ao>=12?1.12:.9;
+      this.uniforms.wet.value=taps>0?1:0;this.uniforms.strength.value=(q.ao>=12?1.12:.9)*(world?.def.id==='frost'?.52:world?.def.id==='yard'?.72:1);
     }
   }
   prepare(game) {
@@ -179,7 +179,7 @@ export class LightField extends ShaderPass {
     u.eyeToWorld.value.copy(cam.matrixWorld);u.clock.value=game.time;
     const sun=u.sunView.value.copy(world.sunDir).transformDirection(cam.matrixWorldInverse);
     const front=-sun.z;
-    u.direct.value=(world.env.sky==='night' ? .11 : .28)*Math.min(1,world.sun.intensity);
+    u.direct.value=(world.env.sky==='night' ? .11 : world.def.id==='frost'?.105:world.def.id==='yard'?.16:.28)*Math.min(1,world.sun.intensity);
     if(front<=.22){u.sun.value.set(0,0,0);return;}
     this.sunUV.copy(sun).applyMatrix4(cam.projectionMatrix);
     const gain=world.env.sky==='night' ? .032 : world.def.id==='airfield' ? .082 : .15;

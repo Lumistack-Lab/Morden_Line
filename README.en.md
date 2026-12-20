@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.5.1
+# Morden Line · Modern Frontline 1.5.2
+
+**1.5.2** · Soft desert and snow fill, subtle Lite textures, filtered freight panels, interactive rain and live tier changes.
 
 **1.5.1** · Neon City: world-space puddle noise, motion-relative rain and street splashes.
 

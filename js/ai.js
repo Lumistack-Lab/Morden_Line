@@ -457,7 +457,7 @@ export class Bot {
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = this.yaw;
     // 脚步声
-    if (spd > 3 && Math.random() < dt * 3) game.audio.step(this.pos, game.world.def.surface || 'dirt', 0.25);
+    if (spd > 3 && Math.random() < dt * 3) {game.audio.step(this.pos, game.world.def.surface || 'dirt', 0.25);game.effects?.weather?.splash?.(this.pos,'foot',this.yaw);}
   }
 
   behave(dt, desired) {

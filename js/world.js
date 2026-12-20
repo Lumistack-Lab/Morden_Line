@@ -51,6 +51,31 @@ function mergeGroup(group) {
   }
 }
 
+// Single folded skin, not dozens of narrow boxes casting shadows onto each other.
+function freightShell(w,h,d,{along,side}) {
+  const g=boxGeo(w,h,d,2.5),idx=Array.from(g.index.array);
+  const {position,normal,uv}=g.attributes,xyz=Array.from(position.array),ns=Array.from(normal.array),st=Array.from(uv.array);
+  for(const s of [-1,1]){
+    if(side&&s!==side)continue;
+    const face=(along?0:4)+(s<0?1:0);
+    const pieces=[],profile=[[-3.03,0,0]];
+    for(let i=-6;i<=6;i++)for(const [du,r,slope] of [[-.152,0,0],[-.11,.014,.28],[-.065,.033,.08],[.065,.033,-.08],[.11,.014,-.28],[.152,0,0]])profile.push([i*.428+du,r,slope]);
+    profile.push([3.03,0,0]);
+    let last;
+    for(const [u,r,slope] of profile){
+      const a=xyz.length/3,outer=s*((along?w:d)/2+r),len=Math.hypot(1,slope);
+      for(const v of [-h/2,h/2]){
+        xyz.push(along?outer:u,v,along?u:outer);ns.push((along?s:-slope)/len,0,(along?-slope:s)/len);st.push((u+3.03)/2.5,(v+h/2)/2.5);
+      }
+      if(last!=null)pieces.push(...(s===(along?-1:1)?[last,a,a+1,last,a+1,last+1]:[last,a+1,a,last,last+1,a+1]));
+      last=a;
+    }
+    idx.splice(face*6,6,...pieces);
+  }
+  g.setIndex(idx);for(const [key,data,size] of [['position',xyz,3],['normal',ns,3],['uv',st,2]])g.setAttribute(key,new THREE.Float32BufferAttribute(data,size));
+  return g;
+}
+
 export class World {
   constructor(game, def) {
     this.game = game;
@@ -88,7 +113,7 @@ export class World {
     const key=[cx,y0,cz,w,h,d,opt.rotY||0].join('/');
     if (opt.visible !== false && !this.staticBoxes.has(key)) {
       this.staticBoxes.add(key);
-      const g = boxGeo(w, h, d, opt.texScale || m.userData.texScale || 2);
+      const g = opt.panel ? freightShell(w,h,d,opt.panel) : boxGeo(w, h, d, opt.texScale || m.userData.texScale || 2);
       if (opt.rotY) g.rotateY(opt.rotY);
       g.translate(cx, y0 + h / 2, cz);
       // Align the courses and formwork across adjacent cutouts instead of
@@ -295,7 +320,7 @@ export class World {
     (this.fixtureSites??=[]).push({x,y,z,along,doorOpen});
     // 局部 u 轴始终沿箱长。关闭箱用单个碰撞体，贯通箱只挡侧壁与顶板。
     const part=(u,v,h,len,depth,rise,material,solid=false)=>this.box(
-      x+(along?v:u),y+h,z+(along?u:v),along?depth:len,rise,along?len:depth,material,solid?{}:trim);
+      x+(along?v:u),y+h,z+(along?u:v),along?depth:len,rise,along?len:depth,material,solid?(material===color&&rise>2?{panel:{along,side:Math.sign(v)}}:{}):trim);
     if (doorOpen) {
       for (const s of [-1,1]) part(0,1.15*s,0,6.06,.14,2.45,color,true);
       part(0,0,2.45,6.06,2.44,.15,color,true);
@@ -306,7 +331,6 @@ export class World {
     for (const s of [-1,1]) {
       // 沿外壁布置窄框，避免叠箱的上下两块大平板重叠。
       for(const v of [.012,2.473]) part(0,1.243*s,v,5.84,.047,.115,'darkMetal');
-      for(let i=-6;i<=6;i++) part(i*.428,s*1.239,.173,.147,.043,2.24,color);
       const label=placard(this,s<0 ? 4 : 5,1.28,.52);
       label.position.set(x+(along ? s*1.266 : -1.79),y+1.91,z+(along ? -1.79 : s*1.266));
       label.rotation.y=(along ? Math.PI/2 : 0)+(s<0 ? Math.PI : 0);
@@ -885,6 +909,11 @@ export class World {
     const t = 0.35, fh = opt.floorH || 3.3;
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
     const H = floors * fh;
+    // Solid piers between the corner and the first window. Keep water off open doors.
+    if(this.def.id==='neon')for(const s of [-1,1])for(const k of [-1,1]){
+      (this.drains??=[]).push({x:cx+k*(w/2-.84),z:cz+s*(d/2+t/2+.028),y:H,nx:0,nz:s},
+        {x:cx+s*(w/2+t/2+.028),z:cz+k*(d/2-.84),y:H,nx:s,nz:0});
+    }
     // 楼梯井贴西侧：井宽 2 条楼梯（3.6m），相邻楼层分别在左右两条道上折返，
     // 上下两段楼梯不重叠，爬楼时脑袋不会顶到上一层的踏步
     const lane = 1.8, hw = lane * 2, hd = Math.min(4.6, d * 0.34);
@@ -1070,6 +1099,16 @@ export class World {
   }
   applyLighting(q) {
     if (!this.sun) return;
+    // Always derive from the map, never multiply the previous tier's lighting.
+    const id=this.def.id,desert=q.id==='medium'&&(id==='airfield'||id==='dune');
+    const snow=id==='frost'&&q.surface==='pbr',airport=desert&&id==='airfield';
+    const {sun,hemi,env}=this;
+    hemi.intensity=desert?(airport?1.54:1.26):snow?1.1:env.hemi??.6;
+    hemi.color.set(airport?0xd4e5ff:env.sky2||0xbfd6ff);
+    hemi.groundColor.set(airport?0xc2bdb5:desert?0xcebba2:env.ground||0x6b5a45);
+    sun.color.set(airport?0xfff3e5:env.sunColor);sun.intensity=env.sun*(desert?.87:snow?.88:1);
+    sun.shadow.intensity=desert?.49:snow?.54:id==='yard'?.8:1;
+    this.scene.fog.color.set(airport?0xd1d2ce:env.fog);
     if(this.staticReady){
       surfaceTier(this,q.surface);updateSkyline(this,q);localLandmarks(this,q);
     }

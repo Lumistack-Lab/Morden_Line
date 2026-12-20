@@ -25,29 +25,73 @@ export function wetMap(width){
  t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.needsUpdate=true;return t;
 }
 export function rain(scene,world,tier){
- const [N,cap]=({lite:[1200,64],medium:[1800,112],high:[3000,180],cinema:[3900,256]})[tier];
- const rng=mulberry32(17311),pos=new Float32Array(6*N),geo=new T.BufferGeometry();
+ const tiers={lite:[1200,64],medium:[1800,112],high:[3000,180],cinema:[3900,256]};
+ let [N,cap]=tiers[tier];
+ const rng=mulberry32(17311),pos=new Float32Array(6*3900),geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));
- const obj=new T.LineSegments(geo,new T.LineBasicMaterial({color:0xb6d3fc,transparent:true,opacity:.35,depthWrite:false}));
- function batch(g,opacity){
+ const obj=new T.LineSegments(geo,new T.LineBasicMaterial({color:0xb6d3fc,transparent:true,opacity:.32,depthWrite:false}));
+ function batch(g,opacity,n){
   const m=new T.MeshBasicMaterial({transparent:true,depthWrite:false,opacity,side:T.DoubleSide,blending:T.AdditiveBlending});
-  const a=new T.InstancedMesh(g,m,cap);a.count=0;a.instanceMatrix.setUsage(T.DynamicDrawUsage);return a;
+  m.forceSinglePass=true;
+  const a=new T.InstancedMesh(g,m,n);a.count=0;a.instanceMatrix.setUsage(T.DynamicDrawUsage);return a;
  }
- const rings=batch(new T.RingGeometry(.78,1,16).rotateX(-Math.PI/2),.54);
- const jets=batch(new T.ConeGeometry(1,1,6,1,true).rotateX(Math.PI),.7);
- const all=[obj,rings,jets];for(const a of all){a.frustumCulled=false;scene.add(a);}
- const hits=Array.from({length:cap},()=>({age:1,wet:0})),m=new T.Matrix4(),color=new T.Color();
- let cursor=0,lastX,lastZ,vx=0,vz=0;
- for(let i=0;i<N;i++){
+ const rings=batch(new T.RingGeometry(.914,1,24).rotateX(-Math.PI/2),.48,600);
+ const jets=batch(new T.OctahedronGeometry(1),.64,1600);
+ const runoff=batch(new T.PlaneGeometry(1,1),.24,900),drips=batch(new T.OctahedronGeometry(1),.55,240);
+ const all=[obj,rings,jets,runoff,drips];for(const a of all){a.frustumCulled=false;scene.add(a);}
+ const hits=Array.from({length:288},()=>({age:2,wet:0})),m=new T.Matrix4(),color=new T.Color();
+ const pipes=(world.drains||[]).map(d=>({...d,phase:rng(),period:.94+rng()*.91}));
+ let cursor=0,action=0,clock=0,lastX,lastZ,vx=0,vz=0;
+ function budget(id){tier=id;[N,cap]=tiers[id];geo.setDrawRange(0,N*2);}
+ budget(tier);
+ function contact(x,y,z,wet,type,angle=0){
+  const h=hits[type>1?256+(action++%32):cursor++%cap];
+  h.x=x;h.z=z;h.y=y+.012;h.age=0;h.wet=wet;h.type=type;h.angle=angle;h.seed=rng();
+ }
+ function splash(p,kind,yaw=0){
+  if(Math.abs(p.y)>.025||world.groundHeight(p.x,p.z,100,.025,0)>.025)return false;
+  const wet=poolAt(p.x,p.z);if(wet<.18)return false;
+  contact(p.x,0,p.z,wet,kind==='bullet'?3:2,yaw);return true;
+ }
+ function streams(c,dt){
+  clock+=dt;runoff.count=drips.count=0;
+  for(const d of pipes){
+   const {x,y,z,nx,nz,phase,period}=d,dist=(x-c.x)**2+(z-c.z)**2;
+   if(dist>Math.min(1600,cap*9))continue;
+   const t=clock/period+phase;
+   for(let j=0;j<(cap>120?4:2);j++){
+    const u=(t*.24+j*.37)%1,len=(.7+phase)*Math.min(1,(1-u)*y),off=.18*Math.sin(phase*8+j*4)+.011*Math.sin(u*19);
+    m.makeRotationY(nx?Math.PI/2:0).scale(scale.set(.014+.024*phase,len,1)).setPosition(x+nz*off,y*(1-u)-len*.5,z+nx*off);
+    runoff.setMatrixAt(runoff.count,m);runoff.setColorAt(runoff.count++,color.setRGB(.42,.64,.86).multiplyScalar(.52+.3*Math.sin(u*9+j)));
+   }
+   const fall=Math.sqrt(y/4.905),X=x+nx*.24,Z=z+nz*.24;
+   for(let j=0;j<2;j++){
+    const age=(t%1+j)*period;
+    if(age>=fall){
+     if(age-dt<fall){const h=world.groundHeight(X,Z,100,.025,0);if(h<.2)contact(X,h,Z,.68,1);}
+     continue;
+    }
+    if(drips.count>=240)break;
+    m.makeScale(.014,.028+.055*age,.014).setPosition(x+nx*.24*age/fall,y-4.905*age*age,z+nz*.24*age/fall);
+    drips.setMatrixAt(drips.count++,m);
+   }
+  }
+ }
+ const scale=new T.Vector3();
+ for(let i=0;i<3900;i++){
+
   const r=i%3===0?10:27;
-  pos[i*6]=(rng()*2-1)*r;pos[i*6+1]=rng()*25;pos[i*6+2]=(rng()*2-1)*r;
+  const j=i*6,exposure=.024+.009*(i%7)/6;
+  pos[j]=(rng()*2-1)*r;pos[j+1]=rng()*25;pos[j+2]=(rng()*2-1)*r;
+  // Paused frames may draw the expanded range before the first simulation tick.
+  pos[j+3]=pos[j]+.65*exposure;pos[j+4]=pos[j+1]-22*exposure;pos[j+5]=pos[j+2];
  }
  function step(dt,c){
   if(!(dt>0))return;
   let dx=c.x-(lastX??c.x),dz=c.z-(lastZ??c.z);lastX=c.x;lastZ=c.z;
   if(Math.hypot(dx,dz)>Math.max(2,dt*32)){dx=dz=vx=vz=0;for(const hit of hits)hit.age=1;}
   const s=1-Math.exp(-dt*16);vx+=s*(T.MathUtils.clamp(dx/dt,-16,16)-vx);vz+=s*(T.MathUtils.clamp(dz/dt,-16,16)-vz);
-  obj.position.set(c.x,0,c.z);
+  obj.position.set(c.x,0,c.z);streams(c,dt);
   for(let i=0;i<N;i++){
    const j=i*6,r=i%3===0?10:27,exposure=.024+.009*(i%7)/6;
    let x=pos[j]+dt*.65-dx,z=pos[j+2]-dz,y=pos[j+1]-22*exposure-dt*22;
@@ -57,8 +101,7 @@ export function rain(scene,world,tier){
     if(x*x+z*z<100){
      const X=c.x+x+(.65-vx)*exposure,Z=c.z+z-vz*exposure,h=world.groundHeight(X,Z,100,.025,0);
      if(h<.2){
-      const hit=hits[cursor];cursor=(cursor+1)%cap;
-      hit.x=X;hit.z=Z;hit.y=h+.016;hit.age=0;hit.wet=h<.01?poolAt(X,Z):0;
+      contact(X,h,Z,h<.01?poolAt(X,Z):0,0);
      }
     }
     y+=25;x=(rng()*2-1)*r;z=(rng()*2-1)*r;
@@ -69,18 +112,30 @@ export function rain(scene,world,tier){
   geo.attributes.position.needsUpdate=true;
   rings.count=jets.count=0;
   for(const hit of hits){
-   const t=hit.age/(.21+.21*hit.wet);if(t>=1)continue;
-   const size=.018+(.105+.125*hit.wet)*Math.sqrt(t);
-   m.makeScale(size,1,size).setPosition(hit.x,hit.y,hit.z);rings.setMatrixAt(rings.count,m);
-   rings.setColorAt(rings.count++,color.setRGB(.42,.7,1).multiplyScalar((1-t)**2*(.52+hit.wet)));
-   if(hit.age<.1){
-    const h=.075*(1-hit.age*10);m.makeScale(.032,h,.032).setPosition(hit.x,hit.y+h/2,hit.z);
-    jets.setMatrixAt(jets.count,m);jets.setColorAt(jets.count++,color.setRGB(.48,.75,1).multiplyScalar(1-hit.age*10));
+   const {x,y,z,wet,age,type,angle,seed}=hit;
+   if(age>=1)continue;
+   const life=[.19+.23*wet,.36,.53,.61][type],t=age/life;
+   if(t>=1){hit.age=2;continue;}
+   const size=.012+(.056+.094*wet)*[1,1.28,2.4,2.9][type]*(.78+.44*seed)*(1-(1-t)**1.5);
+   for(let j=0;j<1+Number(wet>.5&&t>.19);j++){
+    const r=size*(j?.68:1);
+    m.makeRotationY(angle).scale(scale.set(r,1,r*(type===2?1.32:.93+.14*seed))).setPosition(x,y,z);
+    rings.setMatrixAt(rings.count,m);rings.setColorAt(rings.count++,color.setRGB(.51,.74,1).multiplyScalar((1-t)**1.65*(.34+wet)*(j?.47:1)));
+   }
+   // Each droplet makes one ballistic arc. No bounce or shared rising cone.
+   const count=[seed>.68?3:1,4,9,16][type];
+   for(let j=0;j<count&&jets.count<1600;j++){
+    const f=(seed+j*.618)%1,up=[.49,.74,1.36,2.45][type]*(.46+.54*f),dy=age*(up-4.905*age);
+    if(dy<=0)continue;
+    const a=angle+(type===2?(f-.5)*2.6:seed*6.28+j*2.4),reach=(.005+age*[.32,.42,1.34,.93][type])*(1.3-.67*f);
+    const radius=(type>1?.012:.007)*(1.2-.46*f);
+    m.makeScale(radius,radius*(1+Math.abs(up-9.81*age)),radius).setPosition(x+Math.sin(a)*reach,y+dy,z+Math.cos(a)*reach);
+    jets.setMatrixAt(jets.count,m);jets.setColorAt(jets.count++,color.setRGB(.65,.83,1).multiplyScalar((1-t)*(.66+wet*.45)));
    }
    hit.age+=dt;
   }
-  for(const a of [rings,jets]){a.instanceMatrix.needsUpdate=true;if(a.instanceColor)a.instanceColor.needsUpdate=true;}
+  for(const a of [rings,jets,runoff,drips]){a.instanceMatrix.needsUpdate=true;if(a.instanceColor)a.instanceColor.needsUpdate=true;}
  }
  function dispose(){for(const a of all){scene.remove(a);a.geometry.dispose();a.material.dispose();a.dispose?.();}}
- return {kind:'rain',tier,step,dispose,obj,pos,N,rings,jets};
+ return {kind:'rain',get tier(){return tier},get N(){return N},step,budget,splash,dispose,obj,pos,rings,jets,drips,runoff};
 }

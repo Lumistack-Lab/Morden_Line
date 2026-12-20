@@ -150,6 +150,11 @@ export class NetPlayer {
       this.pos.x = damp(this.pos.x, this.tPos.x, 18, dt);
       this.pos.y = damp(this.pos.y, this.tPos.y, 18, dt);
       this.pos.z = damp(this.pos.z, this.tPos.z, 18, dt);
+      if(this.game.effects?.weather?.splash){
+        const dx=this.pos.x-prevX,dz=this.pos.z-prevZ;
+        this.waterStride=(this.waterStride||0)+Math.hypot(dx,dz);
+        if(this.waterStride>1.7){this.waterStride=0;this.game.effects.weather.splash(this.pos,'foot',Math.atan2(dx,dz));}
+      }
       this.crouchT = damp(this.crouchT ?? (this.crouchT = this.tCrouch), this.tCrouch, 12, dt);
       A.crouch = this.crouchT; A.prone = damp(A.prone || 0, this.tProne || 0, 16, dt);
       if (this.tag) this.tag.position.y = 2.15 - 1.25 * A.prone;

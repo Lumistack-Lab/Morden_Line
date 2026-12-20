@@ -117,7 +117,7 @@ export class Effects {
   }
 
   setBudget(q) {
-    if(this.weather?.kind==='rain'&&this.weather.tier!==q.id)this.setWeather('rain');
+    this.weather?.budget?.(q.id);
     this.debris.budget(q.chips||0);
     this.flashPool=this.lights.slice(0,q.flashes);
     this.lights.forEach((s,i)=>{s.l.visible=i<q.flashes;});
@@ -147,6 +147,7 @@ export class Effects {
   }
 
   impact(point, normal, matName = 'concrete') {
+    if(normal.y>.9&&this.weather?.splash?.(point,'bullet'))return;
     const soft = /sand|dirt|grass|snow|plaster|sandbag/.test(matName);
     const metal = /metal|container|Metal|steel/.test(matName);
     const wood = /wood|crate/.test(matName);
