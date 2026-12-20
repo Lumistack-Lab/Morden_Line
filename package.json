@@ -19,7 +19,7 @@
     "lan-multiplayer"
   ],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "description": "Modern Frontline 1.2.11: a procedural Three.js browser FPS with single-player, training, and LAN multiplayer.",
   "dependencies": {
     "three": "^0.169.0"

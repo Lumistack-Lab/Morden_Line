@@ -113,7 +113,8 @@ python packaging/windows.py --wix "<wix.dll 路径>" --scratch "<临时目录>" 
 
 ## 许可与致谢
 
-- 本地 Three.js r169，许可文本见 `lib/Three-LICENSE.txt`；若随包发布 Node.js 二进制，还需附带对应的 Node.js 许可文本。
-- 根目录暂无独立 `LICENSE` 文件。`package.json` 中的 `ISC` 不代表已提供完整授权文本；公开建库前应补充真实的许可方、年份与许可证全文。
+- 项目代码采用 MIT 许可证，全文见根目录 `LICENSE`；`package.json` 同步声明 `MIT`。
+- 本地 Three.js r169 为第三方组件，许可文本见 `lib/Three-LICENSE.txt`；若随包发布 Node.js 二进制，还需附带对应的 Node.js 许可文本。
+- 项目基于 OPUS 5.5-COD 原始快照演进，快照原有内容的权利归原作者所有；MIT 许可覆盖本项目新增与修改的部分。
 - 致谢：Three.js、Node.js，以及提供基础战役、多人玩法、武器框架和程序化美术方向的 OPUS 5.5-COD 原始快照。
 - 原始快照 README 记录的实机视频：[Bilibili BV1poaP6YEKy](https://www.bilibili.com/video/BV1poaP6YEKy)。
