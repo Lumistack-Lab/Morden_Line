@@ -45,7 +45,7 @@ export class MPMatch {
     this.scores = { A: 0, B: 0 };
     this.respawns = [];
     this.flags = null;
-    this.uav = {}; this.active = [];
+    this.uav = {}; this.uavFlights = []; this.active = [];
     this.canChangeClass = true;
     this.nextLoadout = null;
     this.firstBlood = false;
@@ -308,7 +308,24 @@ export class MPMatch {
     this.streakDefs = [...pinned.map(id=>KILLSTREAKS.find(k=>k.id===id)), ...KILLSTREAKS.filter(k=>!pinned.includes(k.id))];
     this.streakState = this.streakDefs.map(d=>({id:d.id}));
   }
-  balance() { return Math.max(0, this.game.player.stats.score + (this.pointAdjustment||0) - this.spent); }
+  balance() { return Math.max(0, this.game.player.stats.score + (this.pointAdjustment||0) - this.spent - (this.supportRequest?.cost||0)); }
+  supportLimit(id) { return id==='comet'?2:id==='uav'||id==='wp'?3:0; }
+  supportFull(id) {
+    const limit=this.supportLimit(id);
+    if(!limit)return false;
+    if(id==='uav')return this.uavFlights.length>=limit;
+    const Type=id==='wp'?Phosphorus:Comet;
+    return this.active.filter(a=>a.alive && a instanceof Type).length>=limit;
+  }
+  supportDenied(id) {
+    const n=this.supportLimit(id), en=this.game.settings.language==='en';
+    this.game.hud.popup(en?`Support full (${n}/${n}) · no charge`:`${KILLSTREAKS.find(d=>d.id===id).name} 全场已满 ${n}/${n} · 未扣分`,'#ffa973');
+    return false;
+  }
+  launchUav(team,duration) {
+    this.uavFlights.push(duration);
+    this.uav[team]=Math.max(this.uav[team]||0,duration);
+  }
   chargeStreak() { this.updateStreakHUD(); }
   updateStreakHUD() {
     const pl = this.game.player;
@@ -345,6 +362,7 @@ export class MPMatch {
     this.net?.bc({e:'notice',id,botCid:actor.netCid??null});
   }
   updateSupport(dt) {
+    for(let i=this.uavFlights.length-1;i>=0;i--)if((this.uavFlights[i]-=dt)<=0)this.uavFlights.splice(i,1);
     let left=Infinity;
     this.game.grade.uniforms.wp.value=0;
     for (const a of this.active) {
@@ -372,7 +390,8 @@ export class MPMatch {
       const angle = rand(0,Math.PI*2);
       this.clusterStrike(pos,bot,angle); this.net?.bc({e:'cluster',p:pos.toArray(),a:angle});
     } else {
-      this.uav[bot.team]=25; this.net?.bc({e:'uav',t:bot.team,d:25});
+      if(this.supportFull('uav'))return;
+      this.launchUav(bot.team,25); this.net?.bc({e:'uav',t:bot.team,d:25});
     }
     bot.supportSpent=(bot.supportSpent || 0)+(strike ? cluster : uav);
     this.broadcastSupport(strike ? 'cluster' : 'uav',bot);
@@ -384,9 +403,17 @@ export class MPMatch {
     this.updateStreakHUD();
     const s=this.streakState[i], team=pl.team, id=s.id;
     if (!s.ready) { game.hud.popup(id==='clear' && !game.world.storm ? '仅暴雪地图可用' : '积分不足','#ffa973'); return false; }
+    if(this.supportFull(id))return this.supportDenied(id);
     const radius=zoneRadius(id,game.world);
     if (!point && radius) {
       game.openTacMap({index:i,id,name:def.name,radius}); return false;
+    }
+    if(this.supportLimit(id) && this.isNet && this.hostCid!=null && !this.isHost){
+      if(this.supportRequest)return false;
+      const seq=this.supportSeq=(this.supportSeq||0)+1;
+      this.supportRequest={seq,id,cost:s.cost,at:performance.now()};
+      this.net.dm(this.hostCid,{e:'supportAsk',seq,id,p:point?.toArray()});
+      this.updateStreakHUD();return true;
     }
     switch (id) {
       case 'cluster': {
@@ -399,7 +426,7 @@ export class MPMatch {
         if (game.world.solidAt(point.x,point.y+0.7,point.z,0.45)) return false;
         this.active.push(new Sentry(game,point,pl)); this.net?.bc({e:'sentry',p:point.toArray(),y:pl.yaw}); break;
       case 'clear': this.clearUntil=Math.max(game.time,this.clearUntil||0)+35; break;
-      case 'uav': this.uav[team]=30; this.net?.bc({e:'uav',t:team,d:30}); break;
+      case 'uav': this.launchUav(team,30); this.net?.bc({e:'uav',t:team,d:30}); break;
       case 'heli': {
         this.airSeq=(this.airSeq||0)+1;
         this.spawnHeli(team,pl,`${this.myCid}:${this.airSeq}`);

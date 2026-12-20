@@ -68,7 +68,7 @@ export class NetMatch extends MPMatch {
     // 绑定消息
     this.comms = new Comms(this);
     this.unsub = [];
-    for (const k of ['p', 'stationShot', 'notice', 'area', 'shot', 'nade', 'hit', 'kill', 'drop', 'spawn', 'uav', 'cluster', 'heli', 'helidown', 'sentry', 'tank', 'ping', 'end', 'err', 'lobby', 'closed'])
+    for (const k of ['p', 'supportAsk', 'supportReply', 'stationShot', 'notice', 'area', 'shot', 'nade', 'hit', 'kill', 'drop', 'spawn', 'uav', 'cluster', 'heli', 'helidown', 'sentry', 'tank', 'ping', 'end', 'err', 'lobby', 'closed'])
       this.unsub.push(this.net.on(k, m => this.handle(k, m)));
     // 房主生成自由混战 AI（真身），其余端等状态包建镜像
     if (this.isHost) this.takeBotControl();
@@ -121,6 +121,7 @@ export class NetMatch extends MPMatch {
     // The relay elects a new host; update both simulation and damage routing.
     const next=m.players.find(p=>p.h)?.c;
     if (next!=null && next!==this.hostCid) {
+      this.supportRequest=null;
       this.hostCid=next;this.isHost=next===this.myCid;
       if (this.isHost && !this.over) this.takeBotControl();
       else for (const b of this.botCfg) {
@@ -293,7 +294,36 @@ export class NetMatch extends MPMatch {
     if (vnp) vnp.die(m.fall);
   }
   // 连杀奖励广播
-  on_uav(m) { this.uav[m.t] = m.d || 30; if (m.t === this.game.player.team) this.game.hud.announce('UAV 已上线', '', 2); else this.game.hud.announce('敌方UAV已上线', '保持移动或使用幽灵Perk', 3); this.game.audio.say(m.t === this.game.player.team ? '友方无人机已上线' : '敌方无人机已上线'); }
+  // Only the current host admits a call. Apply it here before handling the next packet.
+  on_supportAsk({s,id,p,seq}) {
+    if(!this.isHost || this.over || !this.supportLimit(id) || !this.teamOf(s) || !Number.isSafeInteger(seq))return;
+    if(id!=='uav' && (!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite)||
+      Math.max(Math.abs(p[0]),Math.abs(p[2]))>this.game.world.half||Math.abs(p[1])>150))return;
+    const reply={e:'supportReply',cid:s,id,p,seq,ok:!this.supportFull(id)};
+    if(!reply.ok)return this.net.dm(s,reply);
+    this.net.bc(reply);
+    this.on_supportReply({...reply,s:this.myCid});
+  }
+  on_supportReply(m) {
+    if(this.over || m.s!==this.hostCid || !this.supportLimit(m.id))return;
+    const {cid,id}=m, mine=cid===this.myCid,team=this.teamOf(cid);
+    if(mine){
+      const r=this.supportRequest;
+      if(!r || r.seq!==m.seq || r.id!==id)return;
+      this.supportRequest=null;
+      if(m.ok)this.spent+=r.cost;
+      this.updateStreakHUD();
+      if(!m.ok)return this.supportDenied(id);
+      this.game.hud.popup(`${this.streakDefs.find(d=>d.id===id).name}  −${r.cost} 积分`,'#d4f24a');
+    }
+    if(!m.ok)return;
+    if(id==='uav')this.on_uav({s:this.hostCid,t:team,d:30});
+    else this.areaEffect(id,V3(m.p),this.who({c:cid,t:team}),!mine);
+    this.notice(id,team);
+  }
+  on_uav(m) {
+    if(this.hostCid!=null && m.s!==this.hostCid)return;
+    this.launchUav(m.t,m.d||30); if (m.t === this.game.player.team) this.game.hud.announce('UAV 已上线', '', 2); else this.game.hud.announce('敌方UAV已上线', '保持移动或使用幽灵Perk', 3); this.game.audio.say(m.t === this.game.player.team ? '友方无人机已上线' : '敌方无人机已上线'); }
   on_cluster(m) { this.clusterVisual(V3(m.p), m.a, m.s); }
   on_heli(m) {
     const team = this.teamOf(m.s) || 'B';
@@ -430,6 +460,7 @@ export class NetMatch extends MPMatch {
     this.notice(m.id,bot ? bot.t : this.teamOf(m.s),!!bot);
   }
   on_area(m) {
+    if(m.kind!=='veil' && this.hostCid!=null && m.s!==this.hostCid)return;
     if (!['comet','veil','wp'].includes(m.kind) || !Array.isArray(m.p) || m.p.length!==3 || !m.p.every(Number.isFinite)) return;
     const pos=V3(m.p), w=this.game.world;
     if(this.over || !w || Math.abs(pos.x)>w.half || Math.abs(pos.z)>w.half || Math.abs(pos.y)>150)return;
@@ -582,6 +613,9 @@ export class NetMatch extends MPMatch {
     }
     // 连杀奖励
     this.stations.update(dt);
+    if(this.supportRequest && performance.now()-this.supportRequest.at>10000){
+      this.supportRequest=null;this.updateStreakHUD();this.game.hud.popup('支援请求超时 · 未扣分','#ffa973');
+    }
     this.updateSupport(dt);
     if (pl.alive && inp.streak >= 0) this.useStreak(inp.streak);
     if (pl.stats.score !== this.lastSupportScore) this.updateStreakHUD();

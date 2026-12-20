@@ -70,6 +70,24 @@ let browser,relay;try {
  await host.evaluate(()=>{game.player.ws.switchTo(0);game.mode.sendState()});
  await guest.waitForFunction(id=>game.mode.players.get(id)?.model.gun.visible && !game.mode.players.get(id)?.bladeId,serial,{timeout:6000});
  console.log('remote draw and stow matched');
+ // Compete for the final slot over the real relay. Neither side can double-spend.
+ for(const page of duo)await page.evaluate(()=>{
+   game.player.stats.score=50000;
+   game.callLimit=id=>game.mode.useStreak(game.mode.streakDefs.findIndex(d=>d.id===id),game.player.pos.clone().set(20,0,20));
+ });
+ for(const [kind,limit,price] of [['uav',3,600],['comet',2,5000],['wp',3,1800]]){
+   const spent=async()=> (await Promise.all(duo.map(p=>p.evaluate(()=>game.mode.spent)))).reduce((a,b)=>a+b);
+   const before=await spent();
+   assert.equal(await guest.evaluate(k=>game.callLimit(k),kind),true);
+   await guest.waitForFunction(()=>!game.mode.supportRequest,null,{timeout:5000});
+   assert.equal(await spent(),before+price);
+   for(let i=1;i<limit-1;i++)assert.ok(await host.evaluate(k=>game.callLimit(k),kind));
+   await Promise.all(duo.map(p=>p.evaluate(k=>game.callLimit(k),kind)));
+   for(const p of duo)await p.waitForFunction(k=>!game.mode.supportRequest&&game.mode.supportFull(k),kind,{timeout:5000});
+   assert.equal(await spent(),before+limit*price);
+   for(const p of duo)assert.equal(await p.evaluate(k=>game.callLimit(k),kind),false);
+   console.log(kind,'shared cap',limit,'cost',await spent()-before);
+ }
  // Host browser leaves but the relay stays online: the survivor must simulate FFA bots.
  await guest.waitForFunction(()=>game.mode.players.has(game.mode.botCfg[0].c));
  const botId=await guest.evaluate(()=>game.mode.botCfg[0].c);

@@ -336,3 +336,20 @@ test('all eight support prices rise from 1.1.4 and the comet stays exactly 5000 
   const {mode,index}=match({hardline:true});mode.updateStreakHUD();
   assert.equal(mode.streakState[index('comet')].cost,5000);
 });
+
+for (const [id,cap] of [['uav',3],['wp',3],['comet',2]]) test(`global ${id} limit, no charge and slot recovery`,()=>{
+  const {mode,game,index,pl}=match();observe(game);pl.stats.score=50000;
+  const call=()=>mode.useStreak(index(id),v());
+  for(let k=0;k<cap;k++){pl.team=k%2?'B':'A';assert.equal(call(),true);}
+  const spent=mode.spent;assert.equal(call(),false);assert.equal(mode.spent,spent);
+  if(id==='comet')mode.active[0].dispose();else mode.updateSupport(31);
+  assert.equal(call(),true);
+});
+test('AI and human share UAV slots without shortening recon or spending on refusal',t=>{
+  const {mode,game,index}=match();t.mock.method(Math,'random',()=>0);
+  const bot={team:'A',difficulty:4,score:600};
+  mode.useStreak(index('uav'));mode.botStreak(bot);assert.equal(mode.uav.A,30);
+  mode.useStreak(index('uav'));const other={team:'B',difficulty:4,score:600};
+  mode.botStreak(other);assert.equal(other.supportSpent,undefined);
+  mode.updateSupport(25);mode.botStreak(other);assert.equal(other.supportSpent,600);
+});
