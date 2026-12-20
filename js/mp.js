@@ -276,7 +276,11 @@ export class MPMatch {
     const now = game.time;
     this.lastKillTimes = this.lastKillTimes.filter(t => now - t < 4); this.lastKillTimes.push(now);
     const n = this.lastKillTimes.length;
-    if (n >= 2) { const names = ['', '', '双杀', '三杀', '四杀', '暴走', '无人可挡']; game.hud.popup(names[Math.min(n, 6)] + ` +${n * 50}`, '', true); pts += n * 50; game.audio.say(names[Math.min(n, 6)]); }
+    if(n>=2){
+      const rank=Math.min(n,6),name=['','','双杀','三杀','四杀','暴走','无人可挡'][rank];
+      game.hud.popup(name+` +${n*50}`,'',true);pts+=n*50;
+      game.audio.sayMultiKill(rank,name,now);
+    }
     if (pl.lastAttacker === victim) { game.hud.popup('复仇 +50', '', true); pts += 50; pl.lastAttacker = null; }
     if (pl.stats.streak % 5 === 0) game.hud.popup(`连杀 ×${pl.stats.streak}`, '', true);
     pl.stats.score += pts;

@@ -334,7 +334,32 @@ export class Audio {
     } catch (e) { }
     setTimeout(() => { for (const s of l.srcs) { try { s.stop(); } catch (e) { } } }, d * 1000 + 40);
   }
-  stopVoice(){this.speechEpoch++;window.speechSynthesis?.cancel();}
+  // Keep the first callout and a single replaceable peak, not a native speech
+  // queue entry per victim. A gap of four game seconds starts a new chain.
+  sayMultiKill(rank,text,now){
+    const synth=window.speechSynthesis;
+    if(!this.voice||!synth)return;
+    let chain=this.killChain;
+    if(!chain||now<chain.last||now-chain.last>=4){
+      clearTimeout(chain?.timer);
+      this.killChain={last:now,rank,closed:false};
+      if(!synth.pending)this.say(text);
+      return;
+    }
+    chain.last=now;
+    if(chain.closed||rank<=chain.rank)return;
+    chain.rank=rank;chain.text=text;
+    clearTimeout(chain.timer);
+    chain.timer=setTimeout(()=>{
+      if(this.killChain!==chain)return;
+      chain.closed=true;
+      if(this.voice&&!synth.pending)this.say(chain.text);
+    },350);
+  }
+  stopVoice(){
+    clearTimeout(this.killChain?.timer);this.killChain=null;
+    this.speechEpoch++;window.speechSynthesis?.cancel();
+  }
   stopAll() { for (const k of Object.keys(this.loops)) this.stopLoop(k); this.stopVoice(); }
   say(text,rate=1,pitch=1,preview=false) {
     const synth=window.speechSynthesis;
