@@ -21,6 +21,11 @@ const shader={
     uniform vec2 texel;
     uniform float wet,clock,strength;
     varying vec2 vUv;
+    #if CONTACT_STEPS >= 12
+      #define CONTACT_STEP 2
+    #else
+      #define CONTACT_STEP 1
+    #endif
     vec3 positionAt(vec2 uv) {
       vec4 v=invP*vec4(uv*2.-1.,texture2D(zMap,uv).r*2.-1.,1.);
       return v.xyz/max(v.w,.00001);
@@ -52,7 +57,7 @@ const shader={
       float pixel=.5*(-p.z)*texel.y/proj[1][1];
       vec3 start=p+n*(.014+pixel*2.);
       float thickness=.09+min(.10,6.*pixel);
-      for(int i=0;i<CONTACT_STEPS;i++) {
+      for(int i=0;i<CONTACT_STEPS;i+=CONTACT_STEP) {
         float u=(float(i)+.68)/float(CONTACT_STEPS);
         vec3 q=start+sunView*(.026+u*(.32+.94*u*reach));
         vec2 uv; if(!projectRay(q,uv))break;
