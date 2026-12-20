@@ -1144,7 +1144,13 @@ export class World {
       light.userData.rank=light.position.distanceToSquared(p)*(light.visible ? .84 : 1);
     }
     this.lights.sort((a,b)=>a.userData.rank-b.userData.rank);
-    for (let i=0;i<this.lights.length;i++) this.lights[i].visible=i<this.lightBudget;
+    // WebGL keys programs by light TYPE counts. Keep both constant across blocks.
+    const n=this.lights.length, budget=Math.min(this.lightBudget,n);
+    let spots=0;
+    for(const l of this.lights) if(l.isSpotLight) spots++;
+    let spotSlots=Math.min(spots,Math.max(budget-(n-spots),Math.round(budget/4)));
+    let pointSlots=budget-spotSlots;
+    for(const l of this.lights) l.visible=l.isSpotLight ? spotSlots-- > 0 : pointSlots-- > 0;
   }
   mountains(matName) {
     const n = new TileNoise(3, 64);

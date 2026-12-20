@@ -266,7 +266,11 @@ export class Effects {
     const f = { pos: pos.clone(), r, t: 0, dur, dmg, acc: 0 };
     this.fires.push(f); return f;
   }
-  shell(pos, dir) {
+  prepareCombat() {
+    this._decalPool(this.decalMat);
+    this.prepareShell();
+  }
+  prepareShell() {
     if (!this._shellMesh) {
       const mesh = new THREE.InstancedMesh(this.shellGeo, this.game.mat('brass'), 25);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -274,6 +278,9 @@ export class Effects {
       this._fxRoot().add(mesh);
       this._shellMesh = mesh;
     }
+  }
+  shell(pos, dir) {
+    this.prepareShell();
     if (this.shells.length > 24) this.shells.shift();
     this.shells.push({
       p: pos.clone(),

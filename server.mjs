@@ -19,6 +19,7 @@ const PORT = Number.isInteger(requestedPort) && requestedPort >= 0 && requestedP
 const MAX_MSG = 256 * 1024;
 
 const MIME = {
+  '.ogg': 'audio/ogg',
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2',
@@ -286,6 +287,13 @@ const server = http.createServer((req, res) => {
     const list=[{host:'127.0.0.1',port,rooms:rooms.size},...[...nearby.values()].filter(x=>Date.now()-x.seen<5200)];
     return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(list));
   }
+  const localAudio=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  if(url==='/local/samples' && localAudio){
+    const dir=path.join(ROOT,'sfx','cs2');
+    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+    fs.readdir(dir,(_,names)=>res.end(JSON.stringify((names||[]).filter(n=>/^[a-z0-9_]+\.ogg$/.test(n)).map(n=>n.slice(0,-4)))));
+    return;
+  }
   if(url==='/local/save')return localSave(req,res);
   if(url==='/local/quiet'){
     const port=server.address().port,host=req.headers.host,flag=req.headers['x-mf-quiet'];
@@ -306,7 +314,8 @@ const server = http.createServer((req, res) => {
   let p;
   try { p = url === '/' ? 'index.html' : decodeURIComponent(url.slice(1)); }
   catch { res.writeHead(400).end(); return; }
-  if (!/^(?:index\.html|style\.css|(?:js|lib)\/[a-z0-9_./-]+\.js)$/i.test(p) || p.split('/').some(s=>!s || s==='.' || s==='..')) {
+  const clip=localAudio && /^sfx\/cs2\/[a-z0-9_]+\.ogg$/.test(p);
+  if (!clip && !/^(?:index\.html|style\.css|(?:js|lib)\/[a-z0-9_./-]+\.js)$/i.test(p) || p.split('/').some(s=>!s || s==='.' || s==='..')) {
     res.writeHead(404).end(); return;
   }
   const file = path.join(ROOT, p);

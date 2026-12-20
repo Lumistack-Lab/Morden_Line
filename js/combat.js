@@ -145,7 +145,8 @@ export function fireHitscan(game, shooter, o, d, stats, weaponName, opts = {}) {
 
 export function explode(game, pos, radius, maxDmg, attacker, weapon, opts = {}) {
   game.effects.explosion(pos, opts.scale || 1);
-  game.audio.explosion(pos, opts.scale || 1);
+  // muteBoom：投掷物已播 CS2 的专属爆炸采样（hegrenade_detonate / 燃烧瓶爆燃）时，不再叠加合成的爆炸声
+  if (!opts.muteBoom) game.audio.explosion(pos, opts.scale || 1);
   const pl = game.player;
   if (!opts.cinematic && pl && pl.alive) {
     const d = pl.pos.distanceTo(pos);
@@ -327,7 +328,8 @@ export class Projectile {
         if(action==='expired')return this.remove();
         if(action==='stick')g.audio.click(900,.05,.3,this.pos);
         if(action==='smoke'){
-          this.smoking=true;this.fuse=16;g.effects.smokeGrenade(this.pos);g.audio.click(600,.6,.3,this.pos);break;
+          // 烟雾弹喷烟：CS2 的 can 采样 + 14 秒 smoke_emit 嘶声；未载入时退回原来的合成气流声
+          this.smoking=true;this.fuse=16;g.effects.smokeGrenade(this.pos);if(!g.audio.smokePop?.(this.pos))g.audio.click(600,.6,.3,this.pos);break;
         }
       }
       this.mesh.position.copy(this.pos);
@@ -388,7 +390,11 @@ export class Projectile {
     // envRoute：AI（或环境）扔的爆炸物在本端结算后，还要把伤害定向发给远端真人玩家，
     // 否则联机里只有房主自己会掉血。本机玩家自己扔的由 NetPlayer.takeDamage 负责回报，这里会自动跳过。
     const nv = { netVis: this.netVis, envRoute: true };
-    if (this.type === 'frag' || this.type === 'semtex') explode(g, this.pos, 7, 160, this.owner, wn, nv);
+    // 破片/粘性炸弹：优先播 CS2 的 hegrenade_detonate 爆炸采样，播了就跳过 explode() 里的合成爆炸声
+    if (this.type === 'frag' || this.type === 'semtex') {
+      const he = g.audio.heDetonate?.(this.pos);
+      explode(g, this.pos, 7, 160, this.owner, wn, he ? { ...nv, muteBoom: true } : nv);
+    }
     else if (this.type === 'rocket') {
       if (this.age<.075 || this.travel<(this.payload.armDistance ?? 2.5)) { g.effects.spark(this.pos,{x:0,y:1,z:0}); g.audio.click(670,.12,.17,this.pos); return; }
       const s=this.payload;
@@ -401,8 +407,11 @@ export class Projectile {
     else if (this.type === 'molotov') {
       const owner = this.owner;
       const center = this.pos.clone(); center.y = g.world.groundHeight(center.x, center.z, center.y + 0.2, 0.1) + 0.05;
-      g.audio.explosion(center, 0.35);
-      g.audio.click(2500, 0.3, 0.4, center);
+      // 燃烧瓶摔碎：CS2 的玻璃碎裂 + 爆燃采样；未载入时退回合成爆炸与爆裂声
+      if (!g.audio.molotovBurst?.(center)) {
+        g.audio.explosion(center, 0.35);
+        g.audio.click(2500, 0.3, 0.4, center);
+      }
       g.effects.addFireSource(center, 3, 7, (dt, f) => {
         if (this.netVis) return; // 远端表现副本不结算燃烧伤害
         for (const e of g.entities) {

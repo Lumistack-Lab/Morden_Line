@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.8.0
+# Morden Line · Modern Frontline 1.8.1
+
+**1.8.1** · Neon combat shader warmup, sprint-slide input and optional local sound banks (sfx/cs2). Samples not included.
 
 **1.8.0** · Airfield rebuild: maintenance gallery, freight stands, valley approaches and ground-to-air reveal. Update all peers; play older airport replays with the original release.
 

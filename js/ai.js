@@ -582,7 +582,7 @@ export class Bot {
     const count=Math.min(this.stats.mag-this.mag,this.reserve);if(!count)return;
     this.poseDuration=this.reloadT=this.stats.reload*(this.stats.shellReload?count:1);
     this.mag+=count;this.reserve-=count;
-    this.game.audio.reload('out');
+    this.game.audio.reload('out', this.weaponId);
   }
 
   tryFire(dt, target, dist) {
@@ -625,7 +625,7 @@ export class Bot {
     this.model.flash.material.rotation = Math.random() * 6;
     this.anim.recoil = 1;
     if (Math.random() < 0.25) game.effects.flashLight(muzzle, 0xffb060, 2.5, 0.05, 7);
-    game.audio.shot(st.sound, this.pos, st.suppressed);
+    game.audio.shot(st.sound, this.pos, st.suppressed, this.weaponId);
     game.makeNoise(this.pos, acoustics(st), this.team);
     if (!st.suppressed) this.revealT = 1.5;
     // 子弹掠过音效

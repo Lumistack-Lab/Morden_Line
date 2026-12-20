@@ -86,6 +86,7 @@ export function rain(scene,world,tier){
   // Paused frames may draw the expanded range before the first simulation tick.
   pos[j+3]=pos[j]+.65*exposure;pos[j+4]=pos[j+1]-22*exposure;pos[j+5]=pos[j+2];
  }
+ for(const a of [rings,jets,runoff])a.setColorAt(0,color);
  splashMeshes.push(rings,jets,runoff,drips);
  function step(dt,c){
   if(!(dt>0))return;

@@ -18,7 +18,7 @@ export function reloadSpec(w){
 export function advanceReload(ws,input){
   const {w}=ws,st=w.stats,seq=ws.reloadSeq??=reloadSpec(w),audio=ws.game.audio;
   const t=ws.stateT/ws.stateDur;
-  if(t>=seq.out && ws.reloadStage===0){ws.reloadStage=1;audio.reload(st.shellReload?'shell':'out');}
+  if(t>=seq.out && ws.reloadStage===0){ws.reloadStage=1;audio.reload(st.shellReload?'shell':'out',w.id);}
   if(t>=seq.insert && ws.reloadStage===1){
     const count=Math.min(w.reserve,st.shellReload?1:st.mag,Math.max(0,st.mag-w.mag));
     if(w.pairedFeed){
@@ -26,13 +26,13 @@ export function advanceReload(ws,input){
       if(w.mag-w.leftCount>=half || (!w.tube && w.leftCount<half))w.leftCount+=count;
     }
     w.firstFired=false;
-    w.mag+=count;w.reserve-=count;ws.reloadStage=2;audio.reload(st.shellReload?'shell':'in');
+    w.mag+=count;w.reserve-=count;ws.reloadStage=2;audio.reload(st.shellReload?'shell':'in',w.id);
   }
   const cycle=ws.dry||['belt','bolt','wheel','tube'].includes(seq.kind);
-  if(t>=seq.cycle && ws.reloadStage===2){ws.reloadStage=3;if(cycle&&!st.shellReload)audio.reload('bolt');}
+  if(t>=seq.cycle && ws.reloadStage===2){ws.reloadStage=3;if(cycle&&!st.shellReload)audio.reload('bolt',w.id);}
   if(t>=1){
     if(st.shellReload && !input.fire && w.mag<st.mag && w.reserve>0){ws.stateT=Math.min(ws.stateT-ws.stateDur,ws.stateDur*.5);ws.reloadStage=0;ws.shellIndex++;}
-    else {ws.state='idle';if(st.shellReload)audio.reload('bolt');ws.reloadSeq=null;resetRig(w);}
+    else {ws.state='idle';if(st.shellReload)audio.reload('bolt',w.id);ws.reloadSeq=null;resetRig(w);}
   }
 }
 const axis=new THREE.Vector3(0,1,0),scratch=new THREE.Vector3();
