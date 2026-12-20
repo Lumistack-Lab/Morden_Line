@@ -41,18 +41,25 @@ const shader={
     #if CONTACT_STEPS > 0
     float contact(vec3 p, vec3 n) {
       float facing=dot(n,sunView);
-      if(facing<.045 || direct<.001 || -p.z>32.)return 0.;
+      #if CONTACT_STEPS >= 20
+        const float reach=2.15;
+        const float limitZ=52.;
+      #else
+        const float reach=1.;
+        const float limitZ=32.;
+      #endif
+      if(facing<.045 || direct<.001 || -p.z>limitZ)return 0.;
       float pixel=.5*(-p.z)*texel.y/proj[1][1];
       vec3 start=p+n*(.014+pixel*2.);
       float thickness=.09+min(.10,6.*pixel);
       for(int i=0;i<CONTACT_STEPS;i++) {
         float u=(float(i)+.68)/float(CONTACT_STEPS);
-        vec3 q=start+sunView*(.026+u*(.32+.94*u));
+        vec3 q=start+sunView*(.026+u*(.32+.94*u*reach));
         vec2 uv; if(!projectRay(q,uv))break;
         float gap=depthGap(uv,q);
         if(gap>.008+pixel && gap<thickness) {
           return smoothstep(.04,.34,facing)*vignette(uv)*(1.-smoothstep(.44,1.,u))
-            *(1.-smoothstep(17.,32.,-p.z))*(1.-smoothstep(.62,1.,gap/thickness));
+            *(1.-smoothstep(.54*limitZ,limitZ,-p.z))*(1.-smoothstep(.62,1.,gap/thickness));
         }
       }
       return 0.;
@@ -88,20 +95,20 @@ const shader={
           vec2 st=vec2(wp.x,-wp.z)*streetUV.x+streetUV.y;
           float rough=texture2D(street,st).g;
           float pool=1.-smoothstep(.18,.78,rough);
-          float ripple=sin(wp.x*3.1+wp.z*6.9+clock*.82)*.004+sin(wp.z*51.+clock*2.)*.002;
+          float ripple=sin(wp.x*3.1+wp.z*6.9+clock*.82)*.0016+sin(wp.z*51.+clock*2.)*.0006;
           vec3 ray=reflect(normalize(p),normalize(norm+vec3(ripple,0.,-ripple)));
           float fres=1.-clamp(dot(norm,-normalize(p)),0.,1.);
           vec3 start=p+norm*.055;
           float prev=0., lo=0.;
           for(int i=0;i<REFLECT_STEPS;i++){
             float f=(float(i)+1.)/float(REFLECT_STEPS);
-            float hi=.10+32.*f*f;
+            float hi=.075+56.*f*f;
             vec3 q=start+ray*hi;
             vec2 uv; if(!projectRay(q,uv))break;
             float diff=depthGap(uv,q);
             if(prev<0. && diff>=0.){
               // Refine the first crossing rather than smearing a whole coarse step.
-              for(int j=0;j<4;j++){
+              for(int j=0;j<7;j++){
                 float mid=(lo+hi)*.5;
                 vec3 probe=start+ray*mid;
                 vec2 at; if(!projectRay(probe,at))break;
@@ -109,9 +116,9 @@ const shader={
                 if(gap<0.)lo=mid; else {hi=mid;uv=at;diff=gap;}
               }
               if(diff<.16+f*.37){
-                vec2 blur=texel*(.6+rough*(2.7+f*5.));
+                vec2 blur=texel*(.24+rough*rough*(1.7+f*2.));
                 vec3 bounce=(texture2D(tDiffuse,uv).rgb*2.+texture2D(tDiffuse,uv+blur).rgb+texture2D(tDiffuse,uv-blur).rgb)*.25;
-                float gain=(.11+.4*fres*fres)*(.22+.78*pool)*vignette(uv)*(1.-f)*(1.-smoothstep(26.,49.,distanceZ));
+                float gain=(.19+.56*fres*fres)*(.3+.7*pool)*vignette(uv)*(1.-smoothstep(.54,1.,f))*(1.-smoothstep(26.,49.,distanceZ));
                 color=mix(color,min(bounce,vec3(3.2)),gain);
               }
               break;

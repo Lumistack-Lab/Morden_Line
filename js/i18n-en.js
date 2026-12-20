@@ -41,7 +41,7 @@ export const EN = {
  "战术地图选定一片区域，持续 10 秒；离开范围就能避开后续伤害": "Select area on tactical map; lasts 10 sec; leave range to avoid follow-up damage.",
  "敌方 AI 90 血、降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI 90 health, two-tier down · Enemy explosions halved · Flash brief flash",
  "frp-rib.com:25822（留空使用当前网页服务器）": "frp-rib.com:25822 (leave blank to use current web server)",
- "现代战线 · MODERN FRONTLINE 1.4.0": "Modern Frontline 1.4.0",
+ "现代战线 · MODERN FRONTLINE 1.4.1": "Modern Frontline 1.4.1",
  "战术装备上限 +2，且每次击杀额外补充 1 个闪光/烟雾。": "+2 tactical equipment cap; each kill also restores 1 flash/smoke.",
  "推荐 4–5 人 · 交错堆场、七处穿箱通路和三座高架栈桥": "Recommended for 4–5 players · Interlocked container yards, seven through-container routes and three elevated catwalks",
  "按住左键 0.85 秒 · 提前松开取消 · Esc 退出": "Hold left mouse button for 0.85 seconds; release early to cancel. Press Esc to exit.",
@@ -161,7 +161,7 @@ export const EN = {
  "带夜视仪支架、配重包与通讯天线": "With night vision mount, weight package, and comms antenna",
  "只保护躯干要害，没有背包与护肩": "Only protects torso vital areas; no backpack or shoulder armor",
  "左键点击地图：放置全局可见标记": "Left-click map: place globally visible marker",
- "现代战线 v1.4.0 ·": "Modern Frontline v1.4.0 ·",
+ "现代战线 v1.4.1 ·": "Modern Frontline v1.4.1 ·",
  "还没有房间 · 在右侧创建一个": "No rooms yet · Create one on the right",
  "前线收到。保持警戒，准备行动。": "Front line received. Stay vigilant and prepare for action.",
  "确定要重置所有配装与经验值吗？": "Are you sure you want to reset all loadouts and experience values?",
@@ -1503,10 +1503,10 @@ export const EN = {
  "建议先保持 100% 渲染比例。切档即时生效，基础贴图尺寸重启后更新。": "Start at 100% scale. Presets apply now; base texture resolution changes on restart.",
  "清晰": "Clear",
  "均衡": "Balanced",
- "核显 / 轻薄本 · 平涂建筑，精简小件，无动态阴影，保留抗锯齿": "Integrated GPU \u00b7 Flat surfaces, fewer small parts, no shadows, AA on",
- "主流核显 / 入门独显 · 恢复地表纹理、近景阴影和局部灯光": "Entry GPU \u00b7 Textures, nearby shadows and local lights",
- "游戏独显 · 立体材质、金属高光、接触阴影、光束与泛光": "Gaming GPU \u00b7 PBR, contact shadows, shafts and bloom",
- "高性能独显 / 拍摄 · 雨夜路面反射、远距精细阴影和密集飘雪": "Fast GPU / capture \u00b7 Wet street reflections, long-range shadows and dense snow",
+ "核显 / 轻薄本 · 平涂建筑、简化山脊，保留抗锯齿": "Integrated GPU \u00b7 Flat surfaces, ridge silhouettes and AA",
+ "入门独显 · 单层天际线、简化装饰和近景阴影": "Entry GPU \u00b7 One skyline layer, reduced trim and nearby shadows",
+ "游戏独显 · 双层远景、立体材质、接触阴影和光束": "Gaming GPU \u00b7 Layered skyline, PBR, contact shadows and shafts",
+ "高性能独显 / 拍摄 · 实体远景、精细表面、霓虹湿地射线反射": "Fast GPU / capture \u00b7 3D skyline, microdetail and wet-street ray marching",
  "极低": "Very Low",
  "流畅": "Smooth",
  "超高": "Ultra",
@@ -2172,10 +2172,10 @@ export const EN_PATTERNS = [
  },
  {
   "parts": [
-   "现代战线 v1.4.0 · ",
+   "现代战线 v1.4.1 · ",
    " 单机指令"
   ],
-  "en": "Modern Frontline v1.4.0 · {0} Sandbox Commands"
+  "en": "Modern Frontline v1.4.1 · {0} Sandbox Commands"
  },
  {
   "parts": [

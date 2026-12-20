@@ -168,9 +168,36 @@ function macroVariation(shader) {
       diffuseColor.rgb*=1.+patina*vec3(1.,.87,.64)-(1.-detail.r)*base*.26;
     `);
 }
+// Re-sample material-specific albedo, grain normals and roughness at a second
+// physical scale. Mip filtering and distance fade avoid sparkling in motion.
+function fineSurface(shader){
+  shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    #include <roughnessmap_fragment>
+    #if defined(USE_MAP) && defined(USE_ROUGHNESSMAP)
+      vec2 fineUV=mat2(6.56,2.7,-2.7,6.56)*vMapUv;
+      float nearby=1.-smoothstep(3.,24.,length(vViewPosition));
+      float grain=texture2D(roughnessMap,fineUV).g-texture2D(roughnessMap,vRoughnessMapUv).g;
+      roughnessFactor=clamp(roughnessFactor+grain*.42*nearby,.085,1.);
+      vec3 pat=texture2D(map,fineUV).rgb;
+      diffuseColor.rgb*=1.+nearby*clamp((pat-texture2D(map,vMapUv).rgb)*.36,-.19,.19);
+    #endif`);
+  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+    #include <normal_fragment_maps>
+    #if defined(USE_NORMALMAP_TANGENTSPACE) && defined(USE_MAP) && defined(USE_ROUGHNESSMAP)
+      vec2 pores=texture2D(normalMap,fineUV).xy*2.-1.;
+      normal=normalize(normal+tbn*vec3(pores*.26*nearby,0.));
+    #endif`);
+}
+function fineTerrain(shader){macroVariation(shader);fineSurface(shader);}
 const plain=THREE.Material.prototype.onBeforeCompile;
 export function tuneMaterials(q,limit) {
-  const vary=q.texture>=384 ? macroVariation : plain;
+  const cinema=q.id==='cinema';
+  const vary=cinema?fineTerrain:q.id==='high'?macroVariation:plain;
+  for(const [key,m] of Object.entries(MATS)){
+    if(!m.normalMap||!m.roughnessMap||!m.map||/^(sand|snow|dirt|grass|rock|rockSnow|asphalt|asphaltWet|brick|brickDark|concrete|concreteDark|plaster|plasterWhite|plasterBlue|plasterRed)$/.test(key))continue;
+    const fn=cinema?fineSurface:plain;
+    if(m.onBeforeCompile!==fn){m.onBeforeCompile=fn;m.needsUpdate=true;}
+  }
   for(const key of ['sand','snow','dirt','grass','rock','rockSnow','asphalt','asphaltWet',
     'brick','brickDark','concrete','concreteDark','plaster','plasterWhite','plasterBlue','plasterRed']) {
     const m=MATS[key];

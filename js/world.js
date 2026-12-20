@@ -1,5 +1,5 @@
 import { surfaceTier } from './surfaceTiers.js';
-import { setHorizon } from './horizon.js';
+import { setHorizon, updateSkyline } from './horizon.js';
 import { qualityOf } from './quality.js';
 // 世界：几何构建、碰撞、射线、导航网格、光照天空
 import * as THREE from 'three';
@@ -290,6 +290,7 @@ export class World {
   }
   container(x, z, rotY = 0, color = 'containerRed', y = 0, doorOpen = false) {
     const along=Math.abs(Math.sin(rotY))>.7, trim={collide:false};
+    (this.fixtureSites??=[]).push({x,y,z,along,doorOpen});
     // 局部 u 轴始终沿箱长。关闭箱用单个碰撞体，贯通箱只挡侧壁与顶板。
     const part=(u,v,h,len,depth,rise,material,solid=false)=>this.box(
       x+(along?v:u),y+h,z+(along?u:v),along?depth:len,rise,along?len:depth,material,solid?{}:trim);
@@ -795,6 +796,7 @@ export class World {
     }
   }
   lampPost(x, z, color = 0xffd8a0, rotY = 0, intensity = 18, light = true) {
+    (this.fixtureSites??=[]).push({x,z,lamp:true});
     // 底座 + 基座 + 分段灯杆
     this.box(x, 0, z, 0.46, 0.1, 0.46, 'darkMetal');
     this.box(x, 0.1, z, 0.3, 0.42, 0.3, 'darkMetal');
@@ -1066,7 +1068,9 @@ export class World {
   }
   applyLighting(q) {
     if (!this.sun) return;
-    if(this.staticReady)surfaceTier(this,q.surface);
+    if(this.staticReady){
+      surfaceTier(this,q.surface);updateSkyline(this,q);
+    }
     this.sun.castShadow=q.id!=='lite';
     const s=this.sun.shadow, sc=s.camera;
     const ss=Math.min(this.game.renderer.capabilities.maxTextureSize,q.shadow);

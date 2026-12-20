@@ -58,6 +58,16 @@ export function surfaceTier(w,tier) {
     if(tier==='diffuse'&&!entry.diffuse) {
       entry.diffuse=new T.MeshLambertMaterial({color:m.color,map:m.map});w.ownedArt.push(entry.diffuse);
     }
+    // One non-colliding trim range per material; retain the other props after it.
+    const trim=mesh.userData.trim;
+    if(trim && tier==='diffuse'&&!entry.reduced){
+      const [start,size,count]=trim,stop=start+size;
+      const g=mesh.geometry,idx=[];
+      for(let i=0;i<g.attributes.position.count;i++)if(i<stop-count||i>=stop)idx.push(i);
+      entry.reduced=g.clone();entry.reduced.setIndex(idx);entry.full=g;
+      w.ownedArt.push(g,entry.reduced);
+    }
+    if(entry.reduced)mesh.geometry=tier==='diffuse'?entry.reduced:entry.full;
     mesh.visible=tier!=='flat';mesh.material=tier==='diffuse'?entry.diffuse:m;
   }
 }

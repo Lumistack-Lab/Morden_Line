@@ -1,10 +1,11 @@
 // 三层景别：边缘封锁、外圈实体建筑、环形远景贴图。所有地图都离线生成。
 import * as THREE from 'three';
 import { mulberry32 } from './util.js';
+import { district, hardware } from './district.js';
 import { qualityOf } from './quality.js';
 const trim={collide:false};
 
-function paintSkyline(id,seed,width) {
+function paintSkyline(id,seed,width,q) {
   const cv=document.createElement('canvas');cv.width=width;cv.height=width/4;
   const g=cv.getContext('2d'),rng=mulberry32(seed+850);
   const night=id==='neon'||id==='kaldash', snow=id==='frost',city=id==='neon',port=id==='yard',air=id==='airfield';
@@ -24,7 +25,8 @@ function paintSkyline(id,seed,width) {
     if(snow){g.strokeStyle='#d9e2e8';g.lineWidth=7-layer*2;g.stroke();}
   }
   const lamps=['#69e7f2','#f8b5a2','#f97daa','#91affc','#efdbb9'];
-  for(let layer=0;layer<3;layer++) {
+  const rows={lite:0,medium:1,high:2,cinema:3}[q.id];
+  for(let layer=0;layer<rows;layer++) {
     let x=-16;
     while(x<4096) {
       const size=city?22+rng()*73:20+rng()*57;
@@ -59,17 +61,20 @@ function paintSkyline(id,seed,width) {
   }
   box(0,840,4096,184,night?'#19202e':snow?'#8b99a5':port?'#5e4545':'#a48b70');
   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=THREE.RepeatWrapping;
+  tex.anisotropy=Math.min(8,q.aniso);
   return tex;
 }
 
 export function setHorizon(w) {
   const id=w.def.id, half=w.half, q=qualityOf(w.game.settings.quality),rng=mulberry32(w.def.seed+402);
   const radius=half*Math.SQRT2+75, height=radius*Math.PI/2;
-  const map=paintSkyline(id,w.def.seed,Math.min(w.game.renderer.capabilities.maxTextureSize,q.texture>=512?4096:2048));
+  const map=paintSkyline(id,w.def.seed,Math.min(w.game.renderer.capabilities.maxTextureSize,q.skyWidth),q);
   const backdrop=new THREE.MeshBasicMaterial({map,side:THREE.BackSide,alphaTest:.32,fog:id==='frost',depthWrite:true,color:id==='neon'?0xc1cae0:0xf0f0f0});
   const ring=w.mesh(new THREE.CylinderGeometry(radius,radius,height,128,1,true),backdrop,0,height*.31,0,{cast:false});
   ring.receiveShadow=false;ring.userData.keep=true;ring.renderOrder=1;
-  w.ownedArt.push(map,backdrop);
+  w.skyRing=ring;w.skyTier=q.id;
+  w.ownedArt.push(backdrop,{dispose:()=>backdrop.map.dispose()});
+  updateSkyline(w,q);
   // 对齐世界边界的四个局部坐标系；外围道具不进入战场、AI 导航与射线碰撞列表。
   for(let i=0;i<4;i++) {
     const along=i%2, sign=i<2?1:-1;
@@ -144,4 +149,18 @@ export function setHorizon(w) {
     }
     if(dock){for(const x of [-10,10]) block(x,20,0,1.2,1.2,24,'yellowPaint');block(0,20,24,42,1.5,1.3,'yellowPaint');block(15,20,16,.12,.12,8,'darkMetal');}
   }
+}
+
+export function updateSkyline(w,q){
+  if(!w.skyRing)return;
+  const m=w.skyRing.material;
+  if(w.skyTier!==q.id){
+    const width=Math.min(w.game.renderer.capabilities.maxTextureSize,q.skyWidth);
+    const next=paintSkyline(w.def.id,w.def.seed,width,q);
+    m.map.dispose();m.map=next;w.skyTier=q.id;
+  }
+  if(q.id==='cinema'&&!w.district){w.district=district(w);w.root.add(w.district);}
+  if(q.id==='cinema'&&!w.fasteners){w.fasteners=hardware(w);w.root.add(w.fasteners);}
+  if(w.fasteners)w.fasteners.visible=q.id==='cinema';
+  if(w.district)w.district.visible=q.id==='cinema';
 }
