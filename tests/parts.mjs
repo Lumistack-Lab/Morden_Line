@@ -302,3 +302,17 @@ test('X1 IV: six distinct contours and guided top / grip feeds',()=>{
   }assert.equal(sections.size,6);
  }
 });
+
+test('X1 V: ten rifle profiles join their receivers at both detail levels',()=>{
+ for(const low of [false,true]){
+  const profiles=new Set();
+  for(const id of ['aug','famas','tar21','g36c','qbz191','ak74','m16','hk417','g3','fal']){
+   const {group}=buildGun(id,{},'none',{low});
+   const [fore,body]=['x1-fore','x1-body'].map(name=>group.getObjectByName(name).geometry);
+   fore.computeBoundingBox();body.computeBoundingBox();assert.ok(fore.boundingBox.intersectsBox(body.boundingBox),id);
+   const p=fore.attributes.position;
+   profiles.add(Array.from({length:p.count},(_,i)=>[p.getX(i),p.getY(i)]).join());
+  }
+  assert.equal(profiles.size,10);
+ }
+});

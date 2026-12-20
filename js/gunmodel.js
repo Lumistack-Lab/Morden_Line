@@ -340,6 +340,7 @@ function buildGunInner(weaponId, view, camo, opts) {
   info.leftHand.set(0, -0.005, hz0 - hand * 0.55);
   if(weaponId==='m870'||weaponId==='benelli')info.leftHand.set(-.009,-.026,hz0-hand*.49);
   if(weaponId==='m249')info.leftHand.set(-.012,-.029,hz0-hand*.5);
+  if(weaponId==='aug'&&!att.under)info.leftHand.set(0,-.045,hz0-hand*.55);
   if(weaponId==='mp7'&&!att.under)info.leftHand.set(0,-.045,-.2);
   if(weaponId==='p90')info.leftHand.set(-.008,-.035,-.223);
   if(weaponId==='pkm')info.leftHand.set(-.008,-.017,hz0-hand*.45);
@@ -379,7 +380,7 @@ function buildGunInner(weaponId, view, camo, opts) {
     add(cgeo(.019,.019,recv*.83,12),metal,0,.05,cz);
     add(cgeo(.011,.011,hand*.84,12),dark,0,.063,hz0-hand*.47);
   }
-  if (['m16','fal','g3','mp5','m14','m590'].includes(weaponId)) {
+  if (['mp5','m14','m590'].includes(weaponId)) {
     add(cgeo(.035,.032,hand*.96,SEG),furn,0,.03,(hz0+hz1)*.5);
     for(let i=1;i<=9;i++)det(cgeo(.037,.037,.006,SEG),dark,0,.03,hz0-hand*i/10);
   }
@@ -390,7 +391,16 @@ function buildGunInner(weaponId, view, camo, opts) {
   if(weaponId==='mp7'&&!att.under){
     shell('folding-grip',[[-.226,.009],[-.184,.009],[-.186,-.014],[-.177,-.081],[-.209,-.084],[-.218,-.025]],.03,furn);
   }
-  if (['aug','tar21','ksg'].includes(weaponId)) {
+  if(weaponId==='aug'&&!att.under){
+    const pivot=hz0-hand*.55;
+    const grip=shell('aug-grip',[[-.021,.025],[.019,.025],[.027,-.081],[.02,-.096],[-.016,-.095],[-.022,-.076]],.033,furn);
+    grip.position.z=pivot;
+  }
+  if(weaponId==='aug'||weaponId==='tar21'){
+    const tip=weaponId==='aug'?-.139:-.177;
+    shell('guard-loop',[[tip,.012],[tip+.024,.012],[tip+.038,-.049],[-.06,-.076],[-.019,-.076],[-.017,-.09],[-.066,-.09],[tip+.018,-.063]],.025,furn);
+  }
+  if (weaponId==='ksg') {
     for(const side of [-1,1]) add(bgeo(.011,.056,recv*.82),furn,side*.027,.012,cz-.022);
     add(bgeo(.025,.018,.153),furn,0,-.084,-.062,-.25);
     add(bgeo(.024,.098,.028),furn,0,-.041,-.133,.06);
@@ -741,7 +751,16 @@ function buildGunInner(weaponId, view, camo, opts) {
   const st = att.stock || null;
   const sz = zRear;
   if (bullpup) {
-    if (weaponId === 'qbu88') {
+    if(['aug','tar21','famas'].includes(weaponId)){
+      const tail={
+        aug:[[.055,-.008,.057,.024],[.109,-.013,.065,.027],[.175,-.018,.068,.029],[.232,-.042,.059,.027]],
+        tar21:[[.055,-.014,.06,.027],[.116,-.02,.067,.03],[.194,-.025,.074,.032],[.232,-.049,.066,.03]],
+        famas:[[.055,-.008,.06,.025],[.12,-.009,.061,.026],[.205,-.015,.063,.027],[.232,-.033,.061,.026]]
+      }[weaponId];
+      skin(tail,weaponId==='famas'?.37:.64,furn,'bull-tail');
+      const [,bottom,top,width]=tail.at(-1);
+      skin([[.226,bottom,top,width],[.238,bottom-.004,top+.001,width+.002],[.248,bottom,top-.004,width]],.45,mat('rubber'),'pad');
+    }else if (weaponId === 'qbu88') {
       // 88 式拇指孔枪托：握把与后托之间留出大型通孔，弹匣夹在中间。
       add(bgeo(0.05, 0.075, 0.14), furn, 0, 0.025, sz + 0.17);             // 后托主体
       add(bgeo(0.054, 0.1, 0.02), mat('rubber'), 0, 0.012, sz + 0.24);      // 托底板
@@ -776,7 +795,24 @@ function buildGunInner(weaponId, view, camo, opts) {
   } else {
     const kind = st === 'heavy' ? 'heavy' : st === 'tac' ? 'tac' : M.stock;
     const sm = furn;
-    if(weaponId==='svd'&&!st){
+    if(!st&&['g3','fal','m16','ak74'].includes(weaponId)){
+      const shape={
+        g3:[[.058,-.003,.049,.021],[.103,-.012,.052,.025],[.227,-.026,.046,.026],[.343,-.066,.042,.029]],
+        fal:[[.058,.002,.047,.021],[.139,-.006,.034,.022],[.208,-.025,.032,.024],[.343,-.084,.025,.027]],
+        m16:[[.058,.009,.052,.022],[.118,.001,.056,.025],[.301,-.054,.056,.027],[.343,-.064,.054,.028]],
+        ak74:[[.058,-.002,.049,.021],[.129,-.013,.042,.023],[.257,-.037,.039,.024],[.343,-.061,.035,.026]]
+      }[weaponId];
+      skin(shape,.61,sm,'fixed-comb');
+      const [,b,h,w]=shape.at(-1);
+      skin([[.338,b,h,w],[.35,b-.003,h+.002,w+.002],[.358,b,h,w]],.48,mat('rubber'),'pad');
+    }else if(!st&&weaponId==='g36c'){
+      shell('g36-loop',[[.06,.051],[.313,.051],[.327,.04],[.327,-.059],[.3,-.059],[.067,-.002],[.067,.014],[.297,-.03],[.297,.026],[.06,.026]],.038,sm);
+    }else if(!st&&['qbz191','hk417'].includes(weaponId)){
+      add(cgeo(.017,.017,.19,SEG),metal,0,.03,.151);
+      const deep=weaponId==='hk417'?-.065:-.05;
+      shell('telescoping-stock',[[.146,.045],[.18,.058],[.303,.058],[.336,.044],[.327,deep],[.298,deep],[.239,-.019],[.153,.001]],weaponId==='hk417'?.052:.044,sm);
+      shell('pad',[[.328,.045],[.347,.044],[.338,deep-.005],[.32,deep]],.054,mat('rubber'));
+    }else if(weaponId==='svd'&&!st){
       shell('svd-comb',[[.059,.047],[.116,.048],[.173,.036],[.349,.032],[.36,-.076],[.316,-.077],[.308,.004],[.134,.014],[.088,-.004],[.059,-.012]],.04,sm);
       shell('svd-brace',[[.042,-.053],[.103,-.063],[.322,-.043],[.335,-.069],[.09,-.088],[.035,-.078]],.034,sm);
       skin([[.14,.026,.043,.018],[.157,.024,.058,.025],[.259,.021,.057,.025],[.27,.022,.038,.019]],.6,mat('rubber'),'cheek');
