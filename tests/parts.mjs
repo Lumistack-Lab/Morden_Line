@@ -249,3 +249,19 @@ test('X1: closed indexed body at both detail levels, continuous curved magazine'
   if(w.model.mag.startsWith('curved'))assert.ok(g.mag.getObjectByName('x1-arc'),w.id);
  }
 });
+
+test('X1 II: distinct fore-end contours, no open seam at receiver in either LOD',()=>{
+ for(const low of [false,true]){
+  const shapes=new Set();
+  for(const id of ['m4','ak','qbz95','hk416','scarl','scar','mp5','awp']){
+   const {group}=buildGun(id,{},'none',{low});
+   const fore=group.getObjectByName('x1-fore'),body=group.getObjectByName('x1-body');
+   const bounds=[fore,body].map(o=>{o.geometry.computeBoundingBox();return o.geometry.boundingBox;});
+   assert.ok(bounds[0].intersectsBox(bounds[1]),id);
+   const p=fore.geometry.attributes.position;
+   shapes.add(Array.from({length:p.count},(_,i)=>[p.getX(i),p.getY(i)]).join());
+   assert.ok(group.getObjectByName('x1-'+id),id);
+  }
+  assert.equal(shapes.size,8);
+ }
+});

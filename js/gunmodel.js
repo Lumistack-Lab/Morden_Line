@@ -1,6 +1,6 @@
 // 程序化枪械模型（含配件可视化）
 import * as THREE from 'three';
-import {loft,receiver,arcOutline} from './x1Profiles.js';
+import {loft,receiver,arcOutline,sculptFore} from './x1Profiles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WEAPONS, findAttachment, normalizeKit } from './data.js';
 import { dressGun, buildHeavy } from './partsModel.js';
@@ -300,10 +300,11 @@ function buildGunInner(weaponId, view, camo, opts) {
   const handH = M.color === 'wood' ? 0.05 : 0.06;
   const tube=M.mag==='tube'||M.mag==='twin',round=M.color==='wood'||tube||M.stock==='mp5';
   const floor=.03-handH/2,crest=.03+handH/2;
-  skin([[hz1-.002,floor+.006,crest-.005,.022],[hz1+.009,floor,crest,.028],
+  const customFore=sculptFore(weaponId,hz1,hz0,paint);
+  if(!customFore)skin([[hz1-.002,floor+.006,crest-.005,.022],[hz1+.009,floor,crest,.028],
     [hz1+hand*.36,floor-(tube?.009:0),crest,.028],[hz0-.012,floor,crest,.028],
     [hz0+.006,floor+.003,crest-.002,.026]],round?.85:qbzBull?.64:.39,furn,'x1-fore');
-  if (!low) {
+  if (!low && !customFore) {
     if (qbzBull) {
       // 95 族圆角护木：用多边形护木套筒取代方盒轮廓，再叠加防滑棱/长槽。
       add(cgeo(0.032, 0.032, hand, 14), furn, 0, 0.031, (hz0 + hz1) / 2);
@@ -329,7 +330,7 @@ function buildGunInner(weaponId, view, camo, opts) {
     // 护木底部导轨
     add(bgeo(0.026, 0.008, hand * 0.8), metal, 0, 0.03 - handH / 2 - 0.004, (hz0 + hz1) / 2);
   }
-  if (M.color !== 'wood' && !qbzBull) add(bgeo(0.022, 0.01, hand), metal, 0, 0.03 + handH / 2 + 0.005, (hz0 + hz1) / 2);
+  if (!customFore && M.color !== 'wood' && !qbzBull) add(bgeo(0.022, 0.01, hand), metal, 0, 0.03 + handH / 2 + 0.005, (hz0 + hz1) / 2);
   info.leftHand.set(0, -0.005, hz0 - hand * 0.55);
   if (weaponId === 'qbu88') {
     // 88 式护木靠机匣处的圆形背带座：外圈凸缘 + 深色内凹。
@@ -748,7 +749,16 @@ function buildGunInner(weaponId, view, camo, opts) {
   } else {
     const kind = st === 'heavy' ? 'heavy' : st === 'tac' ? 'tac' : M.stock;
     const sm = furn;
-    if (kind === 'm4' || kind === 'tac') {
+    if(weaponId==='awp'&&!st){
+      // Thumbhole chassis: open only between the two structural bridges.
+      shell('cheek-spine',[[.059,.042],[.131,.054],[.164,.067],[.315,.067],[.365,.048],[.365,-.069],[.241,-.068],[.209,-.056],[.191,.009],[.173,.02],[.059,.013]],.05,sm);
+      shell('lower-spine',[[.054,-.061],[.112,-.056],[.202,-.045],[.252,-.044],[.254,-.072],[.11,-.083],[.05,-.077]],.036,sm);
+      skin([[.352,-.071,.053,.026],[.37,-.076,.054,.029],[.383,-.068,.048,.025]],.4,mat('rubber'),'butt');
+    }else if(weaponId==='hk416'&&!st){
+      add(cgeo(.017,.017,.21,SEG),metal,0,.03,.17);
+      shell('416-stock',[[.158,.044],[.184,.058],[.315,.058],[.353,.046],[.342,-.052],[.31,-.049],[.259,-.021],[.187,-.009],[.158,.008]],.048,sm);
+      shell('416-pad',[[.345,.05],[.361,.045],[.35,-.057],[.335,-.051]],.052,mat('rubber'));
+    }else if (kind === 'm4' || kind === 'tac') {
       add(cgeo(0.016, 0.016, 0.2, SEG), metal, 0, 0.03, sz + 0.1);
       shell('x1-stock',[[.184,.038],[.208,.05],[.34,.05],[.345,-.046],[.32,-.046],[.264,-.006],[.21,-.003],[.184,.01]],.043,sm);
       add(bgeo(0.047, 0.1, 0.02), mat('rubber'), 0, 0.0, sz + 0.28);
@@ -771,6 +781,10 @@ function buildGunInner(weaponId, view, camo, opts) {
       add(bgeo(0.05, 0.08, 0.02), metal, 0, 0.02, sz + 0.22);
       det(bgeo(0.05, 0.02, 0.025), dark, 0, -0.012, sz + 0.22);
     } else if (kind === 'scar') {
+      if(!st&&['scar','scarl'].includes(weaponId)){
+        skin([[.067,.002,.062,.024],[.084,-.009,.068,.03],[.1,-.005,.065,.029]],.48,metal,'hinge');
+        shell('cheek-rest',[[.117,.056],[.146,.078],[.229,.078],[.254,.062],[.254,.048],[.118,.048]],.046,sm);
+      }
       shell('x1-stock',[[.064,.052],[.088,.066],[.26,.066],[.29,.048],[.293,-.044],[.251,-.044],[.19,-.013],[.067,.006]],.043,sm);
       add(bgeo(0.048, 0.12, 0.02), mat('rubber'), 0, 0.01, sz + 0.23);
       det(cgeo(0.0055, 0.0055, 0.005, 10), steel, 0, 0.005, sz + 0.238, 0, 0, Math.PI / 2);
