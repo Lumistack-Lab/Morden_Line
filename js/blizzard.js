@@ -42,9 +42,10 @@ export function blizzard(w) {
         alpha = strength * (0.45 + 0.48 * position.x) * smoothstep(0.35, 1.4, d)
             * (1. - smoothstep(17., 24., d)) * (1. - smoothstep(11., 13., abs(delta.y)));
         #if ROOFS > 0
-          for (int i = 0; i < ROOFS; ++i) {
+          // 已淡出到完全透明的雪粒无需再逐个检查屋顶遮挡；命中后提前结束。
+          if (alpha > 0.0) for (int i = 0; i < ROOFS; ++i) {
             if (p.y < heights[i] && all(greaterThanEqual(p.xz, roofs[i].xy)) &&
-                all(lessThanEqual(p.xz, roofs[i].zw))) alpha = 0.;
+                all(lessThanEqual(p.xz, roofs[i].zw))) { alpha = 0.; break; }
           }
         #endif
         vec4 mv = viewMatrix * vec4(p, 1.);

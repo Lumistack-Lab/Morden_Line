@@ -121,20 +121,25 @@ const GradeShader = {
         c=mix(c,soft*.25,clamp(shock*1.9,.0,.83))+vec3(.075,.044,.021)*shock;
       }
       if (hurt > 0.01) { vec2 o = (uv - 0.5) * 0.008 * hurt; c.r = texture2D(tDiffuse, uv + o).r; c.b = texture2D(tDiffuse, uv - o).b; }
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(c, vec3(l), hurt * 0.55);
-      float n = hash(uv * res + fract(time) * 100.0);
-      if (nvg > 0.5) {
-        float a = l * 7.0 + 0.015;
-        a = a / (1.0 + a * 0.35);
-        c = vec3(0.32, 1.0, 0.42) * a * 1.4 + (n - 0.5) * 0.09;
-        float scan = sin(uv.y * res.y * 1.5) * 0.02; c += scan;
-      }
-      if (thermal > 0.5) {
-        float t = clamp(l * 1.5, 0.0, 1.0);
-        c = vec3(t * 0.45);
-        if (l > 2.0) c = vec3(1.4);
-        c += (n - 0.5) * 0.04;
+      // 普通视野不采样噪点哈希，也跳过零强度去饱和；夜视/热像/受伤时保持原计算。
+      if (hurt > 0.0 || nvg > 0.5 || thermal > 0.5) {
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c = mix(c, vec3(l), hurt * 0.55);
+        if (nvg > 0.5 || thermal > 0.5) {
+          float n = hash(uv * res + fract(time) * 100.0);
+          if (nvg > 0.5) {
+            float a = l * 7.0 + 0.015;
+            a = a / (1.0 + a * 0.35);
+            c = vec3(0.32, 1.0, 0.42) * a * 1.4 + (n - 0.5) * 0.09;
+            float scan = sin(uv.y * res.y * 1.5) * 0.02; c += scan;
+          }
+          if (thermal > 0.5) {
+            float t = clamp(l * 1.5, 0.0, 1.0);
+            c = vec3(t * 0.45);
+            if (l > 2.0) c = vec3(1.4);
+            c += (n - 0.5) * 0.04;
+          }
+        }
       }
       if (wp > 0.01) { c = mix(c, c * vec3(1.6, 0.9, 0.5) + vec3(0.25, 0.08, 0.0), wp); }
       float d = length(uv - 0.5);
@@ -222,11 +227,17 @@ class Game {
     const code=this.bindOf(action),extra=BIND_EXTRA[action]||[];
     return code && !extra.includes(code)?[code,...extra]:extra;
   }
-  // 按住判定（持续型动作：移动、冲刺、开火、瞄准…）
+  // 按住判定（持续型动作：移动、冲刺、开火、瞄准…）；直接展开主键与副键，避免每帧分配数组
   down(action) {
     if(this.paused && this.mode?.isNet)return false;
-    const I = this.input;
-    for (const c of this.bindCodes(action)) {
+    const I = this.input, b = this.settings.binds, code = b && b[action];
+    if (code) {
+      if (code.startsWith('Mouse')) { if (I.buttons & (1 << Number(code.slice(5)))) return true; }
+      else if (I.keys[code]) return true;
+    }
+    const extra = BIND_EXTRA[action];
+    if (extra) for (let i = 0; i < extra.length; i++) {
+      const c = extra[i]; if (c === code) continue;
       if (c.startsWith('Mouse')) { if (I.buttons & (1 << Number(c.slice(5)))) return true; }
       else if (I.keys[c]) return true;
     }
@@ -234,8 +245,12 @@ class Game {
   }
   // 本帧按下判定（一次性动作：跳跃、换弹、蹲伏切换…）；由 snapshotInput 每帧清空
   tapped(action) {
-    const P = this.input.pressed;
-    for (const c of this.bindCodes(action)) if (P[c]) return true;
+    const P = this.input.pressed, b = this.settings.binds, code = b && b[action];
+    if (code && P[code]) return true;
+    const extra = BIND_EXTRA[action];
+    if (extra) for (let i = 0; i < extra.length; i++) {
+      const c = extra[i]; if (c !== code && P[c]) return true;
+    }
     return false;
   }
   setBind(action, code) {

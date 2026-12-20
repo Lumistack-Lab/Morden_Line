@@ -110,7 +110,7 @@ export function rain(scene,world,tier){
    pos[j]=x;pos[j+1]=y+22*exposure;pos[j+2]=z;
    pos[j+3]=x+(.65-vx)*exposure;pos[j+4]=y;pos[j+5]=z-vz*exposure;
   }
-  geo.attributes.position.needsUpdate=true;
+  const pa=geo.attributes.position;pa.clearUpdateRanges();pa.addUpdateRange(0,N*6);pa.needsUpdate=true;
   rings.count=jets.count=0;
   for(const hit of hits){
    const {x,y,z,wet,age,type,angle,seed}=hit;
@@ -135,7 +135,13 @@ export function rain(scene,world,tier){
    }
    hit.age+=dt;
   }
-  for(const a of splashMeshes){a.instanceMatrix.needsUpdate=true;if(a.instanceColor)a.instanceColor.needsUpdate=true;}
+  // 只上传当前活跃实例区间；空实例集不触发整块缓冲重传。
+  for(const a of splashMeshes){
+   if(a.count>0){
+    a.instanceMatrix.clearUpdateRanges();a.instanceMatrix.addUpdateRange(0,a.count*16);a.instanceMatrix.needsUpdate=true;
+    if(a.instanceColor){a.instanceColor.clearUpdateRanges();a.instanceColor.addUpdateRange(0,a.count*3);a.instanceColor.needsUpdate=true;}
+   }
+  }
  }
  function dispose(){for(const a of all){scene.remove(a);a.geometry.dispose();a.material.dispose();a.dispose?.();}}
  return {kind:'rain',get tier(){return tier},get N(){return N},step,budget,splash,dispose,obj,pos,rings,jets,drips,runoff};
