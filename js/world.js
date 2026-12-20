@@ -13,7 +13,11 @@ import { fixture, ladder } from './mapKit.js';
 import { oriented, drum, intersects, rayCover, coverNormal, resolveCover } from './artCover.js';
 import { placard, trimOpenings, billow } from './artSet.js';
 import { addShell, rimDetail } from './artForms.js';
-import { BinaryHeap, TileNoise, mulberry32, clamp, rand } from './util.js';
+import { TileNoise, mulberry32, clamp, rand } from './util.js';
+
+const PATH_DX = [1, -1, 0, 0, 1, 1, -1, -1];
+const PATH_DZ = [0, 0, 1, -1, 1, -1, 1, -1];
+const PATH_COST = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414];
 
 function boxGeo(w, h, d, s) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -104,6 +108,10 @@ export class World {
     this.towers = [];         // 可进入的多层楼（楼梯井位置，供导航/测试用）
     this.props = [];          // 可打爆的载具/油桶（汽车、卡车、油桶）
     this.rng = mulberry32(def.seed || 7);
+    // 碰撞盒空间索引：finalize 后启用，boxes 被替换/增删时惰性重建
+    this._boxGrid = null; this._boxGridRef = null; this._boxGridLen = -1;
+    this._boxIndexOn = false; this._boxCell = 4; this._boxGN = 1;
+    this._boxStamp = null; this._stampSeq = 0; this._cand = null; this._candCount = 0;
   }
 
   // ---------- 基础构建 ----------
@@ -1193,6 +1201,8 @@ export class World {
     this.batchStatic();
     this.staticReady=true;
     if (this.def.env.blizzard) this.storm = blizzard(this);
+    this._boxIndexOn = true;
+    this._buildBoxIndex();
     this.buildGrid();
     if(this.def.id==='yard'){
       // Every occupied sector gets a turn, regardless of how many cells the outer lanes have.
@@ -1291,14 +1301,120 @@ export class World {
     }
   }
 
+  // ---------- 碰撞盒空间索引 ----------
+  // 碰撞查询每帧会被玩家、AI、雨水和 HUD 调用多次；没有索引时每次都线性扫描全部碰撞盒
+  // （霓虹城 3000+ 个盒子）。这里按 4m 栅格做 CSR 桶，查询只访问相关格子里的候选盒。
+  _buildBoxIndex() {
+    const boxes = this.boxes, n = this._boxGN = Math.max(1, Math.ceil(this.def.size / this._boxCell));
+    const cell = this._boxCell, half = this.half;
+    const offsets = new Int32Array(n * n + 1);
+    const count = new Int32Array(n * n);
+    const span = (b) => {
+      const ix0 = Math.max(0, Math.min(n - 1, Math.floor((b.x0 + half) / cell)));
+      const ix1 = Math.max(0, Math.min(n - 1, Math.floor((b.x1 + half) / cell)));
+      const iz0 = Math.max(0, Math.min(n - 1, Math.floor((b.z0 + half) / cell)));
+      const iz1 = Math.max(0, Math.min(n - 1, Math.floor((b.z1 + half) / cell)));
+      return [ix0, ix1, iz0, iz1];
+    };
+    for (const b of boxes) {
+      const [ix0, ix1, iz0, iz1] = span(b);
+      for (let z = iz0; z <= iz1; z++) for (let x = ix0; x <= ix1; x++) count[z * n + x]++;
+    }
+    for (let i = 0; i < n * n; i++) offsets[i + 1] = offsets[i] + count[i];
+    const items = new Int32Array(offsets[n * n]);
+    const fill = offsets.slice(0, n * n);
+    for (let bi = 0; bi < boxes.length; bi++) {
+      const [ix0, ix1, iz0, iz1] = span(boxes[bi]);
+      for (let z = iz0; z <= iz1; z++) for (let x = ix0; x <= ix1; x++) items[fill[z * n + x]++] = bi;
+    }
+    this._boxGrid = { n, cell, half, offsets, items };
+    this._boxGridRef = boxes; this._boxGridLen = boxes.length;
+    this._boxStamp = new Uint32Array(boxes.length);
+    this._stampSeq = 0;
+  }
+  _ensureBoxIndex() {
+    if (!this._boxIndexOn) return null;
+    const bx = this.boxes;
+    if (!this._boxGrid || this._boxGridRef !== bx || this._boxGridLen !== bx.length) this._buildBoxIndex();
+    return this._boxGrid;
+  }
+  _nextStamp() {
+    if (++this._stampSeq === 0xffffffff) { this._boxStamp.fill(0); this._stampSeq = 1; }
+    return this._stampSeq;
+  }
+  _pushCand(bi) {
+    const stamp = this._boxStamp, seen = this._stampSeq;
+    if (stamp[bi] === seen) return;
+    stamp[bi] = seen;
+    let c = this._cand;
+    if (!c) c = this._cand = new Int32Array(256);
+    if (this._candCount >= c.length) {
+      const grown = new Int32Array(c.length * 2);
+      grown.set(c); this._cand = c = grown;
+    }
+    c[this._candCount++] = bi;
+  }
+  // 收集与 xz 矩形相交格子中的候选盒索引；返回 null 表示未启用索引（调用方走线性回退）
+  _gatherBoxes(x0, z0, x1, z1) {
+    const G = this._ensureBoxIndex();
+    if (!G) return null;
+    this._nextStamp(); this._candCount = 0;
+    const n = G.n, half = G.half, cell = G.cell, offsets = G.offsets, items = G.items;
+    const ix0 = Math.max(0, Math.min(n - 1, Math.floor((x0 + half) / cell)));
+    const ix1 = Math.max(0, Math.min(n - 1, Math.floor((x1 + half) / cell)));
+    const iz0 = Math.max(0, Math.min(n - 1, Math.floor((z0 + half) / cell)));
+    const iz1 = Math.max(0, Math.min(n - 1, Math.floor((z1 + half) / cell)));
+    for (let z = iz0; z <= iz1; z++) for (let x = ix0; x <= ix1; x++) {
+      const c = z * n + x;
+      for (let k = offsets[c], e = offsets[c + 1]; k < e; k++) this._pushCand(items[k]);
+    }
+    return this._cand;
+  }
+  // 沿 xz 线段做 2D DDA，收集经过格子中的候选盒索引；起点在地图外时返回 null 回退线性扫描
+  _rayCandidates(ox, oz, dx, dz, maxT) {
+    const G = this._ensureBoxIndex();
+    if (!G) return null;
+    const n = G.n, half = G.half, cell = G.cell, offsets = G.offsets, items = G.items;
+    if (ox < -half || ox > half || oz < -half || oz > half) return null;
+    this._nextStamp(); this._candCount = 0;
+    let ix = Math.max(0, Math.min(n - 1, Math.floor((ox + half) / cell)));
+    let iz = Math.max(0, Math.min(n - 1, Math.floor((oz + half) / cell)));
+    const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0, stepZ = dz > 0 ? 1 : dz < 0 ? -1 : 0;
+    const tDeltaX = stepX ? cell / Math.abs(dx) : Infinity, tDeltaZ = stepZ ? cell / Math.abs(dz) : Infinity;
+    let tMaxX = stepX > 0 ? (((ix + 1) * cell - half) - ox) / dx : stepX < 0 ? ((ix * cell - half) - ox) / dx : Infinity;
+    let tMaxZ = stepZ > 0 ? (((iz + 1) * cell - half) - oz) / dz : stepZ < 0 ? ((iz * cell - half) - oz) / dz : Infinity;
+    for (let guard = 0; guard < 2048; guard++) {
+      const c = iz * n + ix;
+      for (let k = offsets[c], e = offsets[c + 1]; k < e; k++) this._pushCand(items[k]);
+      if (tMaxX < tMaxZ) {
+        if (tMaxX > maxT) break;
+        ix += stepX; tMaxX += tDeltaX;
+        if (ix < 0 || ix >= n) break;
+      } else {
+        if (tMaxZ > maxT) break;
+        iz += stepZ; tMaxZ += tDeltaZ;
+        if (iz < 0 || iz >= n) break;
+      }
+    }
+    return this._cand;
+  }
   // ---------- 碰撞查询 ----------
   raycast(o, d, maxT, ignorePen = false) {
     let best = maxT, hit = null;
     const bx = this.boxes;
-    for (let i = 0; i < bx.length; i++) {
-      const b = bx[i];
-      const t = rayCover(o.x, o.y, o.z, d.x, d.y, d.z, b, best);
-      if (t >= 0 && t < best) { best = t; hit = b; }
+    const cand = this._rayCandidates(o.x, o.z, d.x, d.z, maxT);
+    if (cand) {
+      for (let i = 0; i < this._candCount; i++) {
+        const b = bx[cand[i]];
+        const t = rayCover(o.x, o.y, o.z, d.x, d.y, d.z, b, best);
+        if (t >= 0 && t < best) { best = t; hit = b; }
+      }
+    } else {
+      for (let i = 0; i < bx.length; i++) {
+        const b = bx[i];
+        const t = rayCover(o.x, o.y, o.z, d.x, d.y, d.z, b, best);
+        if (t >= 0 && t < best) { best = t; hit = b; }
+      }
     }
     if (!hit) return null;
     const px = o.x + d.x * best, py = o.y + d.y * best, pz = o.z + d.z * best;
@@ -1312,6 +1428,13 @@ export class World {
     if (L < 0.01) return false;
     const ix = dx / L, iy = dy / L, iz = dz / L;
     const bx = this.boxes;
+    const cand = this._rayCandidates(a.x, a.z, ix, iz, L);
+    if (cand) {
+      for (let i = 0; i < this._candCount; i++) {
+        if (rayCover(a.x, a.y, a.z, ix, iy, iz, bx[cand[i]], L - 0.05) >= 0) return true;
+      }
+      return false;
+    }
     for (let i = 0; i < bx.length; i++) {
       if (rayCover(a.x, a.y, a.z, ix, iy, iz, bx[i], L - 0.05) >= 0) return true;
     }
@@ -1321,6 +1444,33 @@ export class World {
   collide(pos, vel, radius, height, step = 0.45) {
     const bx = this.boxes;
     for (let iter = 0; iter < 2; iter++) {
+      const cand = this._gatherBoxes(pos.x - radius, pos.z - radius, pos.x + radius, pos.z + radius);
+      if (cand) {
+        for (let ci = 0; ci < this._candCount; ci++) {
+          const b = bx[cand[ci]];
+          if (b.y1 <= pos.y + step || b.y0 >= pos.y + height) continue;
+          if (pos.x + radius < b.x0 || pos.x - radius > b.x1 || pos.z + radius < b.z0 || pos.z - radius > b.z1) continue;
+          if (b.frame) { resolveCover(b.frame,pos,vel,radius); continue; }
+          const cx = clamp(pos.x, b.x0, b.x1), cz = clamp(pos.z, b.z0, b.z1);
+          let dx = pos.x - cx, dz = pos.z - cz;
+          const d2 = dx * dx + dz * dz;
+          if (d2 > radius * radius) continue;
+          if (d2 > 1e-8) {
+            const d = Math.sqrt(d2), push = radius - d;
+            dx /= d; dz /= d;
+            pos.x += dx * push; pos.z += dz * push;
+            const vn = vel.x * dx + vel.z * dz;
+            if (vn < 0) { vel.x -= vn * dx; vel.z -= vn * dz; }
+          } else {
+            // 中心在盒内
+            const l = pos.x - b.x0, r = b.x1 - pos.x, n = pos.z - b.z0, s = b.z1 - pos.z;
+            const m = Math.min(l, r, n, s);
+            if (m === l) pos.x = b.x0 - radius; else if (m === r) pos.x = b.x1 + radius;
+            else if (m === n) pos.z = b.z0 - radius; else pos.z = b.z1 + radius;
+          }
+        }
+        continue;
+      }
       for (let i = 0; i < bx.length; i++) {
         const b = bx[i];
         if (b.y1 <= pos.y + step || b.y0 >= pos.y + height) continue;
@@ -1337,7 +1487,6 @@ export class World {
           const vn = vel.x * dx + vel.z * dz;
           if (vn < 0) { vel.x -= vn * dx; vel.z -= vn * dz; }
         } else {
-          // 中心在盒内
           const l = pos.x - b.x0, r = b.x1 - pos.x, n = pos.z - b.z0, s = b.z1 - pos.z;
           const m = Math.min(l, r, n, s);
           if (m === l) pos.x = b.x0 - radius; else if (m === r) pos.x = b.x1 + radius;
@@ -1348,8 +1497,18 @@ export class World {
   }
   groundHeight(x, z, feetY, radius, step = 0.45) {
     let g = 0;
-    const bx = this.boxes;
-    const r = radius * 0.7;
+    const bx = this.boxes, r = radius * 0.7;
+    const cand = this._gatherBoxes(x - r, z - r, x + r, z + r);
+    if (cand) {
+      for (let i = 0; i < this._candCount; i++) {
+        const b = bx[cand[i]];
+        if (b.y1 > feetY + step || b.y1 <= g) continue;
+        if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue;
+        if (b.frame && !intersects(b.frame,x,z,r)) continue;
+        g = b.y1;
+      }
+      return g;
+    }
     for (let i = 0; i < bx.length; i++) {
       const b = bx[i];
       if (b.y1 > feetY + step || b.y1 <= g) continue;
@@ -1361,8 +1520,19 @@ export class World {
   }
   ceilingHeight(x, z, feetY, radius) {
     let c = Infinity;
-    const r = radius * 0.7;
-    for (const b of this.boxes) {
+    const r = radius * 0.7, bx = this.boxes;
+    const cand = this._gatherBoxes(x - r, z - r, x + r, z + r);
+    if (cand) {
+      for (let i = 0; i < this._candCount; i++) {
+        const b = bx[cand[i]];
+        if (b.y0 < feetY + 0.5 || b.y0 >= c) continue;
+        if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue;
+        if (b.frame && !intersects(b.frame,x,z,r)) continue;
+        c = b.y0;
+      }
+      return c;
+    }
+    for (const b of bx) {
       if (b.y0 < feetY + 0.5 || b.y0 >= c) continue;
       if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue;
       if (b.frame && !intersects(b.frame,x,z,r)) continue;
@@ -1374,8 +1544,21 @@ export class World {
     return this.ceilingHeight(p.x, p.z, p.y, 0.1) < p.y + 8;
   }
   solidAt(x, y, z, r = 0.3) {
-    for (const b of this.boxes) {
-      if (b.y1 - b.y0 < 0.2) continue;                 // 地毯/薄板不算
+    const bx = this.boxes;
+    const cand = this._gatherBoxes(x - r, z - r, x + r, z + r);
+    if (cand) {
+      for (let i = 0; i < this._candCount; i++) {
+        const b = bx[cand[i]];
+        if (b.y1 - b.y0 < 0.2) continue;                 // 地毯/薄板不算
+        if (y + 0.15 < b.y0 || y - 0.15 > b.y1) continue;
+        if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue;
+        if (b.frame && !intersects(b.frame,x,z,r)) continue;
+        return b;
+      }
+      return null;
+    }
+    for (const b of bx) {
+      if (b.y1 - b.y0 < 0.2) continue;
       if (y + 0.15 < b.y0 || y - 0.15 > b.y1) continue;
       if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue;
       if (b.frame && !intersects(b.frame,x,z,r)) continue;
@@ -1506,33 +1689,60 @@ export class World {
     // 复用寻路缓冲区：400×400 大地图每帧 3 次寻路，避免反复分配数 MB 内存
     let buf = this._pathBuf;
     if (!buf || buf.n !== n) {
-      buf = this._pathBuf = { n, g: new Float32Array(n * n), par: new Int32Array(n * n), closed: new Uint8Array(n * n), f: new Float32Array(n * n) };
+      buf = this._pathBuf = { n, g: new Float32Array(n * n), par: new Int32Array(n * n), closed: new Uint8Array(n * n), f: new Float32Array(n * n), heap: [] };
     }
-    const g = buf.g, par = buf.par, closed = buf.closed, f = buf.f;
+    const g = buf.g, par = buf.par, closed = buf.closed, f = buf.f, grid = this.grid;
     g.fill(1e9); par.fill(-1); closed.fill(0);
-    const heap = new BinaryHeap(i => f[i]);
-    g[si] = 0; f[si] = 0; heap.push(si);
+    // 复用堆数组并内联节点比较，避免每次寻路分配大量对象与闭包（400m 地图最明显）
+    const heap = buf.heap; heap.length = 0;
+    let hs = 0;
+    const hpush = (cell) => {
+      const sc = f[cell]; let i = hs++;
+      while (i > 0) {
+        const p = (i - 1) >> 1, pc = heap[p];
+        if (f[pc] <= sc) break;
+        heap[i] = pc; i = p;
+      }
+      heap[i] = cell;
+    };
+    const hpop = () => {
+      const top = heap[0], last = heap[--hs];
+      if (hs > 0) {
+        const sc = f[last]; let i = 0;
+        for (;;) {
+          const l = (i << 1) + 1; if (l >= hs) break;
+          const r = l + 1;
+          const m = r < hs && f[heap[r]] < f[heap[l]] ? r : l;
+          if (f[heap[m]] >= sc) break;
+          heap[i] = heap[m]; i = m;
+        }
+        heap[i] = last;
+      }
+      return top;
+    };
+    g[si] = 0; f[si] = 0; hpush(si);
     const ex = e[0], ez = e[1];
     const maxIter = n > 250 ? 24000 : 12000;
     let iter = 0, found = false;
-    const dirs = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
-    while (heap.size && iter++ < maxIter) {
-      const c = heap.pop();
+    while (hs > 0 && iter++ < maxIter) {
+      const c = hpop();
       if (c === ei) { found = true; break; }
       if (closed[c]) continue; closed[c] = 1;
       const cx = c % n, cz = (c / n) | 0;
-      for (const [dx, dz, cost] of dirs) {
+      const base = g[c];
+      for (let d = 0; d < 8; d++) {
+        const dx = PATH_DX[d], dz = PATH_DZ[d];
         const nx = cx + dx, nz = cz + dz;
-        if (!this.walkable(nx, nz)) continue;
-        if (dx && dz && (!this.walkable(cx + dx, cz) || !this.walkable(cx, cz + dz))) continue;
+        if (nx < 0 || nz < 0 || nx >= n || nz >= n || grid[nz * n + nx] !== 0) continue;
+        if (dx && dz && (grid[cz * n + nx] !== 0 || grid[nz * n + cx] !== 0)) continue;
         const ni = nz * n + nx;
         if (closed[ni]) continue;
-        const ng = g[c] + cost;
+        const ng = base + PATH_COST[d];
         if (ng < g[ni]) {
           g[ni] = ng; par[ni] = c;
-          const hx = Math.abs(nx - ex), hz = Math.abs(nz - ez);
-          f[ni] = ng + (hx + hz) + (1.414 - 2) * Math.min(hx, hz);
-          heap.push(ni);
+          const hx = nx > ex ? nx - ex : ex - nx, hz = nz > ez ? nz - ez : ez - nz;
+          f[ni] = ng + (hx + hz) + (1.414 - 2) * (hx < hz ? hx : hz);
+          hpush(ni);
         }
       }
     }
