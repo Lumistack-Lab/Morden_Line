@@ -6,6 +6,7 @@ import { mat } from './materials.js';
 import { shellGeometry } from './artForms.js';
 import { buildGun } from './gunmodel.js';
 import { textTexture } from './textures.js';
+import { t as tr } from './i18n.js';
 
 // 合并同一骨骼节点下的静态 mesh（按材质），减少每名士兵的 draw call
 function mergeDirectMeshes(group) {
@@ -379,7 +380,7 @@ let flashTex = null;
 export function applyFlashTex(parts) { if (flashTex) { parts.flash.material.map = flashTex; parts.flash.material.needsUpdate = true; } }
 
 export function makeNameTag(text, color) {
-  const t = textTexture(text, { color, size: 54, w: 256, h: 64 });
+  const t = textTexture(tr(text), { color, size: 54, w: 256, h: 64 });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
   s.scale.set(1.2, 0.3, 1); s.position.y = 2.15; s.renderOrder = 10;
   return s;

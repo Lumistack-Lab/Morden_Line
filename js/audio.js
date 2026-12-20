@@ -1,5 +1,12 @@
 // Prefer a real Mandarin neural voice where the system offers one; never send text to a game service.
-export function selectSpeaker(voices,bank='field') {
+import { t, getLang } from './i18n.js';
+export function selectSpeaker(voices,bank='field',lang=getLang()) {
+  if(lang==='en'){
+    const en=voices.filter(v=>/^(en)(-|_|$)/i.test(v.lang));
+    const names=bank==='tower'?/aria|jenny|zira|female|samantha|karen|moira|tessa/i:/guy|christopher|eric|david|mark|daniel|alex|male/i;
+    const score=v=>12*names.test(v.name)+6*/natural|neural|premium|enhanced/i.test(v.name)+3*/us|en-US/i.test(v.lang)+Number(!!v.localService);
+    return en.sort((a,b)=>score(b)-score(a))[0];
+  }
   const zh=voices.filter(v=>/^(zh|cmn)(-|_|$)/i.test(v.lang));
   const names=bank==='tower'?/xiaoxiao|xiaoyi|xiaohan|yaoyao|huihui|tingting|晓晓|晓伊/i:/yunxi|yunjian|yunyang|yunfeng|kangkang|yunze|云希|云健|康康/i;
   const score=v=>12*names.test(v.name)+6*/natural|neural|premium|自然|enhanced/i.test(v.name)+3*/cn|hans/i.test(v.lang)+Number(!!v.localService);
@@ -333,18 +340,19 @@ export class Audio {
     const synth=window.speechSynthesis;
     if((!preview && !this.voice)||!synth || !text)return false;
     const epoch=this.speechEpoch, bank=this.bank;
+    const lang=getLang(), spoken=t(text);
     const speak=()=>{
       if(epoch!==this.speechEpoch || (!preview&&!this.voice))return;
-      const u=new SpeechSynthesisUtterance(text.replace(/([ABC])点/g,'$1，点'));
-      const v=selectSpeaker(synth.getVoices(),bank);
-      u.lang=v?.lang||'zh-CN';if(v)u.voice=v;
+      const u=new SpeechSynthesisUtterance(lang==='en'?spoken:spoken.replace(/([ABC])点/g,'$1，点'));
+      const v=selectSpeaker(synth.getVoices(),bank,lang);
+      u.lang=v?.lang||(lang==='en'?'en-US':'zh-CN');if(v)u.voice=v;
       u.volume=this.volume;
-      u.rate=Math.min(1.2,Math.max(.88,1+(rate-1)*.36+(text.length<8 ? .045:-.02)));
+      u.rate=Math.min(1.2,Math.max(.88,1+(rate-1)*.36+(spoken.length<8 ? .045:-.02)));
       u.pitch=(bank==='tower'?1.065:.95)+(pitch-1)*.19;
       // A cold voice service may initially enumerate zero voices. A failed network voice gets one local retry.
       u.onerror=e=>{if(!['network','voice-unavailable','synthesis-failed'].includes(e.error)||epoch!==this.speechEpoch)return;
-        const alt=selectSpeaker(synth.getVoices().filter(x=>x.localService && x!==v),bank);
-        if(alt){const copy=new SpeechSynthesisUtterance(text);copy.voice=alt;copy.lang=alt.lang;copy.pitch=u.pitch;copy.rate=u.rate;copy.volume=u.volume;synth.speak(copy);}
+        const alt=selectSpeaker(synth.getVoices().filter(x=>x.localService && x!==v),bank,lang);
+        if(alt){const copy=new SpeechSynthesisUtterance(lang==='en'?spoken:spoken.replace(/([ABC])点/g,'$1，点'));copy.voice=alt;copy.lang=alt.lang;copy.pitch=u.pitch;copy.rate=u.rate;copy.volume=u.volume;synth.speak(copy);}
       };
       if(this.ctx && !synth.speaking)this.click(1340,.032,.032);
       synth.speak(u);

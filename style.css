@@ -572,3 +572,9 @@ html.quiet :is(#popups,#announce,#killfeed,#supportFeed,#dmgDirs,#dmgNums,#alert
 #aiLimit p { margin:16px 0 24px; line-height:1.7; color:#c5cdd2; }
 #aiLimit strong { color:var(--acc); }
 #aiLimit > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:12px; }
+
+/* 英文标题较长：收紧字距并隐藏重复的副标题，保证主菜单与加载页不被撑破 */
+html[lang="en"] .logo .l1 { font-size: 46px; letter-spacing: 8px; }
+html[lang="en"] .logo .l2 { display: none; }
+html[lang="en"] .menu-title { font-size: 36px; letter-spacing: 4px; margin-bottom: 34px; }
+html[lang="en"] .menu-sub { display: none; }

@@ -2,6 +2,7 @@
 import * as db from './data.js';
 import {camoSwatch} from './materials.js';
 import {carryFactor} from './field.js';
+import { t } from './i18n.js';
 const statNames=['伤害','射程','精准度','机动性','射速','操控性'];
 const text=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 export function filteredKit(id,a={}){
@@ -55,7 +56,7 @@ export function workbench(menu,ci,which,fxList){
  function draw(){
   const isPaint=bay==='camo',q=search.value.trim().toLowerCase();
   const items=isPaint?db.CAMOS:entries(bay);
-  const shown=items.filter(it=>[it.name,it.id,it.ref,it.desc].join(' ').toLowerCase().includes(q));
+  const shown=items.filter(it=>[it.name,t(it.name),it.id,it.ref,it.desc,t(it.desc)].join(' ').toLowerCase().includes(q));
   $('.bench-filter strong').textContent=`${label(bay)} · ${shown.length}`;
   list.innerHTML=(isPaint?'':`<button class="stockPart" data-stock ${kit[bay]?'':'disabled'}>恢复原装　/　卸下此槽</button>`)+shown.map((it,i)=>{
    const active=it.id===(isPaint?skin:kit[bay]),why=isPaint||active?'':reason(id,bay,it,kit), sw=isPaint&&it.id!=='none'?camoSwatch(it.id):'';
