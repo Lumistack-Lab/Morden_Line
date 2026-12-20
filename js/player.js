@@ -1,4 +1,4 @@
-import {hitSoldier,turnSlide} from './actorMotion.js';
+import {hitActor,turnSlide} from './actorMotion.js';
 import {armorFactor,hideDevice} from './devices.js';
 import {carryFactor} from './field.js';
 import { catchLadder, nearLink, startRide, advanceRide } from './traversal.js';
@@ -80,7 +80,7 @@ export class Player {
   chestPos(out) { return out.set(this.pos.x, this.pos.y + Math.max(0.24, this.curEye() - 0.4), this.pos.z); }
   curEye() { return lerp(1.62, 1.05, this.crouchT) - 0.60 * this.proneT; }
   forward(out) { return out.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)); }
-  hitTest(o,d,maxT){return hitSoldier(this.pos,this.curEye(),o,d,maxT);}
+  hitTest(o,d,maxT){return hitActor(this,o,d,maxT);}
   takeDamage(dmg, info) {
     if (!this.alive || this.game.godMode || this.game.playMode==='spectator') return false;
     // 头盔挡爆头、防弹衣挡躯干（爆炸与燃烧按躯干结算）

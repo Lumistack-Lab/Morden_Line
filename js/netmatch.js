@@ -369,9 +369,13 @@ export class NetMatch extends MPMatch {
       +pl.yaw.toFixed(3), +pl.pitch.toFixed(3), +pl.crouchT.toFixed(2),
       Math.round(pl.hp), pl.alive ? 1 : 0,
       pl.stats.kills, pl.stats.deaths, pl.stats.score,
-      w ? w.id : '', +pl.proneT.toFixed(2), pl.ride?.type || '', pl.mounted?.id ?? -1,
+      w ? w.id : '', +pl.proneT.toFixed(2), pl.ride?.type || (pl.vault?'vault':''), pl.mounted?.id ?? -1,
       pl.ws?.bladeEquipped ? pl.ws.skinId ?? null : null, // d[15]：刀具外观，收刀时清空
       !!pl.sliding,pl.maxHp,
+      // Append-only: pre-1.2.17 clients keep the first 18 fields unchanged.
+      pl.ws?.state||'',pl.ws?.stateDur?Math.round(pl.ws.stateT/pl.ws.stateDur*100):0,
+      Math.round((pl.ws?.adsT||0)*100),!!pl.sprinting,pl.onGround===false,
+
     ];
     this.net.bc({ e: 'p', d });
   }
@@ -387,6 +391,7 @@ export class NetMatch extends MPMatch {
         Math.round(b.hp), b.alive ? 1 : 0,
         b.kills, b.deaths, b.score,
         b.weaponId || 'm4', 0, b.ride?.type || (b.vaultMove?'vault':''), b.mounted?.id ?? -1, null, !!b.sliding, b.maxHp,
+        b.anim?.action||'',Math.round((b.anim?.progress||0)*100),b.anim?.aim?100:0,!!b.anim?.sprint,b.onGround===false,
       ] });
     }
   }

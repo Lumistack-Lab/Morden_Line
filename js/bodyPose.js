@@ -1,0 +1,164 @@
+// Shared joint transforms: rendered actors own the nodes; first-person players
+// only need a transform hierarchy, never a second set of meshes or materials.
+import {Group,Vector3 as V,Matrix4} from 'three';
+import {rayAABB,clamp} from './util.js';
+const UP=new V(0,1,0),dir=new V(),pole=new V(),goal=new V(),inv=new Matrix4(),ro=new V(),rd=new V();
+const unit=x=>clamp(x,0,1);
+const mix=(a,b,t)=>a+(b-a)*t;
+const soften=(a,b,t)=>{const u=unit((t-a)/(b-a));return u*u*(3-2*u);};
+function node(parent,x=0,y=0,z=0){const n=new Group();n.position.set(x,y,z);parent.add(n);return n;}
+export function bindArms(p,gun){
+  p.support=gun?.leftHand?.clone()||new V(0,-.005,-.35);
+  p.sightTilt=p.gun.rotation.x;p.feedZ=gun?.mag?.position.z;
+  if(p.arms)return;
+  p.arms=[-1,1].map(side=>({side,shoulder:new V(side*.23,.49,0),elbow:new V(),
+    upper:node(p.torso),lower:node(p.torso),hand:node(p.torso)}));
+}
+function proxy(){
+  const root=new Group(),hips=node(root),torso=node(hips),neck=node(torso,0,.6);
+  function legPair(x){const leg=node(hips,x),knee=node(leg,0,-.44);return {leg,knee,foot:node(knee,0,-.44)};}
+  const p={root,hips,torso,neck,legL:legPair(-.11),legR:legPair(.11),gun:node(torso)};
+  bindArms(p);return p;
+}
+export function moveAxes(s,v,yaw){
+  const n=Math.hypot(v.x,v.z),a=Math.sin(yaw),b=Math.cos(yaw);
+  s.side=n>.05?(b*v.x-a*v.z)/n:0;s.forward=n>.05?(-a*v.x-b*v.z)/n:1;
+}
+function segment(mesh,a,b){
+  dir.subVectors(b,a);mesh.scale.y=Math.max(.001,dir.length());
+  mesh.position.copy(a).lerp(b,.5);mesh.quaternion.setFromUnitVectors(UP,dir.normalize());
+}
+function reach(arm,target,flare){
+  const {shoulder,elbow,upper,lower,hand,side}=arm;
+  dir.subVectors(target,shoulder);const dist=dir.length();dir.normalize();
+  pole.set(side*(.36+flare),-1,.38);pole.addScaledVector(dir,-pole.dot(dir)).normalize();
+  elbow.copy(shoulder).lerp(target,.49).addScaledVector(pole,Math.sqrt(Math.max(.003,.335**2-dist*dist*.25)));
+  segment(upper,shoulder,elbow);segment(lower,elbow,target);
+  hand.position.copy(target);hand.quaternion.copy(lower.quaternion);
+}
+// Legs use separate support and swing phases; positive X rotation brings the knee forward.
+export function poseBody(p,s,dt){
+  const phase=s.phase||0,sw=Math.sin(phase),beat=Math.cos(phase),speed=s.speed||0;
+  const follow=p.posed?1-Math.exp(-dt*17):1;
+  p.posed=dt>0;
+  function blend(key,value){return p[key]=mix(p[key]??value,value,follow);}
+  const zip=s.ride==='zip',ladder=s.ride==='ladder',vault=s.ride==='vault';
+  const prone=unit(s.prone||0),slide=blend('_slide',s.slide?1:0)*(1-prone);
+  const c=unit(s.crouch||0)*(1-prone)*(1-slide),air=blend('_air',s.air&&!s.ride?1:0);
+  const stride=unit(speed/4.7)*(1-slide)*(1-prone)*(1-air)*(ladder||zip||vault?0:1);
+  const side=blend('_side',s.side||0),forward=blend('_forward',s.forward??1);
+  const aim=blend('_aim',Number(s.aim)||0),run=blend('_run',s.sprint||speed>5.7?1:0)*stride*(1-aim)*(1-c);
+  const kick=unit(s.recoil||0),pitch=clamp(s.pitch||0,-1.45,1.45),t=p._t||0;
+  const cycle=unit(s.progress||0),action=s.action;
+  const reload=action==='reload'?soften(0,.18,cycle)*(1-soften(.78,1,cycle)):0;
+  const toss=action==='throw'||action==='cook',melee=action==='melee'?Math.sin(cycle*Math.PI):0;
+  const breath=Math.sin(t*1.72)*(1-stride)*.006,lean=side*stride;
+  p.root.rotation.x=p.root.rotation.z=0;
+  p.hips.position.set(.03*sw*stride,.95-.55*c-.705*prone-.687*slide+breath-stride*(.063-.027*Math.cos(2*phase)),.62*prone+.1*slide+.058*c);
+  p.hips.rotation.set(-1.41*prone+.16*slide,-sw*.13*stride-.29*lean,.024*sw*stride-.07*lean);
+  for(const leg of [p.legL,p.legR]){
+    const sign=leg===p.legL?1:-1,w=sign*sw,swing=Math.max(0,sign*beat);
+    const lift=swing*stride,step=w*stride*(1-.5*c);
+    let thigh=-.125*prone+1.37*c+.13*stride+step*forward*(.47+.16*run)+lift*.39;
+    let knee=-2.68*c-.16*stride-lift*(.85+.52*run)-.125*prone*(1+w*unit(speed));
+    let spread=-sign*(.045+.14*c+.16*prone)+step*side*.54;
+    thigh=mix(thigh,sign>0?1.31:1.89,slide);knee=mix(knee,sign>0?-.12:-1.27,slide);
+    thigh=mix(thigh,sign>0?1.15:.24,air);knee=mix(knee,-1.05,air);
+    if(ladder){thigh=.85+.54*w;knee=-1.24-.63*w;}
+    if(zip){thigh=.53+.3*sign+.12*w;knee=-.87-.14*sign;}
+    if(vault){thigh=sign>0?1.58:.63;knee=sign>0?-1.42:-.9;spread=-sign*.31;}
+    // A planted leg is solved from hip height, not a second sine wave.
+    // During swing the knee is allowed to fold and the toe lifts clear.
+    if(!zip&&!vault&&!ladder&&slide<.02&&prone<.02&&air<.02){
+      const bend=thigh;
+      const rise=Math.max(0,lift)*(.105+.105*run);
+      const depth=Math.cos(spread),length=.445;
+      const h=clamp((p.hips.position.y-.065-rise)/depth,.2,.878);
+      const z=clamp((bend+knee*.5)*.81,-.46,.46);
+      const angle=Math.atan2(z,h),fold=Math.acos(Math.min(1,Math.hypot(z,h)/(2*length)));
+      thigh=angle+fold;knee=-2*fold;
+    }
+    leg.leg.rotation.set(thigh,0,spread,'ZXY');leg.knee.rotation.x=knee;
+    if(leg.foot)leg.foot.rotation.x=-(thigh+knee)*(1-prone)*(1-slide)*(1-air)*(ladder||zip||vault?0:1);
+  }
+  const tilt=-.14*c-.19*run-.075*stride+.08*kick+.12*pitch+(vault?-.44:zip?.27:0);
+  p.torso.rotation.set(tilt,.18*sw*stride+.25*lean+reload*.21-.38*melee,-.105*lean-.055*sw*stride-.12*slide+.01*Math.sin(t));
+  p.neck.rotation.set(pitch*.56+prone*1.14-tilt*.62-.23*reload,-sw*.07*stride+.05*Math.sin(t*.66),.09*lean);
+  const g=p.gun;
+  g.position.set(.08-.047*aim+.036*run+.025*reload,.405+.093*aim-.078*run-.055*reload+.012*sw*stride+breath,-.3+.195*prone+.038*kick+.06*run+.058*reload);
+  g.rotation.set(p.sightTilt+pitch*.85-tilt+1.41*prone-.12*slide+.077*kick-.57*run+.18*reload,.54*run+.28*reload-.055*sw*stride,-.32*run-.69*reload+.065*kick);
+  if(ladder||vault||toss){g.position.set(.17,.33,.2);g.rotation.set(-1.07,0,.36);}
+  if(action==='switch'||action==='use'){const dip=Math.sin(cycle*Math.PI);g.position.y-=.14*dip;g.rotation.x-=.62*dip;}
+  if(zip){g.rotation.x-=.62;g.position.z=-.21;}
+  for(const arm of p.arms){
+    const left=arm.side<0;
+    if(left)goal.copy(p.support);else goal.set(0,-.032,.034);
+    goal.multiply(g.scale).applyQuaternion(g.quaternion).add(g.position);
+    if(left&&prone&&speed>.1)goal.z+=prone*.075*(1-sw);
+    if(left&&reload){
+      const dip=soften(.22,.44,cycle)*(1-soften(.49,.72,cycle));
+      goal.lerp(dir.set(-.022-.18*dip,-.115-.186*dip,p.feedZ??-.04).applyQuaternion(g.quaternion).add(g.position),reload);
+    }
+
+    if(ladder)goal.set(arm.side*.2,.56-arm.side*sw*.29,-.315);
+    if(zip&&left)goal.set(-.095,1.04,-.155);
+    if(vault)goal.set(arm.side*.25,left?.06:.22,left?-.48:-.37);
+    if(toss){const release=action==='cook'?0:soften(.18,.84,cycle);goal.set(arm.side*.29,left?.39:.67+.21*Math.sin(release*Math.PI),left?-.37:.24-.76*release);}
+    if(!left&&melee)goal.z-=.36*melee;
+    if(s.blade&&!left)goal.set(.105,.4,-.36-.29*melee);
+    reach(arm,goal,.18*run+.22*reload);
+  }
+}
+
+// Cast in each joint's local frame. Do not normalize the transformed vector:
+// the arm bones have variable scale and t must stay in world units for walls.
+const broad={x0:0,x1:0,y0:0,y1:0,z0:0,z1:0};
+function volumes(p){
+  const list=[];
+  function box(bone,part,x,y,z,w,h,d){list.push({bone,part,x0:x-w,x1:x+w,y0:y-h,y1:y+h,z0:z-d,z1:z+d});}
+  box(p.neck,'head',0,.122,-.008,.124,.143,.132);
+  box(p.torso,'body',0,.36,0,.209,.204,.155);
+  box(p.torso,'body',0,.092,0,.183,.126,.136);
+  box(p.torso,'body',0,.555,0,.086,.055,.083);
+  for(const a of p.arms){
+    box(a.upper,'body',0,0,0,.074,.57,.074);
+    box(a.lower,'body',0,0,0,.055,.56,.054);
+    box(a.hand,'body',0,0,0,.043,.057,.044);
+  }
+  for(const a of [p.legL,p.legR]){
+    box(a.leg,'legs',0,-.214,0,.093,.233,.094);
+    box(a.knee,'legs',0,-.194,-.006,.074,.25,.085);
+    box(a.foot,'legs',0,-.011,-.052,.065,.062,.133);
+  }
+  return list;
+}
+function localPose(a){
+  const p=a._hitRig??=proxy(),ws=a.ws;
+  const v=a.vel||dir.set(0,0,0),yaw=a.yaw||0;
+  const s={speed:Math.hypot(v.x,v.z),phase:ws?.bobPhase||0,crouch:a.crouchT||0,prone:a.proneT||0,
+    slide:a.sliding,ride:a.ride?.type||(a.vault?'vault':''),sprint:a.sprinting,air:a.onGround===false,
+    pitch:a.pitch,aim:ws?.adsT,action:ws?.state,progress:ws?.stateDur?ws.stateT/ws.stateDur:0,blade:ws?.bladeEquipped};
+  p.root.position.copy(a.pos);p.root.rotation.y=yaw;p._t=a.game?.time||0;
+  const info=ws?.w?.info;if(info?.leftHand){p.support.copy(info.leftHand);p.gun.scale.copy(info.group.scale);p.feedZ=info.mag?.position.z;}
+  moveAxes(s,v,yaw);poseBody(p,s,1);return p;
+}
+export function hitActor(actor,o,d,maxT){
+  const pos=actor.pos;
+  broad.x0=pos.x-1.95;broad.x1=pos.x+1.95;broad.y0=pos.y-.65;broad.y1=pos.y+2.35;
+  broad.z0=pos.z-1.95;broad.z1=pos.z+1.95;
+  if(rayAABB(o.x,o.y,o.z,d.x,d.y,d.z,broad,maxT)<0)return null;
+  const p=actor.model?.arms?actor.model:localPose(actor);
+  const zones=p.zones??=volumes(p);
+  // Only update the skeleton, never traverse gear, gun meshes or tag sprites.
+  p.root.updateWorldMatrix(true,false);p.hips.updateWorldMatrix(false,false);p.torso.updateWorldMatrix(false,false);
+  let nearest=maxT,part=null;
+  for(const box of zones){
+    box.bone.updateWorldMatrix(false,false);
+    inv.copy(box.bone.matrixWorld).invert();ro.copy(o).applyMatrix4(inv);
+    const m=inv.elements;
+    rd.set(m[0]*d.x+m[4]*d.y+m[8]*d.z,m[1]*d.x+m[5]*d.y+m[9]*d.z,m[2]*d.x+m[6]*d.y+m[10]*d.z);
+    const t=rayAABB(ro.x,ro.y,ro.z,rd.x,rd.y,rd.z,box,nearest);
+    if(t>=0&&t<nearest){nearest=t;part=box.part;}
+  }
+  return part?{t:nearest,part}:null;
+}

@@ -4,7 +4,8 @@ import { buildBlade,finish } from './blade.js';
 import * as THREE from 'three';
 import { createSoldierModel, animateSoldier, makeNameTag, applyFlashTex } from './soldier.js';
 import { buildGun } from './gunmodel.js';
-import { damp, raySphere, rayAABB } from './util.js';
+import { damp } from './util.js';
+import { bindArms,hitActor,moveAxes } from './bodyPose.js';
 import { computeStats, WEAPONS } from './data.js';
 
 const _a = new THREE.Vector3();
@@ -41,7 +42,16 @@ export class NetPlayer {
   applyState(d) {
     this.tPos.set(d[0], d[1], d[2]);
     this.tYaw = d[3]; this.tPitch = d[4]; this.tCrouch = d[5]; this.tProne = Math.min(1, Math.max(0, +d[12] || 0)); this.anim.ride = d[13] || '';this.anim.slide=!!d[16];this.maxHp=d[17]===90?90:100; this.stationId = Number.isInteger(d[14]) ? d[14] : -1;
+    const a=this.anim;
+    a.action=['reload','cook','throw','melee','switch','use'].includes(d[18])?d[18]:'';
+    a.progress=Math.max(0,Math.min(1,(+d[19]||0)/100));
+    a.aim=Math.max(0,Math.min(1,(+d[20]||0)/100));a.sprint=!!d[21];a.air=!!d[22];
     this.hp = d[6]; const alive = !!d[7];
+    if(!this.hasState||(!this.alive&&alive)){
+      this.pos.copy(this.tPos);this.yaw=this.tYaw;this.pitch=this.tPitch;
+      this.crouchT=a.crouch=this.tCrouch;a.prone=this.tProne;
+      this.model.root.position.copy(this.pos);this.model.root.rotation.y=this.yaw;
+    }
     this.kills = d[8]; this.deaths = d[9]; this.score = d[10];
     if (this.weaponId !== d[11] && d[11]) this.setWeapon(d[11]);
     this.syncBlade(alive?d[15]:null);
@@ -70,6 +80,7 @@ export class NetPlayer {
     this.model.torso.add(info.group);
     this.gunGroup = info.group;
     this.model.gun = info.group;
+    bindArms(this.model,info);
     this.model.muzzle = info.muzzle;
     info.muzzle.add(this.model.flash);
   }
@@ -87,7 +98,7 @@ export class NetPlayer {
     if (this.tag) this.tag.visible = true;
     this.model.root.visible = this.hasState;
   }
-  markShot(suppressed) { this.flashT = suppressed ? 0 : 0.05; if (!suppressed) this.revealT = 1.5; }
+  markShot(suppressed) { this.anim.recoil=1;this.flashT = suppressed ? 0 : 0.05; if (!suppressed) this.revealT = 1.5; }
 
   eyeHeight() { return 1.62 - this.anim.crouch * 0.57 - (this.anim.prone || 0) * 0.60; }
   eyePos(out) { return out.set(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z); }
@@ -95,18 +106,7 @@ export class NetPlayer {
   forward(out) { return out.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)); }
   hitTest(o, d, maxT) {
     if (!this.alive || !this.hasState) return null;
-    const c = this.anim.crouch;
-    const hy = this.pos.y + this.eyeHeight() + 0.02;
-    let t = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, this.pos.x, hy, this.pos.z, 0.15);
-    if (t >= 0 && t < maxT) return { t, part: 'head' };
-    const lt = 0.9 - c * 0.35 - (this.anim.prone || 0) * 0.40;
-    const b = { x0: this.pos.x - 0.27, x1: this.pos.x + 0.27, y0: this.pos.y + lt, y1: hy - 0.13, z0: this.pos.z - 0.27, z1: this.pos.z + 0.27 };
-    t = rayAABB(o.x, o.y, o.z, d.x, d.y, d.z, b, maxT);
-    if (t >= 0) return { t, part: 'body' };
-    const l = { x0: this.pos.x - 0.2, x1: this.pos.x + 0.2, y0: this.pos.y, y1: this.pos.y + lt, z0: this.pos.z - 0.2, z1: this.pos.z + 0.2 };
-    t = rayAABB(o.x, o.y, o.z, d.x, d.y, d.z, l, maxT);
-    if (t >= 0) return { t, part: 'legs' };
-    return null;
+    return hitActor(this,o,d,maxT);
   }
   // 被本地武器击中：只做本地表现，真正的结算发回受害者客户端
   takeDamage(dmg, info) {
@@ -154,16 +154,17 @@ export class NetPlayer {
       const spd = (A.ride==='zip'?0:Math.hypot(this.pos.x-prevX, this.pos.z-prevZ,A.ride==='ladder'?this.pos.y-prevY:0)) / Math.max(dt,0.001);
       this.vel.set(this.tPos.x - this.pos.x, 0, this.tPos.z - this.pos.z).normalize();
       A.speed = Math.min(spd, 9); A.phase += dt * Math.min(spd, 9) * 2.2;
+      moveAxes(A,this.vel,this.yaw);A.blade=!!this.blade;
       A.pitch = this.pitch;
       this.revealT -= dt; this.flashT -= dt;
       this.model.flash.visible = this.flashT > 0;
-      const muzzleW = this.model.muzzle ? this.model.muzzle.getWorldPosition(new THREE.Vector3()) : this.pos;
+
       A.recoil = damp(A.recoil, 0, 10, dt);
     } else {
       A.deadT += dt;
     }
     animateSoldier(this.model, A, dt);
-    if(this.blade){this.model.gun.visible=false;this.blade.visible=this.alive&&A.ride!=='ladder';}
+    if(this.blade){this.model.gun.visible=false;this.blade.visible=this.alive&&A.ride!=='ladder';this.blade.position.copy(this.model.arms[1].hand.position);}
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = this.yaw;
   }

@@ -1,6 +1,7 @@
 // 士兵模型与动画
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bindArms,poseBody } from './bodyPose.js';
 import { mat } from './materials.js';
 import { shellGeometry } from './artForms.js';
 import { buildGun } from './gunmodel.js';
@@ -119,10 +120,15 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
     // 靴口裤脚堆积
     const cuffFold = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.062, 0.045, 8), cloth); cuffFold.position.set(0, -0.345, 0); dKnee.add(cuffFold);
     for (let i = 0; i < 3; i++) { const lace = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.008, 0.01), dark); lace.position.set(0, -0.375 + i * 0.018, -0.115); dKnee.add(lace); }
-    detailGroups.push(dLeg, dKnee);
+    const foot=new THREE.Group();foot.position.y=-.44;knee.add(foot);
+    const shoeDetail=new THREE.Group();foot.add(shoeDetail);
+    b.position.y+=.44;foot.add(b);
+    for(const m of [...dKnee.children])if(m.position.y<-.36){m.position.y+=.44;shoeDetail.add(m);}
+    mergeDirectMeshes(shoeDetail);
+    detailGroups.push(dLeg, dKnee,shoeDetail);
     mergeDirectMeshes(leg); mergeDirectMeshes(knee);
     mergeDirectMeshes(dLeg); mergeDirectMeshes(dKnee);
-    return { leg, knee };
+    return { leg, knee, foot };
   };
   parts.legL = mkLeg(-1); parts.legR = mkLeg(1);
 
@@ -319,42 +325,20 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
   gun.position.set(0.08, 0.4, -0.3);
   torso.add(gun);
   parts.gun = gun; parts.muzzle = gunInfo.muzzle;
-  const limb = (a, b, rA, rB, m) => {
-    const dir = new THREE.Vector3().subVectors(b, a);
-    const len = dir.length();
-    const mesh = new THREE.Mesh(limbGeometry(rA, rB, len), m);
-    mesh.position.copy(a).addScaledVector(dir, 0.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-    torso.add(mesh);
-  };
-  const grip = gun.position.clone().add(new THREE.Vector3(0, -0.03, 0.04));
-  const fore = gun.position.clone().add(gunInfo.leftHand);
-  const shR = new THREE.Vector3(0.23, 0.5, 0), shL = new THREE.Vector3(-0.23, 0.5, 0);
-  const elR = new THREE.Vector3(0.24, 0.3, -0.12), elL = new THREE.Vector3(-0.2, 0.3, -0.25);
-  limb(shR, elR, 0.075, 0.052, cloth); limb(elR, grip, 0.052, 0.042, cloth);
-  limb(shL, elL, 0.075, 0.052, cloth); limb(elL, fore, 0.052, 0.042, cloth);
-  const shoulderPad = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), vest); shoulderPad.position.copy(shR); torso.add(shoulderPad);
-  const sp2 = shoulderPad.clone(); sp2.position.copy(shL); torso.add(sp2);
-  // 手套：握把处和护木处各一块，避免手臂末端悬空
-  const rHand = capsule(.036,.037,mat('glove'),3,8);rHand.rotation.x=Math.PI/2; rHand.position.copy(grip); torso.add(rHand);
-  const lHand = capsule(.034,.046,mat('glove'),3,8);lHand.rotation.x=Math.PI/2; lHand.position.copy(fore); lHand.rotation.z = 0.4; torso.add(lHand);
-  // 袖口
-  for(const [el,target] of [[elR,grip],[elL,fore]]) {
-    const cuff=new THREE.Mesh(new THREE.CylinderGeometry(.049,.054,.045,10),dark);
-    cuff.position.copy(el).lerp(target,.81);
-    cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),target.clone().sub(el).normalize());
-    torso.add(cuff);
-  }
-  // 肘部护具与手套手指（近景）
-  for (const el of [elR, elL]) {
-    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), vest); pad.position.copy(el); pad.scale.set(1, 1.15, 1); detailTorso.add(pad);
-  }
-  for (const [c, dir] of [[grip, 1], [fore, -1]]) {
-    for (let i = -1; i <= 1; i++) {
-      const f = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.045, 0.02), mat('glove'));
-      f.position.set(c.x + i * 0.018, c.y - 0.028, c.z - 0.012); f.rotation.x = dir * 0.5;
-      detailTorso.add(f);
-    }
+  // Keep the dynamic joints out of mergeDirectMeshes(torso). Each sleeve uses
+  // a unit-length local Y axis, with separate hand and elbow transforms.
+  bindArms(parts,gunInfo);
+  for(const arm of parts.arms){
+    arm.upper.add(new THREE.Mesh(limbGeometry(.074,.057,1),cloth));
+    arm.lower.add(new THREE.Mesh(limbGeometry(.055,.042,1),cloth));
+    const pad=new THREE.Mesh(new THREE.SphereGeometry(.078,10,7),vest);
+    pad.position.copy(arm.shoulder);torso.add(pad);
+    const glove=capsule(.039,.039,mat('glove'),4,8);arm.hand.add(glove);
+    const cuff=new THREE.Mesh(new THREE.CylinderGeometry(.047,.052,.13,9),dark);
+    cuff.position.y=.36;arm.lower.add(cuff);
+    const elbow=new THREE.Mesh(new THREE.SphereGeometry(.058,9,6),vest);
+    elbow.position.y=-.49;elbow.scale.y=3;arm.lower.add(elbow);
+    detailGroups.push(cuff,elbow);
   }
 
   // 背包天线（近景细节，只有带耳机的正规军才有）
@@ -386,6 +370,7 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
   parts.flash = flash;
   // 远距离降级：隐藏近景装饰（躯干、头部、双腿各自的分组）
   parts.setDetail = v => { for (const g of detailGroups) g.visible = v; };
+  poseBody(parts,{},0);
   return parts;
 }
 
@@ -405,6 +390,7 @@ export function animateSoldier(p, s, dt) {
   p._t = (p._t || 0) + dt;
   // s: {speed, phase, crouch(0..1), pitch, dead, deadT, recoil}
   if (s.dead) {
+    p.posed=false;
     p.hips.position.x = p.hips.position.z = 0;
     p.hips.rotation.x = p.hips.rotation.y = 0;
     const k = Math.min(1, s.deadT / 0.55);
@@ -421,55 +407,5 @@ export function animateSoldier(p, s, dt) {
     if (p.gun) { p.gun.rotation.x = 0; p.gun.rotation.z = 0; }
     return;
   }
-  p.root.rotation.x=0; p.root.rotation.z=0;
-  const prone = s.prone || 0;
-  const c = s.crouch * (1 - prone);
-  const moving = s.speed > 0.3;
-  const sw = moving ? Math.sin(s.phase) : 0;
-  const amp = Math.min(1, s.speed / 5) * (1 - c * 0.5);
-  const baseThigh = c * 1.25, baseKnee = -c * 1.7;
-  p.legL.leg.rotation.x = baseThigh + sw * 0.55 * amp;
-  p.legR.leg.rotation.x = baseThigh - sw * 0.55 * amp;
-  p.legL.knee.rotation.x = baseKnee - Math.max(0, -Math.cos(s.phase)) * 0.9 * amp;
-  p.legR.knee.rotation.x = baseKnee - Math.max(0, Math.cos(s.phase)) * 0.9 * amp;
-  // 待机呼吸 + 行走起伏 / 重心侧移
-  const settle = 1 - Math.min(1, s.speed / 4);
-  const breathe = Math.sin(p._t * 1.7) * 0.006 * settle;
-  const stride=amp*(1-prone);
-  const bob = moving ? -Math.cos(2*s.phase)*.017*stride : breathe;
-  p.hips.rotation.y=-sw*.083*stride;
-  p.hips.position.x=sw*.021*stride;
-  p.hips.position.y = 0.95 - c * 0.36 + bob - prone * 0.7;
-  p.hips.rotation.x = -1.42 * prone;
-  p.hips.position.z = 0.62 * prone;
-  if (s.ride === 'ladder') {
-    const wave = Math.sin(s.phase);
-    p.legL.leg.rotation.x = 0.6 + wave * 0.5;
-    p.legR.leg.rotation.x = 0.6 - wave * 0.5;
-  }
-  if(s.slide){
-    p.hips.position.y=.46;p.hips.rotation.x=-.33;
-    p.legL.leg.rotation.x=1.2;p.legR.leg.rotation.x=.78;
-  }
-  p.hips.rotation.z = moving ? Math.sin(s.phase) * 0.025 * amp : Math.sin(p._t * 0.9) * 0.006;
-  // 躯干：前倾 + 侧倾 + 后坐
-  p.torso.rotation.x = s.pitch * 0.8 - c * 0.1 + (s.recoil || 0) * 0.12 + Math.min(1, s.speed / 6) * 0.05;
-  p.torso.rotation.y=sw*.12*stride;
-  if (s.ride==='ladder') {
-    p.legL.knee.rotation.x=-.78-.45*sw; p.legR.knee.rotation.x=-.78+.45*sw;
-    p.hips.position.x=.038*sw; p.torso.rotation.y=.126*sw;
-  }
-  p.torso.rotation.z = (moving ? -Math.sin(s.phase) * 0.03 * amp : 0) + Math.sin(p._t * 1.1) * 0.008;
-  // 头部：俯仰跟随，行走时轻微反向摆动，待机时缓慢环视
-  p.neck.rotation.x = s.pitch * 0.2 + prone * 1.1;
-  p.neck.rotation.y = moving ? -sw * 0.04 : Math.sin(p._t * 0.6) * 0.05;
-  // 枪口随呼吸轻晃、受击时枪身回弹
-  if (p.gun) {
-    const kick=Math.min(1,Math.max(0,s.recoil||0));
-    p.gun.position.z=-.3+.027*kick;
-    p.gun.position.x=.08+.005*sw*stride;
-    p.gun.position.y = 0.4 + Math.sin(p._t * 1.6) * 0.003 * settle - (s.recoil || 0) * 0.01;
-    p.gun.rotation.x=kick*.052+Math.sin(2*s.phase)*.009*stride;
-    p.gun.rotation.z = (s.recoil || 0) * 0.04;
-  }
+  poseBody(p,s,dt);
 }

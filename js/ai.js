@@ -1,4 +1,5 @@
-import {hitSoldier,turnSlide} from './actorMotion.js';
+import {moveAxes} from './bodyPose.js';
+import {hitActor,turnSlide} from './actorMotion.js';
 // AI 士兵
 import * as THREE from 'three';
 import { startRide, advanceRide } from './traversal.js';
@@ -40,6 +41,7 @@ export class Bot {
     this.alive = true;
     this.model = createSoldierModel(o.style || 'enemy', this.weaponId, this.att, o.camo || 'none');
     applyFlashTex(this.model);
+    this.model.root.rotation.y=this.yaw;
     this.model.root.position.copy(this.pos);
     game.scene.add(this.model.root);
     if (o.tag) { this.tag = makeNameTag(this.name, o.tagColor || '#6cf'); this.model.root.add(this.tag); }
@@ -76,7 +78,7 @@ export class Bot {
   eyePos(out){return out.copy(this.pos).setY(this.pos.y+this.curEye());}
   chestPos(out){return out.copy(this.pos).setY(this.pos.y+this.curEye()-.4);}
   forward(out){return out.set(-Math.sin(this.yaw),0,-Math.cos(this.yaw));}
-  hitTest(o,d,maxT){return this.alive?hitSoldier(this.pos,this.curEye(),o,d,maxT):null;}
+  hitTest(o,d,maxT){return this.alive?hitActor(this,o,d,maxT):null;}
   trackingDelay(distance){return .0035*distance + Math.max(0,distance-25)*.004;}
   beginSlide(){
     const speed=Math.hypot(this.vel.x,this.vel.z);
@@ -126,6 +128,8 @@ export class Bot {
   respawn(pos, yaw) {
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.hp = this.maxHp; this.alive = true;
     this.anim.dead = false; this.anim.deadT = 0; this.model.root.rotation.set(0, yaw, 0);
+    this.model.root.position.copy(pos);this.throwPose=0;
+    Object.assign(this.anim,{action:'',air:false,ride:'',speed:0,aim:0,recoil:0,pitch:0});
     this.mag = this.stats.mag; this.target = null; this.lastSeenPos = null; this.path = null; this.goal = null;
     this.stunT = 0; this.reloadT = 0; this.streak = 0;this.crouchT=this.anim.crouch=0;this.anim.slide=false;this.routeYaw=null;
     this.sliding=false;this.onGround=true;this.slideAfter=0;this.heat=0;this.lastFire=-99;
@@ -136,6 +140,7 @@ export class Bot {
     this.tacs = 2;
     this.grenadeCD = rand(3, 8); this.tacCD = rand(4, 10);
     if (this.tag) this.tag.visible = true;
+    animateSoldier(this.model,this.anim,1);
     this.model.root.visible = true;
     this.dmgTaken.clear();
   }
@@ -283,7 +288,8 @@ export class Bot {
         this.pos.copy(v.from).lerp(v.to,t); this.pos.y+=Math.sin(t*Math.PI)*v.arc;
         if (t===1) this.vaultMove=null;
       }
-      animateSoldier(this.model,A,dt); this.model.root.position.copy(this.pos); return;
+      A.action='';A.air=false;A.aim=0;A.sprint=false;A.crouch=0;A.pitch=0;A.side=0;A.forward=1;
+      animateSoldier(this.model,A,dt); this.model.root.position.copy(this.pos); this.model.root.rotation.y=this.yaw; return;
     }
     A.ride = '';
     this.dmgT+=dt;if(this.dmgT>4)this.hp=Math.min(this.maxHp,this.hp+40*dt);
@@ -443,6 +449,11 @@ export class Bot {
     this.pitch+=clamp((lookPitch-this.pitch)*gain,-turn*.7*dt,turn*.7*dt);
     this.crouchT = damp(this.crouchT, wantCrouch ? 1 : 0, 8, dt);
     // 动画
+    moveAxes(A,this.vel,this.yaw);
+    A.air=!this.onGround; A.sprint=spd>5.7&&!this.targetVisible; A.aim=this.targetVisible&&game.time>=this.acquireT?1:0;
+    this.throwPose=Math.max(0,(this.throwPose||0)-dt);
+    A.action=this.throwPose>0?'throw':this.reloadT>0?'reload':'';
+    A.progress=this.throwPose>0?1-this.throwPose/.4:this.reloadT>0?1-this.reloadT/this.poseDuration:0;
     A.slide=this.sliding; A.speed = spd; A.phase += dt * spd * 2.2; A.crouch = this.crouchT; A.pitch = this.pitch;
     animateSoldier(this.model, A, dt);
     this.model.root.position.copy(this.pos);
@@ -570,7 +581,7 @@ export class Bot {
 
   reload() {
     const count=Math.min(this.stats.mag-this.mag,this.reserve);if(!count)return;
-    this.reloadT=this.stats.reload*(this.stats.shellReload?count:1);
+    this.poseDuration=this.reloadT=this.stats.reload*(this.stats.shellReload?count:1);
     this.mag+=count;this.reserve-=count;
     this.game.audio.reload('out');
   }
@@ -676,6 +687,7 @@ export class Bot {
     game.projectiles.push(proj);
     this.throwCount++;
     this.anim.recoil = 1;
+    this.throwPose=.4;
     game.audio.click(1500, 0.05, 0.2, this.pos);
     // 联机：房主端的真 AI 扔的雷要广播出去，否则其他端只看到人突然被炸
     if (this.netCid != null && game.net && game.net.state === 'on' && game.mode && game.mode.netBotNade) {
