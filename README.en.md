@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.7.0
+# Morden Line · Modern Frontline 1.7.1
+
+**1.7.1** · Match-wide limits including bots: 3 UAVs, 2 guided missiles, 3 phosphorus zones. No charge when full. Update all clients.
 
 **1.7.0** · Offline replay: select Replay under Local REC. Finish or return to menu to download .mfr. Import in Replay on the same version, change cameras and export WebM.
 
