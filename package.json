@@ -1,6 +1,6 @@
 {
   "name": "morden-line",
-  "version": "1.2.13",
+  "version": "1.2.14",
   "private": true,
   "type": "module",
   "main": "server.mjs",
@@ -20,7 +20,7 @@
   ],
   "author": "",
   "license": "ISC",
-  "description": "Modern Frontline 1.2.13: a procedural Three.js browser FPS with single-player, training, and LAN multiplayer.",
+  "description": "Modern Frontline 1.2.14: a procedural Three.js browser FPS with single-player, training, and LAN multiplayer.",
   "dependencies": {
     "three": "^0.169.0"
   },

@@ -265,3 +265,23 @@ test('X1 II: distinct fore-end contours, no open seam at receiver in either LOD'
   assert.equal(shapes.size,8);
  }
 });
+
+import {rigGun,reloadSpec,reloadPose,resetRig} from '../js/motion.js';
+test('X1 III: feeds clear the well before swinging, hand returns, shell seats centrally',()=>{
+ for(const id of ['g17','m1911','m9','eagle','m870','benelli','m249','pkm']){
+  const info=buildGun(id),arms=buildArms(info,new THREE.MeshStandardMaterial());
+  const w=rigGun({id,info,group:new THREE.Group(),stats:computeStats(id)},arms),r=w.rig,q=reloadSpec(w);
+  const pose=t=>reloadPose({w,reloadSeq:q,dry:true},t,new THREE.Vector3());
+  pose((q.out+.41)/2);
+  if(!r.round){assert.ok(r.mag.position.y<r.magHome.y-.04,id);assert.ok(Math.abs(r.mag.position.x-r.magHome.x)<.001,id);}
+  for(let i=0;i<=100;i++){pose(i/100);assert.ok(r.parts.every(o=>o.position.toArray().every(Number.isFinite)),id);}
+  if(r.round){pose(q.insert-.001);assert.ok(Math.abs(r.round.position.x)<.002,id);}
+  resetRig(w);assert.ok(r.mag.position.distanceTo(r.magHome)<1e-6,id);assert.ok(r.parts[4].position.distanceTo(r.rest[4])<1e-6,id);
+ }
+});
+test('X1 III: four independent slide and fore-end profiles at both LODs',()=>{
+ for(const low of [false,true])for(const ids of [['g17','m1911','m9','eagle'],['m870','benelli','m249','pkm']]){
+  const profiles=ids.map(id=>{const g=buildGun(id,{},'none',{low});const p=g.group.getObjectByName(WEAPONS[id].model.pistol?'x1-body':'x1-fore').geometry.attributes.position;
+   return Array.from({length:p.count},(_,i)=>[p.getX(i),p.getY(i)]).join();});assert.equal(new Set(profiles).size,ids.length);
+ }
+});

@@ -56,6 +56,7 @@ export function rigGun(w,arms){
     wrist:new THREE.Vector3(),cuff:new THREE.Vector3(),rest:parts.map(p=>p.position.clone()),mag,
     magHome:mag?.position.clone(),magAngle:mag?.rotation.clone(),active:false};
   const rig=w.rig,kind=reloadSpec(w).kind;
+  rig.guided=!!w.info.caseGrip||['g17','m1911','m9','eagle'].includes(w.id);
   // Loose round, belt cover, exposed bolt handle and cylinder: separate moving components, not painted frames.
   const prop=(geometry,color,name,parent=w.info.group)=>{
     const m=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color,metalness:.58,roughness:.33}));m.name=name;parent.add(m);return m;
@@ -68,6 +69,7 @@ export function rigGun(w,arms){
   }
   if(kind==='belt'){
     rig.cover=prop(new THREE.BoxGeometry(.068,.012,.141),0x495049,'feed cover');rig.cover.position.set(0,.071,-.085);
+    if(w.info.caseGrip){rig.cover.geometry.translate(0,0,-.0705);rig.cover.position.z=-.0145;}
   }
   if(kind==='bolt'||kind==='curved'||kind==='straight'||kind==='pistol'||kind==='bull'){
     rig.lever=prop(new THREE.BoxGeometry(.019,.009,.027),0x707477,'charging latch');
@@ -97,6 +99,13 @@ export function reloadPose(ws,t,pos){
   if(r.mag && !round){
     r.mag.position.copy(r.magHome).addScaledVector(scratch.set(q.x,q.y,q.z),pull);
     r.mag.rotation.copy(r.magAngle);r.mag.rotation.x+=pull*q.tilt;r.mag.rotation.z-=pull*.11;
+    if(r.guided){
+      // Drop along the local grip first. Only swing once the feed is clear.
+      const swing=ease(pull,.68,1),drop=kind==='pistol'?.17:.144;
+      const lean=kind==='pistol'?Math.tan(r.magAngle.x)*drop:0;
+      r.mag.position.copy(r.magHome).add(scratch.set(q.x*swing,-drop*pull,-lean*pull+q.z*swing));
+      r.mag.rotation.copy(r.magAngle);r.mag.rotation.x+=swing*q.tilt;r.mag.rotation.z-=swing*.11;
+    }
     r.mag.visible=t<.395 || t>.486;
   }
   const hand=new THREE.Vector3(-.047,-.105,kind==='bull' ? .113:kind==='shell'?-.139:-.045);
@@ -107,14 +116,20 @@ export function reloadPose(ws,t,pos){
   if(kind==='wheel')hand.set(-.09,.038,-.026);
   if(kind==='shell' && w.info.feed==='twin')hand.x=(ws.shellIndex%2?1:-1)*.024;
   if(kind==='pistol')hand.set(-.034,-.117,.037);
+  if(kind==='shell'&&['m870','benelli'].includes(w.id))hand.set(-.023,-.047,-.127);
   if(round){
     const a=1-ease(t,.35,insert);hand.x-=a*.091;hand.y-=a*.14;hand.z+=a*.128;
     r.round.position.copy(hand);r.round.position.x+=.023;r.round.visible=t>.22&&t<insert;
   } else hand.addScaledVector(scratch.set(q.x,q.y,q.z),pull);
+  if(r.guided&&!round){
+    if(w.info.caseGrip)hand.copy(w.info.caseGrip);
+    else hand.set(-.028,-.055,0);
+    hand.applyEuler(r.mag.rotation).add(r.mag.position).multiply(w.info.group.scale);
+  }
   if(r.cover)r.cover.rotation.x=1.09*ease(t,.045,.25)*(1-ease(t,.76,.92));
   if(r.drum){r.drum.position.x=-.06*lift;r.drum.rotation.y=pull*2.06;}
   if(r.lever){r.lever.position.z=-.048+cycle*(ws.dry||kind==='bolt' ? .081:0);}
-  if(!round && (ws.dry||kind==='belt'||kind==='bolt'))hand.lerp(scratch.set(-.034,.063,-.039+cycle*.086),ease(t,.69,.81));
+  if(!round && (ws.dry||kind==='belt'||kind==='bolt'))hand.lerp(scratch.set(-.034,.063,-.039+cycle*.086),ease(t,w.info.caseGrip?.76:.69,w.info.caseGrip?.86:.81));
   poseArm(r,hand.lerp(r.grip,1-lift));
   return {pitch:lift*(kind==='shell' ? .18:kind==='belt'?-.13:.09),roll:lift*(kind==='top'?-.105:kind==='pistol' ? .14:.073),yaw:lift*(kind==='bull' ? .245:.092)};
 }
