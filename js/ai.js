@@ -270,7 +270,8 @@ export class Bot {
     const game = this.game;
     const A = this.anim;
     // 近景才显示精致装饰（口袋、NVG 支架、天线等），远处用合并后的低细节
-    if (this.model.setDetail) this.model.setDetail(this._nearDetail(game));
+    const nearDetail = this._nearDetail(game);
+    if (this._detailOn !== nearDetail) { this._detailOn = nearDetail; this.model.setDetail?.(nearDetail); }
     if (!this.alive) {
       A.deadT += dt;
       animateSoldier(this.model, A, dt);
