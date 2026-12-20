@@ -151,10 +151,10 @@ export class Player {
     this.avatar.root.updateMatrixWorld(true);
     return this.avatar.muzzle.getWorldPosition(out);
   }
-  updateAvatar(dt) {
+  updateAvatar(dt,forRecording=false) {
     const model = this.avatar;
     if (!model) return;
-    const visible = !!(this.alive && this.thirdPerson && !this.mounted);
+    const visible = !!(this.alive && (this.thirdPerson||forRecording) && !this.mounted);
     model.root.visible = visible;
     if (!visible) return;
     const ws = this.ws, A = this._avatarAnim;

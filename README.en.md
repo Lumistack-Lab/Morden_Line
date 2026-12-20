@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.6.0
+# Morden Line · Modern Frontline 1.6.1
+
+**1.6.1** · Local WebM recording: select player or side-by-side capture before joining, or record a director track. Pause to save or exit to menu. Game canvas and game mix only; no DOM HUD, microphone or chat. Network play is POV only. Save before closing the tab.
 
 **1.6.0** · Main menu → Director. Offline camera tracks on seven maps with staged crossfire and runners. Space pauses, R replays, H hides controls, Esc returns.
 

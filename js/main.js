@@ -1,3 +1,4 @@
+import {armCapture,recordFrame} from './record.js';
 import {store} from './storage.js';
 import {filteredKit} from './workbench.js';
 import { resetOrders,consolePanel,fly } from './orders.js';
@@ -559,6 +560,7 @@ class Game {
 
   // ---------- 世界管理 ----------
   clearWorld() {
+    this.take?.stop();
     this.director?.dispose();this.director=null;
     resetOrders(this);
     this.wheel.cancel();
@@ -622,6 +624,7 @@ class Game {
     }
     this.mode.start();
     this.state = 'play'; this.paused = false; this.dead = false; this.ending = false;
+    armCapture(this,kind);
     document.getElementById('deathScreen')?.classList.add('hidden');
     document.getElementById('respawnText').textContent = '';
     // 丢掉菜单里按下的键（大写锁定常被顺手按到），否则进场第一帧就会触发蹲下/跳跃
@@ -1093,7 +1096,9 @@ class Game {
     if(this.editingKit)this.grade.uniforms.roll.value=0;
     this.lightField.prepare(this);if(this.editingKit)this.lightField.enabled=false;
     this.updateLensPass();
+    recordFrame(this,'before',now);
     this.renderScene(dt);
+    recordFrame(this,'after',now);
   }
   renderScene(dt) {
     const fx=this.grade.uniforms;

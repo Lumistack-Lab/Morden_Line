@@ -1,3 +1,4 @@
+import {capturePicker} from './record.js';
 import {directorMenu} from './director.js';
 import {encodeKit,decodeKit} from './kitCode.js';
 import {store} from './storage.js';
@@ -360,6 +361,7 @@ export class Menu {
 
   // ---------------- 主菜单 ----------------
   showMain() {
+    this.recordChoice=null;
     this.setCam('main');
     this.setSoldier(this.game.profile.classes[this.game.profile.selClass || 0]);
     const best = this.game.profile.campaignBest;
@@ -381,11 +383,13 @@ export class Menu {
         <div class="mbtn" data-a="settings"><div class="ico">☰</div><div><div class="mt">设置</div><div class="md">画面 · 操作 · 音频</div></div></div>
       </div>
       ${this.playerCard()}
+      ${this.game.lastClip?`<button class="btn small ghost" data-last-clip data-i18n-skip style="position:absolute;right:40px;bottom:135px">${this.game.settings.language==='en'?'Save last clip':'保存上段录像'}</button>`:''}
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.6.0 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.6.1 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
+    this.on(r,'[data-last-clip]',()=>this.game.lastClip?.save());
     this.on(r, '[data-a]', el => {
       const a = el.dataset.a;
       if (a === 'campaign') this.showCampaign();
@@ -405,7 +409,7 @@ export class Menu {
     const diffDesc = ['敌人反应和转向较慢。适合初次体验。', '标准的战斗体验，需要合理利用掩体。', '敌人反应更快，更善于追踪移动目标。'];
     const r = this.render(`
       <div class="brief">
-        <div class="op">行动代号</div>
+        <div data-rec-slot style="float:right"></div><div class="op">行动代号</div>
         <h1>午夜清道夫</h1>${modeNotice('campaign')}
         <p>卡尔达什边境，当地时间凌晨 02:40。情报确认，军火走私网络头目 <b style="color:#fff">「铁蝎」萨米尔</b> 今夜藏身于边境村落深处的一座武装大院中。他掌握着一批失踪的便携式防空导弹的下落。</p>
         <p>你将与 <b style="color:#fff">布雷克上尉</b> 和狙击手 <b style="color:#fff">渡鸦</b> 一同夜间渗透：拔除外围前哨，穿越村庄，突入大院，击毙目标并夺取情报，随后在敌人的反扑中坚守直至撤离。</p>
@@ -413,6 +417,7 @@ export class Menu {
         <div class="diffs">${DIFF_NAMES.map((n, i) => `<div class="diff ${i === this.campDiff ? 'sel' : ''}" data-d="${i}"><b>${n}</b><span>${diffDesc[i]}</span></div>`).join('')}</div>
         <div style="display:flex;gap:12px"><button class="btn" data-a="go">开始任务</button><button class="btn ghost" data-a="back">返回</button></div>
       </div>`, 'dim', 'campaign');
+    capturePicker(this,r,'campaign');
     this.on(r, '.diff', el => { this.campDiff = +el.dataset.d; r.querySelectorAll('.diff').forEach(d => d.classList.toggle('sel', d === el)); });
     this.on(r, '[data-a=go]', () => this.game.startGame('campaign', { diff: this.campDiff }));
   }
@@ -426,7 +431,7 @@ export class Menu {
     const best = +(store.getItem('mf_range_best') || 0);
     const r = this.render(`
       <div class="brief">
-        <div class="op">TRAINING</div>
+        <div data-rec-slot style="float:right"></div><div class="op">TRAINING</div>
         <h1>射击训练场</h1>
         <p>这里没有敌人，只有靶子。10 个固定靶与 3 条移动靶轨道分布在 12 至 37 米的距离上，命中靶心可以获得更高分数。靶子被击中后会向前倒下，并在短暂延迟后重新立起，可以反复练习。</p>
         <div class="meta"><div>固定靶<b>10 个</b></div><div>移动靶<b>3 条轨道</b></div><div>距离<b>12–37 米</b></div><div>最高分<b>${best}</b></div></div>
@@ -441,6 +446,7 @@ export class Menu {
         </div>
         <div style="display:flex;gap:12px"><button class="btn" data-a="go">开始训练</button><button class="btn ghost" data-a="back">返回</button></div>
       </div>`, 'dim', 'training');
+    capturePicker(this,r,'training');
     this.on(r, '.diff', el => {
       T.speed = +el.dataset.s;
       r.querySelectorAll('.diff').forEach(d => d.classList.toggle('sel', d === el));
@@ -470,9 +476,10 @@ export class Menu {
             <div style="font-size:12px;color:#888;letter-spacing:3px;margin-top:10px">地图</div>
             <div class="maps">${MP_MAPS.map(m => `<div class="mapc ${m.id === L.map ? 'sel' : ''}" data-map="${m.id}"><div class="mapart">${MAP_ART[m.id] || ''}</div><div class="mapinfo"><b>${m.name}</b><span>${m.style} — ${m.desc}</span></div></div>`).join('')}</div>
           </div>
-          <div class="lobby-col" style="flex:1;max-width:460px">
+          <div class="lobby-col" style="flex:1;max-width:460px;overflow-y:auto">
             <div class="panel"><div class="opts">
               <div>AI 强度</div>${seg('diff', AI_LEVELS.map(a=>a[0]),AI_LEVELS.map(a=>a[1]))}<div></div><div class="ai-help">${aiHelp(L.diff)}</div>
+              <div data-rec-slot></div>
               <div>素材拍摄模式</div>${seg('filming',[0,1],['关闭','开启'])}<div></div><div class="ai-help film-note">${filmInfo}</div>
               <div class="tm-only">${num('allies', 0, 2147483647, '队友 AI')}</div>
               ${num('enemies', 0, 2147483647, '敌人 AI')}
@@ -491,6 +498,7 @@ export class Menu {
           </div>
         </div>
       </div>`, 'solid', 'lobby');
+    capturePicker(this,r,'mp');
     const upd = () => {
       r.querySelector('.modeNotice').hidden = L.mode !== 'dom';
       r.querySelector('#limitTxt').textContent = '\u4ec5\u5728\u5bf9\u5c40\u65f6\u95f4\u7ed3\u675f\u65f6\u7ed3\u7b97\u80dc\u8d1f';
@@ -776,6 +784,7 @@ export class Menu {
           </div>
           <div style="flex:1;min-width:330px;background:#0d1013;border:1px solid #23282e;border-radius:8px;padding:18px;max-height:calc(100vh - 290px);overflow-y:auto">
             <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:10px">对局设置${host ? '' : '（由房主控制）'}</div>
+            <div data-rec-slot></div>
             ${host ? `
               ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}${modeNotice(S.mode)}
               ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
@@ -790,6 +799,7 @@ export class Menu {
         </div>
         <div id="netMsg" class="netmsg"></div>
       </div>`, 'solid', 'netRoom');
+    capturePicker(this,r,'net');
     this.on(r, '[data-a=loadout]', () => this.showLoadouts('netRoom'));
     if (host) {
       const pushCfg = () => {
@@ -1229,6 +1239,7 @@ export class Menu {
       <div class="pause">
         <div class="hdr" style="margin-bottom:30px">${g.mode?.isNet?'仅本机暂停 · 对局继续':'已暂停'}<small>${camp ? '战役 · 午夜清道夫' : training ? '训练场' : '多人对战'}</small></div>
         ${!g.mode?.isNet&&g.player?.alive?'<div class="mbtn" data-a="commands"><div class="ico">/</div><div class="mt">演练指令与局内改装</div></div>':''}
+        ${g.take?`<button class="btn small" data-stop-take data-i18n-skip>${g.settings.language==='en'?'Stop and save video':'停止录制并保存'}</button>`:''}
         <div class="mbtn" data-a="resume"><div class="ico">▶</div><div class="mt">继续游戏</div></div>
         ${camp ? '<div class="mbtn" data-a="cp"><div class="ico">↺</div><div class="mt">读取检查点</div></div>' : '<div class="mbtn" data-a="class"><div class="ico">⚙</div><div class="mt">更换配装</div></div>'}
         ${(camp || !(g.mode && g.mode.isNet && !g.net.isHost)) ? `<div class="mbtn" data-a="restart"><div class="ico">⟲</div><div class="mt">${camp ? '重新开始任务' : training ? '重新开始训练' : '重新开始对局'}</div></div>` : ''}
@@ -1236,6 +1247,7 @@ export class Menu {
         <div class="mbtn" data-a="quit"><div class="ico">✕</div><div class="mt">退出到主菜单</div></div>
         <div style="margin-top:20px;font-size:12px;color:#777">按 Esc 继续</div>
       </div>`, 'solid', 'pause');
+    this.on(r,'[data-stop-take]',el=>{g.take?.stop();el.remove();});
     this.on(r,'[data-a=commands]',()=>consolePanel(this,true));
     this.on(r, '[data-a=resume]', () => this.resume());
     this.on(r, '[data-a=cp]', () => { g.paused = false; this.hide(); if (g.player.alive) { g.player.alive = false; g.dead = true; } g.mode.respawn(); });

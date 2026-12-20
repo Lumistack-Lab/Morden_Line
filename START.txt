@@ -1,4 +1,4 @@
-现代战线 / MODERN FRONTLINE 1.6.0 — Windows x64
+现代战线 / MODERN FRONTLINE 1.6.1 — Windows x64
 
 1. 便携包：右键 ZIP → 全部解压，打开解压目录，双击 launch.cmd。不要单独拖出启动器，也不要双击 index.html。
    MSI：安装后从开始菜单打开 Modern Frontline。两者任选其一。Windows x64 包内置 Node.js，不用安装开发工具。

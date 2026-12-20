@@ -1,3 +1,4 @@
+import {capturePicker,armCapture} from './record.js';
 import * as T from 'three';
 import {tracks,poseAt} from './directorTracks.js';
 import {createSoldierModel,animateSoldier,applyFlashTex} from './soldier.js';
@@ -9,10 +10,12 @@ export function directorMenu(menu){
  const g=menu.game,en=g.settings.language==='en';
  const page=menu.render(`<div style="margin:auto;padding:20px;max-height:92%;overflow:auto;width:min(760px,94%);box-sizing:border-box" data-i18n-skip>
  <div style="letter-spacing:4px;color:#8ce5dc;font-size:12px">MF  /  DIRECTOR     +     OFFLINE</div>
+ <aside style="float:right" data-rec-slot></aside>
  <h1>${en?'Director':'导演机位'}</h1>
  <p style="color:#c1ced5;line-height:1.75">${en?'Choreographed scenes · no scoring. Space pause · R replay · H clean frame · Esc return.':'独立演出 · 不计分。空格暂停，R 重播，H 隐藏控制，Esc 返回。'}<br>${en?'Set quality in Settings before entering.':'沿用设置中的画质，拍摄前可在主菜单调整。'}</p>
  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:9px;margin:22px 0">${Object.entries(tracks).map(([id,t],i)=>`<button class="btn ghost" data-track="${id}" style="text-align:left;white-space:normal;padding:14px;font-size:15px"><small style="color:#8ce5dc">0${i+1} / ${t.seconds}s</small><br>${en?t.en:t.zh}</button>`).join('')}</div>
  <button class="btn small" data-a="back">${en?'Back':'返回主菜单'}</button></div>`,'dim','director');
+ capturePicker(menu,page,'director');
  menu.on(page,'[data-a=back]',()=>menu.showMain());
  menu.on(page,'[data-track]',async el=>{
   if(g.state!=='menu'||g.net?.room||g.world||menu.screen!=='director')return;
@@ -23,7 +26,7 @@ export function directorMenu(menu){
   try{
    g.clearWorld();g.loadMap(tracks[id].map);
    g.renderPass.scene=g.scene;g.renderPass.camera=g.camera;g.vmPass.enabled=false;
-   g.state='director';g.director=new Director(g,id,en);g.hud.show(false);menu.hide();
+   g.state='director';g.director=new Director(g,id,en);g.hud.show(false);menu.hide();armCapture(g,'director');
   }catch(e){g.exitToMenu();throw e;}
  });
 }
