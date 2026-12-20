@@ -31,8 +31,8 @@ export function directorMenu(menu){
  });
 }
 
-class Director {
- constructor(g,id,en){
+export class Director {
+ constructor(g,id,en,replay=false){
   this.g=g;this.id=id;this.track=tracks[id];this.cast=[];this.focus=new V();
   const w=g.world,cam=g.camera;
   this.previous={near:cam.near,fov:cam.fov,position:cam.position.clone(),quaternion:cam.quaternion.clone()};
@@ -60,6 +60,7 @@ class Director {
   }
   if(w.def.id==='neon'){w.hemi.intensity=1.84;g.renderer.toneMappingExposure=1.42;}
   if(id==='yard'){w.hemi.intensity=.87;g.renderer.toneMappingExposure=.92;}
+  if(replay)return;
   if(w.def.id==='neon')this.city();
   if(id==='yard')for(let i=0;i<2;i++)this.actor('runner',0,0,4.62+i*.32,0,i);
   this.replay();

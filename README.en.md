@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.6.1
+# Morden Line · Modern Frontline 1.7.0
+
+**1.7.0** · Offline replay: select Replay under Local REC. Finish or return to menu to download .mfr. Import in Replay on the same version, change cameras and export WebM.
 
 **1.6.1** · Local WebM recording: select player or side-by-side capture before joining, or record a director track. Pause to save or exit to menu. Game canvas and game mix only; no DOM HUD, microphone or chat. Network play is POV only. Save before closing the tab.
 

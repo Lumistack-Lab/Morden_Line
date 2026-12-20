@@ -154,6 +154,7 @@ export class Effects {
   }
 
   muzzle(pos, dir, big = 1, light = true) {
+    this.game.tape?.event(0,pos,dir);
     for (let i = 0; i < 3; i++) {
       const s = rand(2, 5) * 0.4;
       this.add.emit({ x: pos.x + dir.x * i * 0.05, y: pos.y + dir.y * i * 0.05, z: pos.z + dir.z * i * 0.05, vx: dir.x * s, vy: dir.y * s, vz: dir.z * s, life: 0.05, s0: 0.25 * big, s1: 0.4 * big, c0: [4, 2.6, 1.2], a0: 1 });
@@ -163,6 +164,7 @@ export class Effects {
   }
 
   tracer(from, to, color = [1.6, 1.2, 0.6]) {
+    this.game.tape?.event(1,from,to);
     const len = from.distanceTo(to);
     if (len < 2) return;
     if (this.tracers.length >= this.MAXT) this.tracers.shift();
@@ -230,6 +232,7 @@ export class Effects {
     this.decals.push(rec);
   }
   explosion(pos, scale = 1) {
+    this.game.tape?.event(2,pos,pos);
     const s = scale;
     this.debris.emit(pos,{x:0,y:1,z:0},'blast',s);
     for (let i = 0; i < 26; i++) {

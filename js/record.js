@@ -12,11 +12,13 @@ export function capturePicker(menu,page,kind){
  if(!supported()){el.textContent=en?'Recording unavailable in this browser':'当前浏览器不支持本机录制';return;}
  el.innerHTML=`<label>${en?'Local REC':'本机录制'}　<select data-capture style="background:#112028;color:#fff;border:1px solid #588b87;border-radius:4px;padding:6px;max-width:72%;cursor:pointer">
  <option value="off">${en?'Off':'关闭'}</option>
+ ${net||director?'':`<option value="replay">${en?'Replay · MFR':'对局回放 · MFR'}</option>`}
  <option value="pov">${director?(en?'Record track':'录制本条运镜'):(en?'Player camera':'玩家视角')}</option>
  ${net||director?'':`<option value="dual">${en?'Player + follow':'双机同录 · 玩家＋跟拍'}</option><option value="track">${en?'Player + map rail':'双机同录 · 玩家＋地图机位'}</option>`}</select></label><div data-hint style="color:#aebac3;font-size:12px"></div>`;
  const select=el.querySelector('select');
  const refresh=()=>{
   const mode=select.value;
+  if(mode==='replay'){el.querySelector('[data-hint]').textContent=en?'Auto-save on exit · open in Replay':'结束或退出到主菜单自动下载 · 回放时可换机位';return;}
   el.querySelector('[data-hint]').textContent=mode==='off'?(net?(en?'Your own camera only':'只录自己的游戏视角'):''):
    (en?'Auto WebM · game audio · no mic or HUD':'自动下载 WebM · 游戏原声 · 不含麦克风和网页 HUD')+
    (mode==='pov'?'':(en?' · extra GPU load':' · 额外显卡开销'));
@@ -26,7 +28,7 @@ export function capturePicker(menu,page,kind){
 }
 export function armCapture(g,kind){
  const choice=g.menu.recordChoice;g.menu.recordChoice=null;
- if(!choice||choice.kind!==kind||choice.mode==='off'||!supported())return;
+ if(!choice||choice.kind!==kind||choice.mode==='off'||choice.mode==='replay'||!supported())return;
  if(kind==='net'&&choice.room!==g.net.room?.id)return;
  const mode=kind==='director'||kind==='net'||g.mode?.isNet?'pov':choice.mode;
  const take=new Take(g,mode);
