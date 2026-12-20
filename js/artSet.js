@@ -68,12 +68,18 @@ export function trimOpenings(world,ops,horiz,x,z,len,height,t,y,material) {
     if(o.a<.075 || o.b>len-.075 || o.y1>height || o.b-o.a<.38 || o.y1-o.y0<.4 ||
        ops.some(other=>o!==other && o.a<other.b+.12 && o.b>other.a-.12)) continue;
     const mid=(o.a+o.b)/2, span=o.b-o.a;
-    for(const edge of [o.a-.03,o.b+.03]) bar(edge,o.y0,.06,o.y1-o.y0,t+.055,frame);
-    if (o.y1+.1<=height) bar(mid,o.y1,span+.19,.093,t+.12,frame);
-    if (o.y0>=.16) bar(mid,o.y0-.094,span+.23,.093,t+.17,light ? 'plasterWhite' : 'concreteDark');
+    // Return the casing over the reveal. The wall keeps its original collision opening.
+    const lip=.018, hasHead=o.y1+.1<=height, hasSill=o.y0>=.16;
+    const bottom=hasSill?o.y0+lip:o.y0;
+    const top=hasHead?o.y1-lip:Math.min(height,o.y1)+lip;
+    const inset=(.06-lip)/2;
+    const edges=[o.a-inset,o.b+inset];
+    for(const edge of edges) bar(edge,bottom,.06+lip,top-bottom,t+.055,frame);
+    if (hasHead) bar(mid,top,span+.19,.093+lip,t+.12,frame);
+    if (hasSill) bar(mid,o.y0-.094,span+.23,.094+lip,t+.17,light ? 'plasterWhite' : 'concreteDark');
     else if(!light && o.y1+.17<=height) {
       bar(mid,o.y1+.015,.34,.058,t+.13,'lampCold');
-      for(const edge of [o.a-.03,o.b+.03]) bar(edge,.82,.064,.105,t+.069,'yellowPaint');
+      for(const edge of edges) bar(edge,.82,.088,.105,t+.069,'yellowPaint');
     }
   }
 }

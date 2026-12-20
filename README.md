@@ -1,4 +1,8 @@
-# Morden Line · Modern Frontline 1.2.8
+# Morden Line · Modern Frontline 1.2.9
+
+## 1.2.9 · KoiRain
+
+- 修正门窗侧框、门楣、窗台与墙面重叠引起的斜纹闪烁，分开小镇民居外木梁和门头，保留原门洞碰撞和通行宽度。
 
 ## 1.2.8 · KoiRain
 
@@ -81,7 +85,7 @@ The launcher runs the bundled `server.mjs` directly. You do not need to run `npm
 
 一款运行在现代 Chromium 浏览器中的第一人称射击游戏。项目使用 Three.js 构建，贴图、枪械与士兵模型、地图场景、粒子效果和 Web Audio 音效均由代码在运行时生成，不依赖外部美术或音频素材包。
 
-本仓库名称为 **Morden Line**，当前 `main` 分支发布的是 **Modern Frontline 1.2.8** 源码与文档；游戏界面仍显示原项目名称“现代战线 / MODERN FRONTLINE”。
+本仓库名称为 **Morden Line**，当前 `main` 分支发布的是 **Modern Frontline 1.2.9** 源码与文档；游戏界面仍显示原项目名称“现代战线 / MODERN FRONTLINE”。
 
 本仓库基于 **OPUS 5.5-COD 单机版快照**继续演进：保留原有七阶段战役和核心多人玩法，同时重做了武器库、装备与技能、投掷物、AI、地图、渲染管线，并加入局域网联机、射击训练场、自定义键位和热更新等系统。1.2.8 在现有仓库历史上继续开发；使用版本标签查阅对应源码。
 
@@ -97,7 +101,7 @@ The launcher runs the bundled `server.mjs` directly. You do not need to run `npm
 
 ## 相对 OPUS 5.5-COD 的主要变化
 
-| 维度 | OPUS 5.5-COD 快照 | Modern Frontline 1.2.8 |
+| 维度 | OPUS 5.5-COD 快照 | Modern Frontline 1.2.9 |
 | --- | --- | --- |
 | 运行方式 | 静态网页，需要另起 HTTP 服务器 | 静态网页与零依赖 `server.mjs`；便携包可另行发布 |
 | 交互 | 基础菜单 | 装备工作台、双层部署、本地演练面板 |

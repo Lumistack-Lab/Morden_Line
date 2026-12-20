@@ -21,7 +21,7 @@ function house(w, x, z, width, depth, h, i) {
   w.box(x - entry, 0, z - side * 0.9, 2.7, 1.08, 0.7, 'wood');
   w.box(x + entry * 0.8, 0, z + side * 0.65, 2.9, 2.52, 0.25, mat);
   fixture(w, x, h, z - side * 1.8, 1.2, true);
-  w.box(x + entry, 2.43, face - side * 0.18, 2.36, 0.22, 0.36, 'wood', trim);
+  w.box(x + entry, 2.493, face - side * 0.18, 2.36, 0.22, 0.36, 'wood', trim);
   w.box(x - entry, 2.22, face - side * 0.52, 2.2, 0.12, 1.2, cloths[i % 4], trim);
   for (const dx of [-0.9, 0.9]) w.box(x - entry + dx, 2.06, face - side * 0.45, 0.09, 0.16, 0.88, 'wood', trim);
   for (const s of [-1, 1]) {
