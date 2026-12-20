@@ -9,6 +9,7 @@ import { Wheel, pingInfo } from './wheel.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -142,6 +143,39 @@ const GradeShader = {
       gl_FragColor = vec4(max(c, 0.0), 1.0);
     }`,
 };
+
+// 极地镜：只在目镜投影出的屏幕区域内重绘一遍晴天场景，镜外保持寒霜天气。
+class ClearLensPass extends Pass {
+  constructor() {
+    super();
+    this.needsSwap = false;
+    this.enabled = false;
+    this.rect = null;
+    this.scene = null;
+    this.camera = null;
+    this.world = null;
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    if (!this.enabled || !this.rect || !this.scene || !this.camera || !this.world) return;
+    const prevAutoClear = renderer.autoClear;
+    const prevScissorTest = renderer.getScissorTest();
+    const prevScissor = renderer.getScissor(new THREE.Vector4());
+    const prevShadowAuto = renderer.shadowMap.autoUpdate;
+    renderer.autoClear = false;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(readBuffer);
+    renderer.setScissorTest(true);
+    renderer.setScissor(this.rect.x, this.rect.y, this.rect.w, this.rect.h);
+    renderer.clearDepth();
+    this.world.setClarity(true, true);
+    renderer.render(this.scene, this.camera);
+    this.world.setClarity(false);
+    renderer.setScissor(prevScissor);
+    renderer.setScissorTest(prevScissorTest);
+    renderer.shadowMap.autoUpdate = prevShadowAuto;
+    renderer.autoClear = prevAutoClear;
+  }
+}
 
 class Game {
   constructor() {
@@ -319,7 +353,8 @@ class Game {
     this.grade = new ShaderPass(GradeShader);
     this.output = new OutputPass();
     this.fxaa = new ShaderPass(FXAAShader);
-    comp.addPass(this.renderPass); comp.addPass(this.lightField); comp.addPass(this.vmPass); comp.addPass(this.bloom); comp.addPass(this.grade); comp.addPass(this.output); comp.addPass(this.fxaa);
+    this.lensPass = new ClearLensPass();
+    comp.addPass(this.renderPass); comp.addPass(this.lensPass); comp.addPass(this.lightField); comp.addPass(this.vmPass); comp.addPass(this.bloom); comp.addPass(this.grade); comp.addPass(this.output); comp.addPass(this.fxaa);
     this.applyQuality();
   }
   onResize() {
@@ -977,6 +1012,38 @@ class Game {
   }
 
   // ---------- 主循环 ----------
+  updateLensPass() {
+    const pass = this.lensPass, pl = this.player;
+    if (!pass) return;
+    pass.enabled = false;
+    if (!this.world?.storm || this.world.clearView) return;
+    if (this.state !== 'play' || this.editingKit || this.playMode === 'spectator') return;
+    if (!pl?.alive || this.paused || this.menu?.overlayOpen || !this.vmPass?.enabled) return;
+    const w = pl.ws?.w;
+    if (!w?.stats?.polar || pl.ws.adsT <= 0.45) return;
+    const lens = w.info?.lens, geo = lens?.geometry?.parameters;
+    if (!geo || !(geo.width > 0) || !(geo.height > 0)) return;
+    lens.updateWorldMatrix(true, false);
+    this.vmCamera.updateMatrixWorld(true);
+    const hw = geo.width / 2, hh = geo.height / 2, v = new THREE.Vector3();
+    let minX = 1, maxX = -1, minY = 1, maxY = -1;
+    for (const [sx, sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
+      v.set(sx * hw, sy * hh, 0).applyMatrix4(lens.matrixWorld).project(this.vmCamera);
+      if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) return;
+      minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x);
+      minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y);
+    }
+    if (maxX <= -1 || minX >= 1 || maxY <= -1 || minY >= 1) return;
+    const cw = window.innerWidth, ch = window.innerHeight;
+    const x = Math.max(0, (minX * 0.5 + 0.5) * cw), y = Math.max(0, (minY * 0.5 + 0.5) * ch);
+    const x2 = Math.min(cw, (maxX * 0.5 + 0.5) * cw), y2 = Math.min(ch, (maxY * 0.5 + 0.5) * ch);
+    if (x2 - x < 2 || y2 - y < 2) return;
+    pass.rect = { x, y, w: x2 - x, h: y2 - y };
+    pass.scene = this.scene;
+    pass.camera = this.camera;
+    pass.world = this.world;
+    pass.enabled = true;
+  }
   frame() {
     const now = performance.now();
     this._pendingFrameDt = Math.min(0.1, (this._pendingFrameDt || 0) + this.clock.getDelta());
@@ -1009,6 +1076,7 @@ class Game {
     this.grade.uniforms.time.value = performance.now() * 0.001;
     if(this.editingKit)this.grade.uniforms.roll.value=0;
     this.lightField.prepare(this);if(this.editingKit)this.lightField.enabled=false;
+    this.updateLensPass();
     this.composer.render(dt);
   }
   update(dt, inp) {
@@ -1057,7 +1125,7 @@ class Game {
       this.hud.prompt(text);
     }
     if (this.world.storm) {
-      const clear = !!(pl?.alive && (this.time < this.mode?.clearUntil || pl.hasPerk('snowSight') || (pl.ws.w?.stats.polar && pl.ws.adsT > 0.45)));
+      const clear = !!(pl?.alive && (this.time < this.mode?.clearUntil || pl.hasPerk('snowSight')));
       if (this.world.clearView !== clear) { this.world.clearView = clear; this.world.setClarity(clear); }
     }
     this.world.update(dt, this.time, this.camera.position);

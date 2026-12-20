@@ -523,7 +523,7 @@ function buildGunInner(weaponId, view, camo, opts) {
     add(bgeo(0.005, 0.04, 0.05), metal, -0.021, sightY + 0.005, oz - 0.01);
     add(bgeo(0.005, 0.04, 0.05), metal, 0.021, sightY + 0.005, oz - 0.01);
     add(bgeo(0.047, 0.005, 0.05), metal, 0, sightY + 0.026, oz - 0.01);
-    add(new THREE.PlaneGeometry(0.036, 0.034), mat('lens'), 0, sightY + 0.004, oz - 0.03);
+    info.lens = add(new THREE.PlaneGeometry(0.036, 0.034), mat('lens'), 0, sightY + 0.004, oz - 0.03);
     // 全息镜的电池仓、亮度按键和调节旋钮
     det(bgeo(0.02, 0.012, 0.03), metal, 0.026, railY + 0.024 + opticLift, oz + 0.005);
     det(cgeo(0.005, 0.005, 0.006, 12), steel, -0.022, railY + 0.024 + opticLift, oz + 0.01, 0, 0, Math.PI / 2);
