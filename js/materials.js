@@ -175,19 +175,24 @@ function macroVariation(shader) {
 function fineSurface(shader){
   shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
     #include <roughnessmap_fragment>
+    float nearby=1.-smoothstep(3.,24.,length(vViewPosition));
+    vec2 fineUV=vec2(0.);
     #if defined(USE_MAP) && defined(USE_ROUGHNESSMAP)
-      vec2 fineUV=mat2(6.56,2.7,-2.7,6.56)*vMapUv;
-      float nearby=1.-smoothstep(3.,24.,length(vViewPosition));
-      float grain=texture2D(roughnessMap,fineUV).g-texture2D(roughnessMap,vRoughnessMapUv).g;
-      roughnessFactor=clamp(roughnessFactor+grain*.42*nearby,.085,1.);
-      vec3 pat=texture2D(map,fineUV).rgb;
-      diffuseColor.rgb*=1.+nearby*clamp((pat-texture2D(map,vMapUv).rgb)*.36,-.19,.19);
+      if(nearby>0.001){
+        fineUV=mat2(6.56,2.7,-2.7,6.56)*vMapUv;
+        float grain=texture2D(roughnessMap,fineUV).g-texture2D(roughnessMap,vRoughnessMapUv).g;
+        roughnessFactor=clamp(roughnessFactor+grain*.42*nearby,.085,1.);
+        vec3 pat=texture2D(map,fineUV).rgb;
+        diffuseColor.rgb*=1.+nearby*clamp((pat-texture2D(map,vMapUv).rgb)*.36,-.19,.19);
+      }
     #endif`);
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
     #if defined(USE_NORMALMAP_TANGENTSPACE) && defined(USE_MAP) && defined(USE_ROUGHNESSMAP)
-      vec2 pores=texture2D(normalMap,fineUV).xy*2.-1.;
-      normal=normalize(normal+tbn*vec3(pores*.26*nearby,0.));
+      if(nearby>0.001){
+        vec2 pores=texture2D(normalMap,fineUV).xy*2.-1.;
+        normal=normalize(normal+tbn*vec3(pores*.26*nearby,0.));
+      }
     #endif`);
 }
 function wetStreet(shader){

@@ -27,7 +27,6 @@ export class HUD {
     this.buildCompass();
     this.fpsStart = null; this.fpsN = 0;
     this._c = {};
-    this._nameT = 0; this._enemyName = ''; this._mmAcc = 1;
   }
   show(v) { this.el.classList.toggle('hidden', !v); }
   buildCompass() {
@@ -48,7 +47,7 @@ export class HUD {
     $('fade').style.opacity = 0; $('flashOverlay').style.opacity = 0; this.flashT = 0;
     $('announce').style.opacity = 0; $('announce').style.transform = 'translate(-50%, -10px)'; $('scorebar').innerHTML = ''; $('streaks').innerHTML = '';
     this.markerEls = {};
-    this._c = {}; this._nameT = 0; this._enemyName = ''; this._mmAcc = 1;
+    this._c = {};
     this.clearDamageNumbers();
   }
   hitmarker(kill, head) {
@@ -315,29 +314,23 @@ export class HUD {
       if (s.speaker) game.audio.beep(1);
     }
     if (this.announceT > 0) { this.announceT -= dt; if (this.announceT <= 0) { const a = $('announce'); a.style.opacity = 0; a.style.transform = 'translate(-50%, -10px)'; } }
-    // 瞄准敌人名称（10Hz 更新即可，避免每帧射线查询）
+    // 瞄准敌人名称
     const en = $('enemyName');
     let name = '';
     if (pl.alive) {
-      this._nameT -= dt;
-      if (this._nameT <= 0) {
-        this._nameT = 0.1;
-        const cam = game.camera;
-        const d = cam.getWorldDirection(_v);
-        let best = 60;
-        const wh = game.world.raycast(cam.position, d, 60);
-        if (wh) best = wh.t;
-        for (const e of game.entities) {
-          if (e === pl || !e.alive || e.team === pl.team || !e.hitTest) continue;
-          const h = e.hitTest(cam.position, d, best);
-          if (h) { name = e.name; best = h.t; }
-        }
-        this._enemyName = name;
-      } else name = this._enemyName;
-    } else { this._nameT = 0; this._enemyName = ''; }
+      const cam = game.camera;
+      const d = cam.getWorldDirection(_v);
+      let best = 60;
+      const wh = game.world.raycast(cam.position, d, 60);
+      if (wh) best = wh.t;
+      for (const e of game.entities) {
+        if (e === pl || !e.alive || e.team === pl.team || !e.hitTest) continue;
+        const h = e.hitTest(cam.position, d, best);
+        if (h) { name = e.name; best = h.t; }
+      }
+    }
     _cText(C, 'enemyName', en, name);
-    this._mmAcc += dt;
-    if (this._mmAcc >= 0.05) { this._mmAcc = 0; this.drawMinimap(); }
+    this.drawMinimap();
     this.updatePings();
     this.updateMarkers();
   }
