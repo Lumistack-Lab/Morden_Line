@@ -316,3 +316,36 @@ test('X1 V: ten rifle profiles join their receivers at both detail levels',()=>{
   assert.equal(profiles.size,10);
  }
 });
+
+test('hard surfaces: planar flanks, separate end normals and a narrow bevel in both LODs',()=>{
+ for(const low of [false,true])for(const id of ['aug','ak','g17','m4']){
+  const {group}=buildGun(id,{under:'vgrip',muzzle:'brake'},'none',{low});
+  for(const name of ['x1-body',...(id==='aug'?['x1-fore','bull-tail']:id==='ak'?['x1-fore','x1-ak','dust-cover']:[])]){
+   const geo=group.getObjectByName(name).geometry;
+   const p=geo.attributes.position,n=geo.attributes.normal,rows=new Map();
+   for(let i=0;i<p.count;i++){
+    const z=p.getZ(i);if(!rows.has(z))rows.set(z,[]);rows.get(z).push(i);
+   }
+   const zs=[...rows.keys()].sort((a,b)=>a-b);
+   for(const z of [zs[0],zs.at(-1)])assert.ok(rows.get(z).filter(i=>Math.abs(n.getZ(i))>.99999).length>=8,id+' '+name+' cap');
+   for(const row of rows.values()){
+    const ys=row.map(i=>p.getY(i)),width=Math.max(...row.map(i=>p.getX(i)));
+    const side=row.filter(i=>p.getX(i)===width&&Math.abs(n.getY(i))<1e-5&&n.getX(i)>.1).map(i=>p.getY(i));
+    assert.ok(Math.max(...side)-Math.min(...side)>.8*(Math.max(...ys)-Math.min(...ys)),id+' '+name+' side');
+   }
+  }
+ }
+});
+
+test('AUG and AKM vent inlays touch the handguard instead of hovering',()=>{
+ for(const id of ['aug','ak']){
+  const {group}=buildGun(id),panel=group.getObjectByName(id==='ak'?'x1-ak':'x1-fore');
+  const vents=group.children.filter(m=>m.geometry?.parameters?.width===.003&&m.geometry.parameters.height===.005&&m.position.x>0&&m.position.z<-.19);
+  assert.ok(vents.length>=5,id);
+  panel.updateWorldMatrix(true,false);
+  for(const vent of vents){
+   const ray=new THREE.Raycaster(vent.localToWorld(new THREE.Vector3(.0015,0,0)),new THREE.Vector3(-1,0,0),0,.0031);
+   assert.ok(ray.intersectObject(panel,false).length,id+' '+vent.position.z);
+  }
+ }
+});

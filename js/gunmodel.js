@@ -412,8 +412,20 @@ function buildGunInner(weaponId, view, camo, opts) {
   }
   if (!low) {
     const cuts=def.type==='smg'?5:def.type==='lmg'?10:7;
-    for(const sign of [-1,1])for(let i=0;i<cuts;i++)
-      det(bgeo(.003,.005,hand/(cuts*1.6)),mat('rubber'),sign*.0286,.048,hz0-hand*(i+.5)/cuts);
+    for(const sign of [-1,1])for(let i=0;i<cuts;i++){
+      // Seat the inlays on the actual flat rather than the old generic radius.
+      const span=hand+.009;
+      let x=.0286,z=hz0-hand*(i+.5)/cuts,angle=0,length=hand/(cuts*1.6);
+      if(weaponId==='aug'){
+        const t=.1+.136*i;
+        x=.021+Math.min(1,Math.max(0,(t-.44)/.31))*.005;
+        if(t>.44&&t<.75)angle=Math.atan2(.005,.31*span);
+        z=hz1-.003+span*t;length=span*.079;
+      }else if(weaponId==='ak'){
+        x=.021;z=hz1-.003+span*(.19+i*.096);length=span*.061;
+      }
+      det(bgeo(.003,.005,length),mat('rubber'),sign*x,.048,z,0,sign*angle,0);
+    }
   }
   // 枪管
   const bz0 = hz1, bz1 = hz1 - barrel;
@@ -753,7 +765,7 @@ function buildGunInner(weaponId, view, camo, opts) {
   if (bullpup) {
     if(['aug','tar21','famas'].includes(weaponId)){
       const tail={
-        aug:[[.055,-.008,.057,.024],[.109,-.013,.065,.027],[.175,-.018,.068,.029],[.232,-.042,.059,.027]],
+        aug:[[.055,-.01,.058,.024],[.091,-.014,.064,.027],[.169,-.014,.064,.027],[.222,-.04,.064,.027],[.232,-.04,.059,.027]],
         tar21:[[.055,-.014,.06,.027],[.116,-.02,.067,.03],[.194,-.025,.074,.032],[.232,-.049,.066,.03]],
         famas:[[.055,-.008,.06,.025],[.12,-.009,.061,.026],[.205,-.015,.063,.027],[.232,-.033,.061,.026]]
       }[weaponId];

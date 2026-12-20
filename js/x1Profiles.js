@@ -5,18 +5,35 @@ const cache=new Map();
 export function loft(stations,roundness,low){
   const key=JSON.stringify([stations,roundness,low]);
   if(cache.has(key))return cache.get(key);
-  const verts=[],uv=[],indices=[],n=low?8:16;
-  const pow=x=>Math.sign(x)*Math.pow(Math.abs(x)<1e-9?0:Math.abs(x),roundness);
-  for(const [z,b,t,w] of stations){
+  const verts=[],uv=[],indices=[];
+  // Only fully round tubes and collars use a shared radial normal. Flat panels,
+  // chamfers and end plates share edge positions but never shading normals.
+  const tube=roundness===1,n=tube&&!low?16:8;
+  function put([x,y,z]){verts.push(x,y,z);uv.push(z*4,(x+y)*4);}
+  function ring([z,b,t,w]){
+    if(tube)return Array.from({length:n},(_,i)=>{
+      const a=i*2*Math.PI/n;return [w*Math.cos(a),(t+b+(t-b)*Math.sin(a))/2,z];
+    });
+    const d=Math.min(w*.16,(t-b)*.085,.00065+.0026*roundness);
+    return [[w,b+d,z],[w,t-d,z],[w-d,t,z],[d-w,t,z],
+      [-w,t-d,z],[-w,b+d,z],[d-w,b,z],[w-d,b,z]];
+  }
+  const rings=stations.map(ring),stride=tube?n:n*2;
+  for(const row of rings){
     const start=verts.length/3;
     for(let i=0;i<n;i++){
-      const a=2*Math.PI*i/n,x=w*pow(Math.cos(a)),y=(t+b+(t-b)*pow(Math.sin(a)))/2;
-      verts.push(x,y,z);uv.push(z*4,(x+y)*4);
-      if(start){const p=start+i,q=start+(i+1)%n;indices.push(p-n,q-n,p,p,q-n,q);}
+      put(row[i]);
+      if(!tube)put(row[(i+1)%n]);
+      if(!start)continue;
+      const a=start+(tube?i:2*i),b=tube?start+(i+1)%n:a+1;
+      indices.push(a-stride,b-stride,a,a,b-stride,b);
     }
   }
-  const last=verts.length/3-n;
-  for(let i=1;i<n-1;i++)indices.push(0,i+1,i,last,last+i,last+i+1);
+  for(const end of [0,1]){
+    const start=verts.length/3;
+    for(const [x,y,z] of end?rings.at(-1):rings[0]){verts.push(x,y,z);uv.push(x*4,y*4);}
+    for(let i=1;i<n-1;i++)indices.push(start,start+i+1-end,start+i+end);
+  }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(verts,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();
   cache.set(key,g);return g;
@@ -43,7 +60,7 @@ export function arcOutline(length,depth,angle,low){
 // Local visual profiles, ordered muzzle to breech. t is a fraction of the
 // existing furniture span; the original rig still owns the sight and muzzle.
 const contours={
-  aug:[.82,[[0,14,52,16],[.09,9,55,19],[.48,6,56,22],[.69,-3,61,26],[1,-11,62,29]]],
+  aug:[.56,[[0,14,50,18],[.045,9,55,21],[.44,9,55,21],[.75,-6,61,26],[1,-9,61,26]]],
   famas:[.41,[[0,5,51,19],[.12,-6,57,25],[.65,-9,59,27],[.83,-5,61,27],[1,-4,63,26]]],
   tar21:[.57,[[0,9,53,19],[.16,-5,59,26],[.56,-17,62,31],[.88,-22,63,32],[1,-15,63,29]]],
   g36c:[.39,[[0,4,50,20],[.09,-3,55,24],[.68,-9,60,29],[.92,-11,61,30],[1,-8,61,28]]],
@@ -64,7 +81,7 @@ const contours={
   m249:[.33,[[0,2,48,21],[.09,-15,52,30],[.22,-21,55,33],[.83,-21,55,33],[.96,-12,56,30],[1,-8,58,26]]],
   pkm:[.8,[[0,14,49,17],[.18,13,52,20],[.72,12,54,21],[.87,4,56,24],[1,-4,60,26]]],
   m4:[.89,[[0,8,53,21],[.07,7,54,22],[.13,5,56,24],[.88,-2,62,30],[.95,0,61,29],[1,5,57,24]]],
-  ak:[.66,[[0,8,42,19],[.06,4,44,22],[.2,-6,45,26],[.45,-9,46,28],[.65,-5,46,27],[.93,1,48,23],[1,3,47,22]]],
+  ak:[.5,[[0,7,40,19],[.06,3,43,23],[.21,-6,43,26],[.76,-6,43,26],[.92,1,43,23],[1,1,43,23]]],
   qbz95:[.57,[[0,9,54,21],[.09,1,59,29],[.25,-3,62,32],[.8,-7,63,33],[.96,-16,63,31],[1,-14,60,28]]],
   hk416:[.28,[[0,4,59,24],[.035,-2,63,28],[.82,-2,63,28],[.91,-5,63,30],[1,-4,63,29]]],
   scarl:[.37,[[0,7,62,21],[.08,-1,67,26],[.18,-3,67,26],[.74,-3,67,26],[.9,-8,67,27],[1,-8,67,27]]],
@@ -127,9 +144,9 @@ export function sculptFore(id,front,rear,p){
       skin([[z(t),.03-r,.03+r,r],[z(t)+.004,.028-r,.032+r,r+.002],[z(t)+.009,.03-r,.03+r,r]],1,furn,'x1-rib');
     }
   }else if(id==='ak'){
-    skin([[z(.03),.035,.057,.015],[z(.16),.032,.067,.02],[z(.8),.033,.067,.02],[z(.9),.037,.06,.016]],.73,furn,name);
+    skin([[z(.03),.038,.052,.016],[z(.13),.037,.064,.021],[z(.81),.037,.064,.021],[z(.9),.037,.058,.017]],.54,furn,name);
     skin([[z(.82),.033,.061,.017],[z(.93),.034,.075,.019],[z(1),.034,.074,.02]],.45,metal,'rear-block');
-    skin([[rear,.026,.07,.02],[rear+.04,.023,.074,.023],[.038,.023,.073,.024],[.07,.026,.059,.019]],.89,body,'dust-cover');
+    skin([[rear,.026,.068,.02],[rear+.018,.023,.073,.023],[.048,.023,.073,.023],[.07,.026,.059,.019]],.5,body,'dust-cover');
   }else if(id==='mp5'){
     skin([[front-.018,.043,.059,.008],[z(.14),.04,.064,.012],[rear+.03,.039,.065,.013]],1,metal,name);
     skin([[rear,.008,.065,.023],[rear+.03,.003,.068,.027],[.055,.004,.067,.027],[.074,.009,.059,.022]],.95,body,'roller-cover');
