@@ -1,3 +1,4 @@
+import {beginTape,finishTape} from './replay.js';
 import {armCapture,recordFrame} from './record.js';
 import {store} from './storage.js';
 import {filteredKit} from './workbench.js';
@@ -560,6 +561,7 @@ class Game {
 
   // ---------- 世界管理 ----------
   clearWorld() {
+    finishTape(this);
     this.take?.stop();
     this.director?.dispose();this.director=null;
     resetOrders(this);
@@ -624,7 +626,7 @@ class Game {
     }
     this.mode.start();
     this.state = 'play'; this.paused = false; this.dead = false; this.ending = false;
-    armCapture(this,kind);
+    beginTape(this,kind);armCapture(this,kind);
     document.getElementById('deathScreen')?.classList.add('hidden');
     document.getElementById('respawnText').textContent = '';
     // 丢掉菜单里按下的键（大写锁定常被顺手按到），否则进场第一帧就会触发蹲下/跳跃
@@ -1096,6 +1098,7 @@ class Game {
     if(this.editingKit)this.grade.uniforms.roll.value=0;
     this.lightField.prepare(this);if(this.editingKit)this.lightField.enabled=false;
     this.updateLensPass();
+    if(this.ending&&this.tape)finishTape(this);
     recordFrame(this,'before',now);
     this.renderScene(dt);
     recordFrame(this,'after',now);
@@ -1165,7 +1168,7 @@ class Game {
     this.shockLevel=Math.max(0,(this.shockLevel||0)-dt*.29);
     // 投掷抛物线（只有拔销待投时才画）
     if (this.throwArc && !this.tacOpen) this.throwArc.update();
-    this.hud.update(dt);
+    this.hud.update(dt);this.tape?.sample();
     if(this.playMode==='spectator'){document.getElementById('crosshair').style.display='none';this.hud.prompt(null);}
   }
   updatePickups(dt, inp) {
