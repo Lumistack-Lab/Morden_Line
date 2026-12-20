@@ -285,3 +285,20 @@ test('X1 III: four independent slide and fore-end profiles at both LODs',()=>{
    return Array.from({length:p.count},(_,i)=>[p.getX(i),p.getY(i)]).join();});assert.equal(new Set(profiles).size,ids.length);
  }
 });
+
+test('X1 IV: six distinct contours and guided top / grip feeds',()=>{
+ for(const low of [true,false]){
+  const sections=new Set();
+  for(const id of ['p90','vector','mp7','svd','m82','m200']){
+   const info=buildGun(id,{},'none',{low}),fore=info.group.getObjectByName('x1-fore');
+   const p=fore.geometry.attributes.position;sections.add(Array.from({length:p.count},(_,i)=>[p.getX(i),p.getY(i)]).join());
+   if(!low&&['p90','vector','mp7'].includes(id)){
+    const arms=buildArms(info,new THREE.MeshStandardMaterial()),w=rigGun({id,info,group:new THREE.Group(),stats:computeStats(id)},arms);
+    const q=reloadSpec(w),r=w.rig;reloadPose({w,reloadSeq:q},(q.out+.41)/2,new THREE.Vector3());
+    assert.ok(Math.abs(r.mag.position.x-r.magHome.x)<.001,id);
+    assert.ok((r.mag.position.y-r.magHome.y)*(id==='p90'?1:-1)>.035,id);
+    resetRig(w);assert.ok(r.mag.position.distanceTo(r.magHome)<1e-6);
+   }
+  }assert.equal(sections.size,6);
+ }
+});

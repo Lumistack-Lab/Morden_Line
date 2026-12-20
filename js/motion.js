@@ -56,7 +56,7 @@ export function rigGun(w,arms){
     wrist:new THREE.Vector3(),cuff:new THREE.Vector3(),rest:parts.map(p=>p.position.clone()),mag,
     magHome:mag?.position.clone(),magAngle:mag?.rotation.clone(),active:false};
   const rig=w.rig,kind=reloadSpec(w).kind;
-  rig.guided=!!w.info.caseGrip||['g17','m1911','m9','eagle'].includes(w.id);
+  rig.guided=!!w.info.caseGrip||['g17','m1911','m9','eagle','p90','mp7','vector'].includes(w.id);
   // Loose round, belt cover, exposed bolt handle and cylinder: separate moving components, not painted frames.
   const prop=(geometry,color,name,parent=w.info.group)=>{
     const m=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color,metalness:.58,roughness:.33}));m.name=name;parent.add(m);return m;
@@ -101,8 +101,8 @@ export function reloadPose(ws,t,pos){
     r.mag.rotation.copy(r.magAngle);r.mag.rotation.x+=pull*q.tilt;r.mag.rotation.z-=pull*.11;
     if(r.guided){
       // Drop along the local grip first. Only swing once the feed is clear.
-      const swing=ease(pull,.68,1),drop=kind==='pistol'?.17:.144;
-      const lean=kind==='pistol'?Math.tan(r.magAngle.x)*drop:0;
+      const swing=ease(pull,.68,1),drop=w.id==='p90'?-.12:kind==='pistol'?.17:.144;
+      const lean=['mp7','vector'].includes(w.id)||kind==='pistol'?Math.tan(r.magAngle.x)*drop:0;
       r.mag.position.copy(r.magHome).add(scratch.set(q.x*swing,-drop*pull,-lean*pull+q.z*swing));
       r.mag.rotation.copy(r.magAngle);r.mag.rotation.x+=swing*q.tilt;r.mag.rotation.z-=swing*.11;
     }
@@ -123,6 +123,8 @@ export function reloadPose(ws,t,pos){
   } else hand.addScaledVector(scratch.set(q.x,q.y,q.z),pull);
   if(r.guided&&!round){
     if(w.info.caseGrip)hand.copy(w.info.caseGrip);
+    else if(w.id==='p90')hand.set(-.031,.003,.074);
+    else if(w.id==='mp7'||w.id==='vector')hand.set(-.024,-.135,0);
     else hand.set(-.028,-.055,0);
     hand.applyEuler(r.mag.rotation).add(r.mag.position).multiply(w.info.group.scale);
   }
