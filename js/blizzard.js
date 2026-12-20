@@ -65,11 +65,12 @@ export function blizzard(w) {
   cloud.frustumCulled = false;
   w.root.add(cloud);
   let clear = false;
-  function setClarity(enabled) {
+  function setClarity(enabled, full = false) {
     clear = !!enabled;
-    geometry.setDrawRange(0, clear ? Math.floor(count * 0.18) : count);
-    material.uniforms.strength.value = clear ? 0.36 : 1;
-    if (fog) fog.density = clear ? 0.012 : density;
+    const strong = clear && !!full;
+    geometry.setDrawRange(0, strong ? 0 : clear ? Math.floor(count * 0.18) : count);
+    material.uniforms.strength.value = strong ? 0 : clear ? 0.36 : 1;
+    if (fog) fog.density = strong ? 0.004 : clear ? 0.012 : density;
   }
   w.animated.push((time, dt) => {
     const gust = Math.sin(time * 0.69) + 0.46 * Math.sin(time * 1.83);

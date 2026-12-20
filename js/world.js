@@ -1186,8 +1186,8 @@ export class World {
     }
   }
 
-  setClarity(enabled) {
-    this.storm?.setClarity(enabled);
+  setClarity(enabled, full = false) {
+    this.storm?.setClarity(enabled, full);
   }
 
   update(dt, t, camPos) {
