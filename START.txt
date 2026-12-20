@@ -1,9 +1,9 @@
-﻿现代战线 / MODERN FRONTLINE 1.3.1 — Windows x64
+﻿现代战线 / MODERN FRONTLINE 1.4.0 — Windows x64
 
 1. 便携包：右键 ZIP → 全部解压，打开解压目录，双击 launch.cmd。不要单独拖出启动器，也不要双击 index.html。
    MSI：安装后从开始菜单打开 Modern Frontline。两者任选其一。Windows x64 包内置 Node.js，不用安装开发工具。
 2. 保留启动窗口。若未自动打开页面，将窗口中 http://localhost:端口 复制到新版 Edge / Chrome。结束时关闭页面，再按 Ctrl+C 停服。
-3. 使用支持 WebGL 2 的显卡和浏览器，开启硬件加速。卡顿时选极低或低画质、减少 AI。若受单位设备策略限制，请联系管理员，不要关闭安全软件。
+3. 使用支持 WebGL 2 的显卡和浏览器，开启硬件加速。卡顿时优先选清晰档，渲染比例 100%、减少 AI。若受单位设备策略限制，请联系管理员，不要关闭安全软件。
 4. 联机：房主先建房，其他人进入联机页选择同一台服务器，或填房主窗口的局域网 IPv4:端口。不要填自己的 localhost。仅在可信网络使用；仅按需允许专用网络防火墙提示。跨网需另配转发。语音推荐各自启动本机版再连接房主。
 5. 更新前关闭旧窗口。存档位于 %LOCALAPPDATA%\Modern-Frontline\Saves；不要把存档发给其他人。GitHub 的 Source code ZIP 不含运行时。
 

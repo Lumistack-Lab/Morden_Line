@@ -89,7 +89,9 @@ function buildGunInner(weaponId, view, camo, opts) {
   // 第一人称/近景用高精度几何，AI、掉落武器和网络玩家用 low 低模
   const SEG = low ? 14 : 18;
   // 只在近景级别添加的小细节（螺钉、销钉、刻槽等）
-  const det = low ? () => null : (...a) => add(...a);
+  const det = low ? () => null : (...args) => {
+    const mesh=add(...args);mesh.userData.fineTrim=true;return mesh;
+  };
   const steel = mat('gunSteel');
   const dark = mat('darkMetal');
 

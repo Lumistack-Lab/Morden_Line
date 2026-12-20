@@ -1,3 +1,4 @@
+import { surfaceTier } from './surfaceTiers.js';
 import { setHorizon } from './horizon.js';
 import { qualityOf } from './quality.js';
 // 世界：几何构建、碰撞、射线、导航网格、光照天空
@@ -101,6 +102,10 @@ export class World {
         }
       }
       if (!this.geoLists.has(m)) this.geoLists.set(m, []);
+      // Thin, non-solid trim only. Keep markings, lamps, traversal and cover.
+      const dims=[w,h,d].sort((a,b)=>a-b);
+      g.userData.trim=opt.collide===false && dims[1]<=.14 && dims[2]<=3.5 &&
+        /^(metal|steel|darkMetal|wood|concreteDark|container)/.test(matName);
       this.geoLists.get(m).push(g);
     }
     if (opt.collide !== false) {
@@ -1061,6 +1066,8 @@ export class World {
   }
   applyLighting(q) {
     if (!this.sun) return;
+    if(this.staticReady)surfaceTier(this,q.surface);
+    this.sun.castShadow=q.id!=='lite';
     const s=this.sun.shadow, sc=s.camera;
     const ss=Math.min(this.game.renderer.capabilities.maxTextureSize,q.shadow);
     if (ss!==s.mapSize.x) {
@@ -1123,17 +1130,21 @@ export class World {
     setHorizon(this);
     for (const [m, list] of this.geoLists) {
       // 移除非索引/索引差异：统一非索引
+      list.sort((a,b)=>Number(!!a.userData.trim)-Number(!!b.userData.trim));
       const geos = list.map(g => g.index ? g.toNonIndexed() : g);
+      const trimCount=geos.reduce((n,g,i)=>n+(list[i].userData.trim?g.attributes.position.count:0),0);
       geos.forEach(g => { if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); });
       const merged = mergeGeometries(geos, false);
       list.forEach(g => g.dispose());
       const mesh = new THREE.Mesh(merged, m);
+      mesh.userData.trimCount=trimCount;
       mesh.castShadow = m !== mat('sand') && m !== mat('snow');
       mesh.receiveShadow = true;
       this.root.add(mesh);
     }
     this.geoLists.clear(); this.staticBoxes.clear();
     this.batchStatic();
+    this.staticReady=true;
     if (this.def.env.blizzard) this.storm = blizzard(this);
     this.buildGrid();
     if(this.def.id==='yard'){
@@ -1168,6 +1179,10 @@ export class World {
       if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
       let e = byMat.get(mesh.material);
       if (!e) { e = { geos: [], cast: false, receive: false }; byMat.set(mesh.material, e); }
+      if(mesh.userData.trimCount){
+        e.trim=[e.count||0,geo.attributes.position.count,mesh.userData.trimCount];
+      }
+      e.count=(e.count||0)+geo.attributes.position.count;
       e.geos.push(geo);
       e.cast = e.cast || mesh.castShadow;
       e.receive = e.receive || mesh.receiveShadow;
@@ -1181,6 +1196,7 @@ export class World {
         continue;
       }
       const mesh = new THREE.Mesh(merged, material);
+      mesh.userData.trim=e.trim;
       mesh.castShadow = e.cast; mesh.receiveShadow = e.receive;
       this.root.add(mesh);
     }
@@ -1213,8 +1229,9 @@ export class World {
     }
     if (this.sun && camPos) {
       if (this.skyMesh) this.skyMesh.position.copy(camPos);
-      if (t>=this.nextLights) { this.nextLights=t+.25; this.selectLights(camPos); }
+      if (this.lightBudget && t>=this.nextLights) { this.nextLights=t+.25; this.selectLights(camPos); }
       // 按光源的投影平面锁定阴影纹素，避免旧版每四米跳一次。
+      if(!this.sun.castShadow)return;
       if(this.sun.shadow.autoUpdate || this.shadowTick++%this.shadowInterval===0 || this.sun.target.position.distanceToSquared(camPos)>36) {
       this.sun.shadow.needsUpdate=true;
       const p=this.shadowFocus.copy(camPos), step=this.shadowStep;

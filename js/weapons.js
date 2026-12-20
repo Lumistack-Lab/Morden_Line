@@ -114,6 +114,7 @@ export class WeaponSystem {
     const att=normalizeKit(cfg.id,cfg.att);
     const stats = computeStats(cfg.id, att);
     const info = buildGun(cfg.id, att, cfg.camo || 'none', { noShadow: true });
+    if(this.game.quality?.id==='lite')info.group.traverse(o=>{if(o.userData.fineTrim)o.visible=false;});
     const sleeve = mat(this.game.playerSleeve || 'fab_ally');
     const arms = buildArms(info, sleeve);
     const g = new THREE.Group();

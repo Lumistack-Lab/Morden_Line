@@ -140,7 +140,7 @@ const GradeShader = {
       // 线性空间肩部压缩，保留彩色光源色相，暗部降低随机颗粒。
       float peak=max(max(c.r,c.g),c.b);
       if (peak>2.0) c*=(2.0+3.0*(1.0-exp(-(peak-2.0)/3.0)))/peak;
-      c += (n - 0.5) * 0.002 * smoothstep(.01,.16,l);
+      // No film grain in normal vision. NVG and thermal retain sensor noise.
       gl_FragColor = vec4(max(c, 0.0), 1.0);
     }`,
 };
@@ -183,7 +183,7 @@ class Game {
     const storedSettings = readJSON('mf_settings', null);
     const hasStoredSettings = !!storedSettings && typeof storedSettings === 'object';
     const browserLang = hasStoredSettings ? 'zh' : (/^zh\b/i.test(navigator.language || '') ? 'zh' : 'en');
-    this.settings = Object.assign({ sens: 1.0, toggleAim: false, quiet:false, adsSens: 0.9, fov: 78, quality: 'high', volume: 0.8, voice: true, invertY: false, showFps: true, damageNumbers: true, renderScale: 1, frameLimit: 0, buttonScale: 1, weaponNamesFull: false, crosshairSize: 9, crosshairGap: 4, crosshairThickness: 2, crosshairColor: '#ffffff', language: browserLang, binds: { ...DEFAULT_BINDS } }, storedSettings && typeof storedSettings === 'object' ? storedSettings : {});
+    this.settings = Object.assign({ sens: 1.0, toggleAim: false, quiet:false, adsSens: 0.9, fov: 78, quality: 'medium', volume: 0.8, voice: true, invertY: false, showFps: true, damageNumbers: true, renderScale: 1, frameLimit: 0, buttonScale: 1, weaponNamesFull: false, crosshairSize: 9, crosshairGap: 4, crosshairThickness: 2, crosshairColor: '#ffffff', language: browserLang, binds: { ...DEFAULT_BINDS } }, storedSettings && typeof storedSettings === 'object' ? storedSettings : {});
     setLang(this.settings.language === 'en' ? 'en' : 'zh');
     this.settings.renderScale = Math.max(0.5, Math.min(1, Number(this.settings.renderScale) || 1));
     this.settings.buttonScale = Math.max(0.75, Math.min(1.25, Number(this.settings.buttonScale) || 1));
@@ -385,13 +385,14 @@ class Game {
     tuneMaterials(q,this.renderer.capabilities.getMaxAnisotropy());
     this.quality=q;this.lightField.configure(q,this.world);
     this.renderer.shadowMap.enabled = q.id !== 'lite';
-    this.fxaa.enabled=q.id!=='lite';
+    this.fxaa.enabled=true;
     this.effects.setBudget(q);
     this.bloom.enabled=q.bloom>0;
     this.bloom.threshold=this.world?.def.id==='airfield'?1.62:1.15;
     this.bloom.strength=q.bloom*(this.world?.def.id==='airfield' ? .55 : 1);
     this.bloom.radius=q.reflections ? .47 : .31;
     this.world?.applyLighting(q);
+    this.vmScene?.traverse(o=>{if(o.userData.fineTrim)o.visible=q.id!=='lite';});
     this.onResize();
   }
 
@@ -1082,6 +1083,12 @@ class Game {
     if(this.editingKit)this.grade.uniforms.roll.value=0;
     this.lightField.prepare(this);if(this.editingKit)this.lightField.enabled=false;
     this.updateLensPass();
+    this.renderScene(dt);
+  }
+  renderScene(dt) {
+    const fx=this.grade.uniforms;
+    this.grade.enabled=this.quality.id!=='lite'||fx.nvg.value>0||fx.thermal.value>0||fx.hurt.value>0||
+      fx.wp.value>0||fx.shock.value>0||Math.abs(fx.roll.value)>.00001;
     this.composer.render(dt);
   }
   update(dt, inp) {
