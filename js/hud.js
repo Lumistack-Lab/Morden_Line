@@ -7,7 +7,8 @@ import { KILLSTREAKS } from './data.js';
 import { fmtTime, clamp } from './util.js';
 import { t } from './i18n.js';
 
-const $ = id => document.getElementById(id);
+const _els = {};
+const $ = id => _els[id] ??= document.getElementById(id);
 const _v = new THREE.Vector3();
 const _cText = (c, k, el, v) => { if (c[k] !== v) { c[k] = v; el.textContent = v; } };
 const _cClass = (c, k, el, cls, on) => { if (c[k] !== on) { c[k] = on; el.classList.toggle(cls, on); } };
@@ -27,6 +28,9 @@ export class HUD {
     this.buildCompass();
     this.fpsStart = null; this.fpsN = 0;
     this._c = {};
+    const pin = $('pinTimer'), sc = $('scope');
+    this._pin = pin; this._pinTxt = pin.firstElementChild; this._pinB = pin.querySelector('b'); this._pinBar = pin.lastElementChild;
+    this._scope = sc; this._awpPower = sc.querySelector('.awpPower');
   }
   show(v) { this.el.classList.toggle('hidden', !v); }
   buildCompass() {
@@ -224,17 +228,17 @@ export class HUD {
       _cStyle(C, 'ch_l2', cs[2], 'left', (-px - length) + 'px');
       _cStyle(C, 'ch_l3', cs[3], 'left', px + 'px');
     }
-    const pin=$('pinTimer'),gr=ws.grenade;
+    const pin=this._pin,gr=ws.grenade;
     _cClass(C, 'pin_hidden', pin, 'hidden', !(gr && pl.alive && ws.state==='cook'));
     if(gr && ws.state==='cook'){
       const countdown=gr.type==='frag'&&ws.cooking;
-      _cText(C, 'pin_txt', pin.firstElementChild, countdown ? (game.throwArc?.hasBlast?'空爆 · 松开投掷':'松开投掷') : gr.type==='frag'?'按住鼠标拔销 · 松开投掷':'左键高抛 · 右键低抛');
-      _cText(C, 'pin_b', pin.querySelector('b'), countdown?`${gr.fuse.toFixed(2)} s`:'');
-      _cStyle(C, 'pin_bar', pin.lastElementChild, 'transform', `scaleX(${countdown ? gr.fuse/3:1})`);
+      _cText(C, 'pin_txt', this._pinTxt, countdown ? (game.throwArc?.hasBlast?'空爆 · 松开投掷':'松开投掷') : gr.type==='frag'?'按住鼠标拔销 · 松开投掷':'左键高抛 · 右键低抛');
+      _cText(C, 'pin_b', this._pinB, countdown?`${gr.fuse.toFixed(2)} s`:'');
+      _cStyle(C, 'pin_bar', this._pinBar, 'transform', `scaleX(${countdown ? gr.fuse/3:1})`);
       _cClass(C, 'pin_imm', pin, 'imminent', !!countdown&&gr.fuse<1);
     }
     // 瞄准镜
-    const sc = $('scope');
+    const sc = this._scope;
     if (scoped) {
       if (C.scopeCls !== scoped || C.scopeHidden) {
         sc.classList.remove('hidden'); sc.className = scoped;
@@ -243,7 +247,7 @@ export class HUD {
       }
     } else if (!C.scopeHidden) { sc.classList.add('hidden'); C.scopeHidden = true; }
     const awp=ws.factoryScope&&scoped==='sniper';
-    if(awp)_cText(C,'awpPow',sc.querySelector('.awpPower'),`极夜  /  ${ws.zoomPower.toFixed(1)}×`);
+    if(awp)_cText(C,'awpPow',this._awpPower,`极夜  /  ${ws.zoomPower.toFixed(1)}×`);
     _cClass(C, 'scope_glass', sc, 'heavyGlass', !!awp);
     _cClass(C, 'scope_steady', sc, 'unsteady', !!(awp&&ws.currentSpread()>.045));
     _cClass(C, 'awp_conf', $('hitmarker'), 'awpConfirmed', game.awpMark>game.time);

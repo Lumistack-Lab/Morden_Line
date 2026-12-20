@@ -77,15 +77,16 @@ export function rain(scene,world,tier){
    }
   }
  }
- const scale=new T.Vector3();
+ const scale=new T.Vector3(),dropR=new Float32Array(3900),dropE=new Float32Array(3900),splashMeshes=[];
  for(let i=0;i<3900;i++){
-
   const r=i%3===0?10:27;
   const j=i*6,exposure=.024+.009*(i%7)/6;
+  dropR[i]=r;dropE[i]=exposure;
   pos[j]=(rng()*2-1)*r;pos[j+1]=rng()*25;pos[j+2]=(rng()*2-1)*r;
   // Paused frames may draw the expanded range before the first simulation tick.
   pos[j+3]=pos[j]+.65*exposure;pos[j+4]=pos[j+1]-22*exposure;pos[j+5]=pos[j+2];
  }
+ splashMeshes.push(rings,jets,runoff,drips);
  function step(dt,c){
   if(!(dt>0))return;
   let dx=c.x-(lastX??c.x),dz=c.z-(lastZ??c.z);lastX=c.x;lastZ=c.z;
@@ -93,10 +94,10 @@ export function rain(scene,world,tier){
   const s=1-Math.exp(-dt*16);vx+=s*(T.MathUtils.clamp(dx/dt,-16,16)-vx);vz+=s*(T.MathUtils.clamp(dz/dt,-16,16)-vz);
   obj.position.set(c.x,0,c.z);streams(c,dt);
   for(let i=0;i<N;i++){
-   const j=i*6,r=i%3===0?10:27,exposure=.024+.009*(i%7)/6;
+   const j=i*6,r=dropR[i],exposure=dropE[i];
    let x=pos[j]+dt*.65-dx,z=pos[j+2]-dz,y=pos[j+1]-22*exposure-dt*22;
-   if(Math.abs(x)>r)x-=Math.sign(x)*2*r;
-   if(Math.abs(z)>r)z-=Math.sign(z)*2*r;
+   if(x>r)x-=2*r;else if(x<-r)x+=2*r;
+   if(z>r)z-=2*r;else if(z<-r)z+=2*r;
    if(y<=0){
     if(x*x+z*z<100){
      const X=c.x+x+(.65-vx)*exposure,Z=c.z+z-vz*exposure,h=world.groundHeight(X,Z,100,.025,0);
@@ -134,7 +135,7 @@ export function rain(scene,world,tier){
    }
    hit.age+=dt;
   }
-  for(const a of [rings,jets,runoff,drips]){a.instanceMatrix.needsUpdate=true;if(a.instanceColor)a.instanceColor.needsUpdate=true;}
+  for(const a of splashMeshes){a.instanceMatrix.needsUpdate=true;if(a.instanceColor)a.instanceColor.needsUpdate=true;}
  }
  function dispose(){for(const a of all){scene.remove(a);a.geometry.dispose();a.material.dispose();a.dispose?.();}}
  return {kind:'rain',get tier(){return tier},get N(){return N},step,budget,splash,dispose,obj,pos,rings,jets,drips,runoff};

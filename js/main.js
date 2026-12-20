@@ -584,7 +584,7 @@ class Game {
     this.shockLevel=this.waveTilt=this.grade.uniforms.shock.value=this.grade.uniforms.roll.value=0;
     if (this.throwArc) this.throwArc.hide();
     this.grade.uniforms.nvg.value = 0; this.grade.uniforms.thermal.value = 0; this.grade.uniforms.wp.value = 0;
-    this.nvg = false;document.getElementById('nvgFrame').classList.add('hidden');
+    this.nvg = false;this._nvgHidden = true;(this._nvgEl || (this._nvgEl = document.getElementById('nvgFrame'))).classList.add('hidden');
   }
   loadMap(id) {
     const def = MAPS[id];
@@ -1136,7 +1136,11 @@ class Game {
         this.audio.tone(this.nvg ? 2400 : 1600, 0.15, 0.1, 'sine', null, this.nvg ? 1.5 : 0.6);
       }
       this.grade.uniforms.nvg.value = this.nvg && pl.alive && this.scopeState!=='thermal' ? 1 : 0;
-      document.getElementById('nvgFrame').classList.toggle('hidden', !(this.nvg && pl.alive && this.scopeState!=='thermal'));
+      const nvgHide = !(this.nvg && pl.alive && this.scopeState!=='thermal');
+      if (this._nvgHidden !== nvgHide) {
+        this._nvgHidden = nvgHide;
+        (this._nvgEl || (this._nvgEl = document.getElementById('nvgFrame'))).classList.toggle('hidden', nvgHide);
+      }
       this.renderer.toneMappingExposure = this.world.env.exposure ?? 1;
       this.setThermal(this.scopeState === 'thermal');
       this.grade.uniforms.hurt.value = pl.alive ? Math.max(0, 1 - pl.hp / pl.maxHp - 0.2) : 0.8;
