@@ -14,7 +14,6 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { qualityOf, pixelRatio } from './quality.js';
 import { initTextures, mat, tuneMaterials } from './materials.js';
@@ -101,12 +100,21 @@ function sanitizeProfile(p) {
   return p;
 }
 
+// 调色与输出合并为一个全屏通道：线性调色后直接做 ACES 色调映射与 sRGB 转换，
+// 省去中间缓冲往返；普通视野在 lite 档仅执行输出转换（gradeOn=0）。
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, roll: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, roll: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, gradeOn: { value: 1 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, nvg, thermal, hurt, vig, shock, roll, wp; uniform vec2 res; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, nvg, thermal, hurt, vig, shock, roll, wp, gradeOn; uniform vec2 res; varying vec2 vUv;
+    #include <tonemapping_pars_fragment>
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
+      if (gradeOn < 0.5) {
+        vec3 c = texture2D(tDiffuse, vUv).rgb;
+        c = ACESFilmicToneMapping(c);
+        gl_FragColor = sRGBTransferOETF(vec4(c, 1.0));
+        return;
+      }
       vec2 uv=vUv;
       if(abs(roll)>.00001){
         vec2 k=vec2(res.x/max(res.y,1.),1.);
@@ -148,7 +156,8 @@ const GradeShader = {
       float peak=max(max(c.r,c.g),c.b);
       if (peak>2.0) c*=(2.0+3.0*(1.0-exp(-(peak-2.0)/3.0)))/peak;
       // No film grain in normal vision. NVG and thermal retain sensor noise.
-      gl_FragColor = vec4(max(c, 0.0), 1.0);
+      c = ACESFilmicToneMapping(max(c, 0.0));
+      gl_FragColor = sRGBTransferOETF(vec4(c, 1.0));
     }`,
 };
 
@@ -372,10 +381,10 @@ class Game {
     this.vmPass.clear = false; this.vmPass.clearDepth = true;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.35, 0.5, 0.92);
     this.grade = new ShaderPass(GradeShader);
-    this.output = new OutputPass();
+    this.grade.material.toneMapped = false; // 着色器内自行执行 ACES 与 sRGB 输出转换
     this.fxaa = new ShaderPass(FXAAShader);
     this.lensPass = new ClearLensPass();
-    comp.addPass(this.renderPass); comp.addPass(this.lensPass); comp.addPass(this.lightField); comp.addPass(this.vmPass); comp.addPass(this.bloom); comp.addPass(this.grade); comp.addPass(this.output); comp.addPass(this.fxaa);
+    comp.addPass(this.renderPass); comp.addPass(this.lensPass); comp.addPass(this.lightField); comp.addPass(this.vmPass); comp.addPass(this.bloom); comp.addPass(this.grade); comp.addPass(this.fxaa);
     this.applyQuality();
   }
   onResize() {
@@ -1120,8 +1129,8 @@ class Game {
   }
   renderScene(dt) {
     const fx=this.grade.uniforms;
-    this.grade.enabled=this.quality.id!=='lite'||fx.nvg.value>0||fx.thermal.value>0||fx.hurt.value>0||
-      fx.wp.value>0||fx.shock.value>0||Math.abs(fx.roll.value)>.00001;
+    fx.gradeOn.value=this.quality.id!=='lite'||fx.nvg.value>0||fx.thermal.value>0||fx.hurt.value>0||
+      fx.wp.value>0||fx.shock.value>0||Math.abs(fx.roll.value)>.00001 ? 1 : 0;
     this.composer.render(dt);
   }
   update(dt, inp) {
