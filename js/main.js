@@ -664,7 +664,14 @@ class Game {
     this.time = 0;
     this.hud.show(true);
     // 预热编译
-    this.renderer.compile(this.scene, this.camera);
+    // Match the composer's linear offscreen target, including the separate gun pass.
+    const r = this.renderer, target = r.getRenderTarget();
+    try {
+      this.effects.prepareCombat();
+      r.setRenderTarget(this.composer.readBuffer);
+      r.compile(this.scene, this.camera);
+      r.compile(this.vmScene, this.vmCamera);
+    } finally { r.setRenderTarget(target); }
     this.menu.hide();
     document.getElementById('clickToPlay').classList.remove('hidden');
     this.lock();

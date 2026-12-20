@@ -27,7 +27,7 @@ export class Player {
     this.vel = new THREE.Vector3();
     this.yaw = opts.yaw || 0; this.pitch = 0;
     this.maxHp = 100; this.hp = 100; this.alive = true;
-    this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sprinting = false; this.sprintFov = 0; this.sliding = false; this.slideT = 0; this.slideCooldown = 0;
+    this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sprinting = false; this.sprintFov = 0; this.sliding = false; this.slideT = 0; this.slideCooldown = 0; this.slideBuffer = 0;
     // 本地视角：默认第一人称，按视角键（默认 P）切换到第三人称。
     this.thirdPerson = false;
     this.avatar = null; this.avatarBlade = null; this._avatarKey = ''; this._avatarAnim = null; this._deathFall = null;
@@ -75,7 +75,7 @@ export class Player {
   respawn(pos, yaw) {
     if (this.mounted) this.game.mode?.stations?.leave(this);
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0;
-    this.hp = this.maxHp; this.alive = true; this.dmgT = 99; this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sliding = false; this.slideCooldown = 0;
+    this.hp = this.maxHp; this.alive = true; this.dmgT = 99; this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sliding = false; this.slideCooldown = 0; this.slideBuffer = 0;
     this._deathFall = null;
     if (this._avatarAnim) { Object.assign(this._avatarAnim, { dead: false, deadT: 0, fall: null }); }
     if (this.avatar) { this.avatar.falling = null; this.avatar.posed = false; this.avatar.root.visible = false; }
@@ -380,16 +380,24 @@ export class Player {
       this.prone = this.crouching = true;
     }
     this.proneT = damp(this.proneT, this.prone ? 1 : 0, 12, dt);
-    if (input.crouchPressed) {
-      if (this.sprinting && !this.sliding && !(this.slideCooldown > 0) && Math.hypot(this.vel.x, this.vel.z) > 4.5) {
-        this.slideYaw = previousYaw; this.slideTurn = 0;
-        this.sliding = true; this.slideT = SLIDE_DURATION; this.crouching = true; this.sprinting = false;
-        this.slideCooldown = SLIDE_DURATION + SLIDE_INTERVAL;
-        const f = new THREE.Vector3(this.vel.x, 0, this.vel.z).normalize();
-        const launch = Math.max(10.8, Math.hypot(this.vel.x, this.vel.z) * 1.18);
-        this.vel.x = f.x * launch; this.vel.z = f.z * launch;
-        game.audio.click(500, 0.3, 0.3);
-      } else this.crouching = !this.crouching;
+    // 移动输入
+    const fx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const fz = (input.fwd ? 1 : 0) - (input.back ? 1 : 0);
+    this.sprintLock = (this.sprintLock || 0) - dt;
+    const wantSprint = !this.prone && input.sprint && fz > 0 && this.sprintLock <= 0 && ws.adsT < 0.3 && !this.sliding && !input.fire && !input.ads;
+    const lowRoof = (this.crouching || this.crouchT > .1) && world.ceilingHeight(this.pos.x,this.pos.z,this.pos.y,this.radius) < this.pos.y + 1.85;
+    // Buffer a single tap through acceleration, landing or the last part of cooldown.
+    this.slideBuffer = wantSprint && !lowRoof ? (input.crouchPressed ? .22 : Math.max(0,(this.slideBuffer || 0)-dt)) : 0;
+    if (input.crouchPressed && !wantSprint && !this.sliding) this.crouching = !this.crouching;
+    if (this.slideBuffer > 0 && this.onGround && !this.slideCooldown && Math.hypot(this.vel.x,this.vel.z) >= 1.8) {
+      this.slideBuffer = 0;
+      this.slideYaw = previousYaw; this.slideTurn = 0;
+      this.sliding = true; this.slideT = SLIDE_DURATION; this.crouching = true; this.sprinting = false;
+      this.slideCooldown = SLIDE_DURATION + SLIDE_INTERVAL;
+      const f = new THREE.Vector3(this.vel.x, 0, this.vel.z).normalize();
+      const launch = Math.max(10.8, Math.hypot(this.vel.x, this.vel.z) * 1.18);
+      this.vel.x = f.x * launch; this.vel.z = f.z * launch;
+      game.audio.click(500, 0.3, 0.3);
     }
     if (this.sliding) {
       this.slideT -= dt;
@@ -398,13 +406,8 @@ export class Player {
         if (!this.prone) this.crouching = false;
       }
     }
-    // 移动输入
-    const fx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    const fz = (input.fwd ? 1 : 0) - (input.back ? 1 : 0);
-    this.sprintLock = (this.sprintLock || 0) - dt;
-    const wantSprint = !this.prone && input.sprint && fz > 0 && this.sprintLock <= 0 && ws.adsT < 0.3 && !this.sliding && !input.fire && !input.ads;
-    if (wantSprint && !this.sprinting) { this.sprinting = true; this.crouching = false; }
-    if (!wantSprint) this.sprinting = false;
+    this.sprinting = wantSprint && !this.sliding && !lowRoof;
+    if (this.sprinting) this.crouching = false;
     // 头顶空间检查（蹲伏时不能站起）
     if (!this.crouching && this.crouchT > 0.1) {
       const c = world.ceilingHeight(this.pos.x, this.pos.z, this.pos.y, this.radius);

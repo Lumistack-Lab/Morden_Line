@@ -20,6 +20,7 @@ export class Debris {
     if (!limit || this.mesh) return;
     const mesh=this.mesh=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),
       new THREE.MeshStandardMaterial({roughness:.77,metalness:.18}),limit);
+    mesh.setColorAt(0,this.tint); // Compile the actual per-instance colour variant before the first hit.
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.count=0; mesh.frustumCulled=false; mesh.visible=false; mesh.receiveShadow=true;
     this.game.scene.add(mesh);

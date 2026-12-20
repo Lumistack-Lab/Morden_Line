@@ -12,12 +12,100 @@ export function selectSpeaker(voices,bank='field',lang=getLang()) {
   const score=v=>12*names.test(v.name)+6*/natural|neural|premium|自然|enhanced/i.test(v.name)+3*/cn|hans/i.test(v.lang)+Number(!!v.localService);
   return zh.sort((a,b)=>score(b)-score(a))[0];
 }
-// WebAudio 程序化音效
+// CS2 音效采样包：由 CS2（Counter-Strike 2）游戏 pak01 中原始的武器开火、换弹、刀与手雷音效资源
+// 导出并转为 OGG Vorbis，放在 sfx/cs2/。SHOT_BANK 的键名与 shot() 的 type 对应：
+//   loud = 常规开火采样，quiet = 消音开火采样，gain = 相对音量。
+// 采样尚未载入或载入失败（离线、不支持 OGG 解码的浏览器）时，shot() 自动退回下面的程序化合成枪声。
+const SHOT_BANK = {
+  rifle:        { loud: ['m4a1_01', 'm4a1_02', 'm4a1_03', 'm4a1_04'], quiet: ['m4a1_silencer_01'], gain: 0.9 },   // M4A4 / M4A1-S
+  rifle_heavy:  { loud: ['ak47_01', 'ak47_02', 'ak47_03', 'ak47_04'], gain: 0.95 },                              // AK-47
+  smg:          { loud: ['mp9_01', 'mp9_02', 'mp9_03', 'mp9_04'], gain: 0.75 },                                  // MP9
+  lmg:          { loud: ['negev_01', 'negev_02', 'm249_01', 'm249_02'], gain: 0.95 },                            // Negev / M249
+  awp:          { loud: ['awp_01', 'awp_02'], gain: 1.0 },                                                       // AWP
+  sniper:       { loud: ['ssg08_01', 'g3sg1_01'], gain: 1.0 },                                                   // SSG 08 / G3SG1
+  shotgun:      { loud: ['xm1014_01', 'nova_01'], gain: 1.0 },                                                   // XM1014 / Nova
+  pistol:       { loud: ['glock_01', 'glock_02', 'hkp2000_01', 'p250_01'], quiet: ['usp_01', 'usp_02', 'usp_03'], gain: 0.8 }, // Glock-18 / P2000 / P250，消音为 USP-S
+  pistol_heavy: { loud: ['deagle_01', 'deagle_02'], gain: 0.95 },                                                // Desert Eagle
+  turret:       { loud: ['m249_01', 'm249_02'], gain: 0.85 },                                                    // 哨戒机枪 / 武装直升机
+  // —— 以下键与武器 id 同名：游戏里与 CS2 同款（或同族）的枪改用这把枪自己的 CS2 开火采样 ——
+  // 其余没在 CS2 里出现的枪（AK-74M、M16A4、G36C、HK416、M1911 等）继续用上面的通用枪型采样。
+  aug:          { loud: ['aug_01', 'aug_02', 'aug_03', 'aug_04'], gain: 0.9 },          // Steyr AUG A3 ↔ CS2 AUG
+  famas:        { loud: ['famas_01', 'famas_02', 'famas_03'], gain: 0.9 },              // FAMAS F1 ↔ CS2 FAMAS
+  sg550:        { loud: ['sg556_01', 'sg556_02', 'sg556_03', 'sg556_04'], gain: 0.9 },  // SIG SG 550 ↔ CS2 SG 553
+  ace22:        { loud: ['galil_01', 'galil_02', 'galil_03', 'galil_04'], gain: 0.9 },  // IWI Galil ACE N22 ↔ CS2 Galil AR
+  mp5:          { loud: ['mp5_01'], gain: 0.95 },                                       // HK MP5A3 ↔ CS2 MP5-SD
+  mp7:          { loud: ['mp7_01', 'mp7_02', 'mp7_03', 'mp7_04'], gain: 0.85 },         // HK MP7A2 ↔ CS2 MP7
+  p90:          { loud: ['p90_01', 'p90_02'], gain: 0.85 },                             // FN P90 ↔ CS2 P90
+  ump:          { loud: ['ump45_02'], gain: 0.9 },                                      // HK UMP45 ↔ CS2 UMP-45
+  bison:        { loud: ['bizon_01', 'bizon_02'], gain: 0.85 },                         // PP-19 Bizon ↔ CS2 PP-Bizon
+  mac10:        { loud: ['mac10_01', 'mac10_02'], gain: 0.85 },                         // Ingram MAC-10 ↔ CS2 MAC-10
+  fn57:         { loud: ['fiveseven_01'], gain: 0.85 },                                 // FN Five-seveN ↔ CS2 Five-SeveN
+  cz75:         { loud: ['cz75_01', 'cz75_02', 'cz75_03'], gain: 0.85 },                // CZ 75 SP-01 ↔ CS2 CZ75-Auto
+  benelli:      { loud: ['xm1014_01'], gain: 0.95 },                                    // Benelli M4 ↔ CS2 XM1014（美军编号 M1014）
+  ssg08:        { loud: ['ssg08_01'], gain: 1.0 },                                      // Steyr SSG 08 ↔ CS2 SSG 08（不再混入 G3SG1）
+  m249:         { loud: ['m249_01', 'm249_02', 'm249_03'], gain: 0.95 },                // M249 SAW ↔ CS2 M249（不再混入 Negev）
+};
+SHOT_BANK.m4 = SHOT_BANK.rifle; // 联机同步的默认枪声类型
+const SHOT_DIR = 'sfx/cs2/';
+
+// 各枪的 CS2 换弹/拉栓采样，键为游戏内武器 id（与 SHOT_BANK 的武器键一致）。
+// 阶段对应游戏里的 audio.reload(stage, id)：out=退弹匣/开仓，in=装填，bolt=拉栓上膛，shell=霰弹逐发装填（每次随机一条）。
+// 同一阶段的数组按顺序连播；某阶段缺采样或未载入时，该阶段自动回落原来的合成提示音。
+// 只有 16 把与 CS2 同款或同族的枪（含大狙 AWP）配了换弹包；Glock 18、M4A1、AKM、MP9、沙鹰等上一轮已经对上 CS2 枪声的
+// 武器保持原样没有再加，与 CS2 不同源的枪（AK-74M、M16A4、G36C、HK416、M1911 等）则不加，继续用原来的合成换弹音。
+const RELOAD_BANK = {
+  awp:     { out: ['awp_clipout'], in: ['awp_clipin', 'awp_cliphit'], bolt: ['awp_boltback', 'awp_boltforward'], gain: 0.9 },
+  ssg08:   { out: ['ssg08_clipout'], in: ['ssg08_clipin', 'ssg08_cliphit'], bolt: ['ssg08_boltback', 'ssg08_boltforward'], gain: 0.85 },
+  aug:     { out: ['aug_clipout'], in: ['aug_clipin', 'aug_cliphit'], bolt: ['aug_boltpull', 'aug_boltrelease'], gain: 0.85 },
+  famas:   { out: ['famas_clipout'], in: ['famas_clipin', 'famas_cliphit'], bolt: ['famas_boltback', 'famas_boltforward'], gain: 0.85 },
+  sg550:   { out: ['sg556_clipout'], in: ['sg556_clipin', 'sg556_cliphit'], bolt: ['sg556_boltback', 'sg556_boltforward'], gain: 0.85 },
+  ace22:   { out: ['galil_clipout'], in: ['galil_clipin'], bolt: ['galil_boltback', 'galil_boltforward'], gain: 0.85 },
+  mp5:     { out: ['mp5_clipout'], in: ['mp5_clipin'], bolt: ['mp5_slideback', 'mp5_slideforward'], gain: 0.8 },
+  mp7:     { out: ['mp7_clipout'], in: ['mp7_clipin'], bolt: ['mp7_slideback', 'mp7_slideforward'], gain: 0.8 },
+  p90:     { out: ['p90_clipout', 'p90_cliprelease'], in: ['p90_clipin', 'p90_cliphit'], bolt: ['p90_boltback', 'p90_boltforward'], gain: 0.8 },
+  ump:     { out: ['ump45_clipout'], in: ['ump45_clipin'], bolt: ['ump45_boltback', 'ump45_boltforward'], gain: 0.8 },
+  bison:   { out: ['bizon_clipout'], in: ['bizon_clipin'], bolt: ['bizon_boltback', 'bizon_boltforward'], gain: 0.8 },
+  mac10:   { out: ['mac10_clipout'], in: ['mac10_clipin'], bolt: ['mac10_boltback', 'mac10_boltforward'], gain: 0.8 },
+  fn57:    { out: ['fiveseven_clipout'], in: ['fiveseven_clipin', 'fiveseven_clipin_02'], bolt: ['fiveseven_slideback', 'fiveseven_sliderelease'], gain: 0.8 },
+  cz75:    { in: ['cz75_clipin_01'], bolt: ['cz75_addammo_01'], gain: 0.8 },  // CS2 的 CZ75-Auto 只带了装填/补弹采样，退匣阶段回落合成音
+  benelli: { shell: ['xm1014_insertshell_01', 'xm1014_insertshell_02', 'xm1014_insertshell_03'], bolt: ['xm1014_catch_03'], gain: 0.85 },
+  m249:    { out: ['m249_boxout'], in: ['m249_boxin', 'm249_chain'], bolt: ['m249_coverup', 'm249_coverdown', 'm249_pump'], gain: 0.85 },
+};
+
+// 刀与手雷的 CS2 采样（键 → 随机抽取的文件名列表；未载入时各方法回落原来的合成音）
+const FX_BANK = {
+  knifeLightSwing: ['knife_swish_light_01', 'knife_swish_light_02', 'knife_swish_light_03', 'knife_swish_light_04', 'knife_swish_light_05', 'knife_slash1', 'knife_slash2'],
+  knifeHeavySwing: ['knife_swish_heavy_01', 'knife_swish_heavy_02', 'knife_swish_heavy_03', 'knife_swish_heavy_04'],
+  knifeLightFlesh: ['knife_stab','knife_hit_light_flesh_01', 'knife_hit_light_flesh_02', 'knife_hit_light_flesh_03', 'knife_hit_light_flesh_04'],
+  knifeHeavyFlesh: ['heavy_hit_flesh_01', 'heavy_hit_flesh_04', 'heavy_hit_flesh_06'],
+  knifeLightWall:  ['knife_hit_light_01','knife_hit_light_02','knife_hit_light_03','knife_hit_light_thud_01', 'knife_hit_light_thud_02', 'knife_hit_light_thud_03', 'knife_hit_light_thud_04'],
+  knifeHeavyWall:  ['knife_hit_heavy_01', 'knife_hit_heavy_03', 'knife_hit_heavy_04'],
+  knifeDeploy:     ['knife_deploy1','knife_draw_med_clean_01'],
+  grenadePinStart: ['pinpull_start'],
+  grenadePinPop:   ['pinpull','hegrenade_pinpull_08'],
+  grenadeThrow:    ['grenade_throw', 'flashbang_throw_03', 'molotov_throw_01'],
+  grenadeBounce:   ['he_bounce_1', 'grenade_hit1'],
+  heDetonate:      ['hegrenade_detonate_02', 'hegrenade_detonate_03'],
+  flashDetonate:   ['flashbang_explode1', 'flashbang_explode2'],
+  smokeFar: ['sg_explode_distant'],
+  smokePop:        ['can_01', 'can_02'],
+  smokeHiss:       ['smoke_emit'],                 // 14 秒烟幕嘶声，与烟雾弹持续时间（14~16 秒）一致
+  molotovSmash:    ['molotov_smash_01'],
+  molotovIgnite:   ['fire_ignite_1','fire_ignite_2','molotov_detonate_1', 'molotov_detonate_2'],
+};
+// 投掷出手声按手雷种类选（同族对应 CS2 的投掷音）
+const THROW_FX = {
+  frag: ['grenade_throw'], semtex: ['grenade_throw'], smoke: ['grenade_throw'],
+  flash: ['flashbang_throw_03'], molotov: ['molotov_throw_01'],
+};
+
+
 export class Audio {
   constructor() {
     this.ctx = null; this.enabled = true; this.volume = 0.8;
     this.listener = { x: 0, y: 0, z: 0, yaw: 0 };
     this.loops = {};
+    this.samples = Object.create(null); this._shotPick = {}; this.activeSamples = new Set();
     this.voice = true; this.bank='field'; this.speechEpoch=0;
   }
   init() {
@@ -42,6 +130,7 @@ export class Audio {
     this.brown = c.createBuffer(1, nl, c.sampleRate);
     const bd = this.brown.getChannelData(0); let last = 0;
     for (let i = 0; i < nl; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; bd[i] = last * 3.5; }
+    if (['localhost','127.0.0.1'].includes(location.hostname)) this._samplesLoading=this.loadSamples();
   }
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
   setListener(p, yaw) { this.listener.x = p.x; this.listener.y = p.y; this.listener.z = p.z; this.listener.yaw = yaw; }
@@ -68,11 +157,109 @@ export class Audio {
   }
   noiseSrc(buf) { const s = this.ctx.createBufferSource(); s.buffer = buf || this.noise; s.loop = true; s.loopStart = Math.random(); return s; }
 
-  shot(type, pos, suppressed = false) {
+  async loadSamples() {
+    try {
+      const res=await fetch('/local/samples');
+      if(!res.ok)return;
+      const files=await res.json();
+      if(!Array.isArray(files))return;
+      const names = new Set();
+      for (const bank of new Set(Object.values(SHOT_BANK)))
+        for (const n of [...(bank.loud || []), ...(bank.quiet || [])]) names.add(n);
+      for (const bank of Object.values(RELOAD_BANK))
+        for (const k of ['out', 'in', 'bolt', 'shell']) for (const n of (bank[k] || [])) names.add(n);
+      for (const list of Object.values(FX_BANK)) for (const n of list) names.add(n);
+      const ctx = this.ctx;
+      const queue=files.filter(n=>names.has(n)).values();
+      const worker=async()=>{
+        for(const name of queue){
+          try {
+            const response=await fetch(SHOT_DIR+name+'.ogg');
+            if(response.ok)this.samples[name]=await ctx.decodeAudioData(await response.arrayBuffer());
+          } catch { /* Missing or undecodable clip: use synthesis. */ }
+        }
+      };
+      await Promise.all([worker(),worker(),worker()]);
+    } catch { /* Optional local pack. */ }
+  }
+  startClip(src,t) {
+    this.activeSamples.add(src);
+    src.onended=()=>this.activeSamples.delete(src);
+    src.start(t);
+  }
+  playSample(type, sp, suppressed) {
+    const bank = SHOT_BANK[type];
+    if (!bank) return false;
+    const quiet = (bank.quiet || []).filter(n => this.samples[n]);
+    const loud = (bank.loud || []).filter(n => this.samples[n]);
+    const useQuiet = !!(suppressed && quiet.length);
+    const list = useQuiet ? quiet : loud;
+    if (!list.length) return false;
+    const c = this.ctx, t = c.currentTime;
+    const far = Math.min(1, sp.dist / 80);
+    // 随机挑一条，且不连续两次用同一条（多采样轮换，听感不机械）
+    let i = Math.floor(Math.random() * list.length);
+    if (list.length > 1 && i === this._shotPick[type]) i = (i + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+    this._shotPick[type] = i;
+    const src = c.createBufferSource(); src.buffer = this.samples[list[i]];
+    src.playbackRate.value = 0.985 + Math.random() * 0.03;   // 轻微音高浮动，削弱重复感
+    // 距离越远高频越少（空气吸收）；消音射击若没有专用采样，再压暗一档
+    let cutoff = 18000 - far * 17200;
+    let vol = (bank.gain ?? 0.9) * sp.gain;
+    if (suppressed) {
+      if (useQuiet) vol *= 0.95;
+      else { cutoff = Math.min(cutoff, 1500); vol *= 0.5; }
+    }
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.6; lp.frequency.value = Math.max(500, cutoff);
+    const o = this.out(vol, sp.pan, 0.18 + far * 0.6);
+    src.connect(lp); lp.connect(o);
+    this.startClip(src,t);
+    return true;
+  }
+  // 播放一条已载入的 CS2 采样（换弹/刀/手雷用）。未载入或未启用时返回 false，由调用方回落合成音。
+  sample(name, vol = 1, pos = null, { rev = 0.1, rate = 1, delay = 0 } = {}) {
+    if (!this.ctx || !this.enabled) return false;
+    const buf = this.samples[name];
+    if (!buf) return false;
+    const sp = this.spatial(pos);
+    if (sp.gain < 0.01) return true;
+    const c = this.ctx, t = c.currentTime + Math.max(0, delay);
+    const src = c.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
+    const o = this.out(vol * sp.gain, sp.pan, rev);
+    src.connect(o); this.startClip(src,t);
+    return true;
+  }
+  // 从候选列表里随机抽一条播放（同一条不连续重复）；列表为空或都没载入时返回 false
+  pickFx(list, vol, pos = null, opts = {}) {
+    if (!this.ctx || !this.enabled) return false;
+    const have = (list || []).filter(n => this.samples[n]);
+    if (!have.length) return false;
+    const key = opts.key || list[0];
+    let i = Math.floor(Math.random() * have.length);
+    if (have.length > 1 && i === this._fxPick?.[key]) i = (i + 1 + Math.floor(Math.random() * (have.length - 1))) % have.length;
+    (this._fxPick ||= {})[key] = i;
+    const r = opts.rateVar ? 1 + (Math.random() * 2 - 1) * opts.rateVar : (opts.rate ?? 1);
+    return this.sample(have[i], vol, pos, { ...opts, rate: r });
+  }
+  // 顺序连播多条采样（例如 退匣→上匣，拉栓→推栓）；返回是否至少播出了一条
+  seqFx(names, vol, pos = null, { rev = 0.08, rate = 1, gap = 0.02 } = {}) {
+    if (!this.ctx || !this.enabled) return false;
+    const have = (names || []).filter(n => this.samples[n]);
+    if (!have.length) return false;
+    let t = 0;
+    for (const n of have) {
+      this.sample(n, vol, pos, { rev, rate, delay: t });
+      t += Math.max(0.03, this.samples[n].duration - gap);
+    }
+    return true;
+  }
+
+  shot(type, pos, suppressed = false, id) {
     if (!this.ctx || !this.enabled) return;
     const c = this.ctx, t = c.currentTime;
     const sp = this.spatial(pos);
     if (sp.gain < 0.01) return;
+    if (this.playSample(Object.hasOwn(SHOT_BANK,id)?id:type,sp,suppressed)) return;
     const P = {
       rifle: { f: 1800, q: 0.8, dec: 0.16, thump: 90, tv: 0.9, vol: 0.7 },
       rifle_heavy: { f: 1300, q: 0.7, dec: 0.22, thump: 70, tv: 1.0, vol: 0.8 },
@@ -126,6 +313,7 @@ export class Audio {
   }
   flashPop(pos) {
     if (!this.ctx || !this.enabled) return;
+    if (this.pickFx(FX_BANK.flashDetonate, 0.92, pos, { key: 'flashDetonate', rateVar: 0.02, rev: 0.4 })) return;
     this.explosion(pos,.46);
     const {gain,pan,dist}=this.spatial(pos);
     if (dist>100) return;
@@ -185,15 +373,61 @@ export class Audio {
     const f = { dirt: 900, sand: 700, snow: 500, metal: 2400, concrete: 1400, wet: 1800 }[surface] || 1000;
     this.click(f + Math.random() * 300, 0.07, vol, pos);
   }
-  reload(stage) {
+  reload(stage, id) {
+    const bank = id && RELOAD_BANK[id];
+    if (bank) {
+      const list = bank[stage];
+      if (list && list.length) {
+        const vol = bank.gain ?? 0.8;
+        const ok = stage === 'shell'
+          ? this.pickFx(list, vol, null, { key: id + ':shell', rateVar: 0.03, rev: 0.08 })
+          : this.seqFx(list, vol, null, { rev: 0.08 });
+        if (ok) return;
+      }
+    }
     if (stage === 'out') { this.click(1800, 0.05, 0.35); this.click(900, 0.08, 0.25); }
     else if (stage === 'in') { this.click(1200, 0.06, 0.45); setTimeout(() => this.click(2600, 0.03, 0.35), 40); }
     else if (stage === 'bolt') { this.click(2200, 0.05, 0.4); setTimeout(() => this.click(1500, 0.06, 0.4), 90); }
     else if (stage === 'shell') { this.click(1600, 0.05, 0.35); }
   }
+  // —— 刀（返回 true 表示已播放 CS2 采样；false 时调用方用原来的合成音兜底）——
+  bladeDeploy() { return this.pickFx(FX_BANK.knifeDeploy, 0.6, null, { key: 'knifeDeploy', rev: 0.1 }); }
+  bladeSwing(heavy = false) {
+    const key = heavy ? 'knifeHeavySwing' : 'knifeLightSwing';
+    return this.pickFx(FX_BANK[key], heavy ? 0.8 : 0.62, null, { key, rateVar: 0.035, rev: 0.12 });
+  }
+  bladeHit(flesh, heavy = false) {
+    const key = flesh ? (heavy ? 'knifeHeavyFlesh' : 'knifeLightFlesh') : (heavy ? 'knifeHeavyWall' : 'knifeLightWall');
+    return this.pickFx(FX_BANK[key], flesh ? (heavy ? 0.92 : 0.72) : (heavy ? 0.8 : 0.6), null, { key, rateVar: 0.03, rev: 0.15 });
+  }
+  // —— 手雷 ——
+  grenadePinStart() { return this.pickFx(FX_BANK.grenadePinStart, 0.55, null, { key: 'grenadePinStart', rev: 0.06 }); }
+  grenadePinPop() { return this.pickFx(FX_BANK.grenadePinPop, 0.6, null, { key: 'grenadePinPop', rateVar: 0.03, rev: 0.08 }); }
+  grenadeThrow(pos, type) {
+    return this.pickFx(THROW_FX[type] || FX_BANK.grenadeThrow, 0.78, pos || null, { key: 'throw:' + type, rateVar: 0.03, rev: 0.2 });
+  }
+  heDetonate(pos) { return this.pickFx(FX_BANK.heDetonate, 0.9, pos, { key: 'heDetonate', rateVar: 0.03, rev: 0.36 }); }
+  // 燃烧瓶摔碎：玻璃碎裂 + 爆燃（两条同时起播，爆燃稍晚 0.1 秒）；都未载入时返回 false
+  molotovBurst(pos) {
+    const smash = this.pickFx(FX_BANK.molotovSmash, 0.6, pos, { key: 'molotovSmash', rev: 0.2 });
+    const fire = this.pickFx(FX_BANK.molotovIgnite, 0.66, pos, { key: 'molotovIgnite', rev: 0.24, delay: smash ? 0.1 : 0 });
+    return smash || fire;
+  }
+  // 烟雾弹落地喷烟：先「噗」一声，再铺开 14 秒的嘶嘶喷烟声
+  smokePop(pos) {
+    if(this.spatial(pos).dist>32 && this.pickFx(FX_BANK.smokeFar,.68,pos)) return true;
+    const pop = this.pickFx(FX_BANK.smokePop, 0.6, pos, { key: 'smokePop', rateVar: 0.04, rev: 0.18 });
+    if (pop) this.pickFx(FX_BANK.smokeHiss, 0.5, pos, { key: 'smokeHiss', rev: 0.22, delay: 0.05 });
+    return pop;
+  }
   empty() { this.click(3200, 0.02, 0.35); }
   ring(dur = 3, vol = 0.12) { this.tone(3600, dur, vol, 'sine'); }
-  bounce(pos) { this.click(3500, 0.04, 0.3, pos); }
+  bounce(pos) {
+    // 手雷落地/撞墙弹跳：CS2 的弹跳采样（随距离衰减），未载入时用原来的短促撞击音
+    if (this.pickFx(FX_BANK.grenadeBounce, 0.46, pos, { key: 'grenadeBounce', rateVar: 0.1, rev: 0.16 })) return;
+    this.click(3500, 0.04, 0.3, pos);
+  }
+
   ui(kind = 'hover') {
     if (!this.ctx) return;
     if (kind === 'hover') this.tone(1200, 0.04, 0.05, 'sine');
@@ -360,7 +594,7 @@ export class Audio {
     clearTimeout(this.killChain?.timer);this.killChain=null;
     this.speechEpoch++;window.speechSynthesis?.cancel();
   }
-  stopAll() { for (const k of Object.keys(this.loops)) this.stopLoop(k); this.stopVoice(); }
+  stopAll() { for(const src of this.activeSamples) src.stop(); this.activeSamples.clear(); for (const k of Object.keys(this.loops)) this.stopLoop(k); this.stopVoice(); }
   say(text,rate=1,pitch=1,preview=false) {
     const synth=window.speechSynthesis;
     if((!preview && !this.voice)||!synth || !text)return false;

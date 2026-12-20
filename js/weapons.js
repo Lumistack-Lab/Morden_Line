@@ -108,7 +108,7 @@ export class WeaponSystem {
     if(this.state==='throw'||this.state==='melee'||this.bladeEquipped)return;
     this.cancelThrow();this.clearZoom();resetRig(this.w);this.reloadSeq=null;
     this.bladeEquipped=true;this.state='switch';this.stateT=0;this.stateDur=.23;this.burstLeft=0;
-    this.game.audio.ui('equip');
+    if(!this.game.audio.bladeDeploy?.()) this.game.audio.ui('equip');
   }
 
   makeSlot(cfg) {
@@ -211,7 +211,7 @@ export class WeaponSystem {
     if(w.pairedFeed){
       w.tube=1-w.tube;w.stats=w.pairedFeed[w.tube];this.clearZoom();
       this.state='switch';this.stateT=0;this.stateDur=.32;
-      g.audio.reload('bolt');return;
+      g.audio.reload('bolt',w.id);return;
     }
     if(!w.stats.auxiliary)return;
     if(!w.aux){g.hud.popup('下挂已空 · 需要补给','#ffc083');return;}
@@ -382,9 +382,9 @@ export class WeaponSystem {
       const right = _v2.set(1, 0, 0).applyQuaternion(cam.quaternion);
       if (st.fire !== 'pump') game.effects.shell(muzzleW.clone().addScaledVector(fwd, -0.4).addScaledVector(right, 0.05), right);
     }
-    game.audio.shot(st.sound, null, st.suppressed);
-    if (st.fire === 'bolt') setTimeout(() => game.audio.reload('bolt'), 250);
-    if (st.fire === 'pump' && !w.firstFired) setTimeout(() => game.audio.reload('shell'), 200);
+    game.audio.shot(st.sound, null, st.suppressed, w.id);
+    if (st.fire === 'bolt') setTimeout(() => game.audio.reload('bolt',w.id), 250);
+    if (st.fire === 'pump' && !w.firstFired) setTimeout(() => game.audio.reload('shell',w.id), 200);
     game.makeNoise(pl.pos, acoustics(st), pl.team);
     if (!st.suppressed) pl.revealT = 1.5;
     // 后坐力
@@ -426,17 +426,18 @@ export class WeaponSystem {
     }
     if (best) {
       const killed = best.takeDamage(35, { attacker: pl, dir: fwd, weapon: '战术刀', melee: true });
-      game.hud.hitmarker(killed, false); game.audio.hit(killed);
+      game.hud.hitmarker(killed, false); if(!(this.bladeEquipped && game.audio.bladeHit?.(true))) game.audio.hit(killed);
       game.effects.blood(best.chestPos(new THREE.Vector3()), fwd, false);
     } else {
       const hit = game.world.raycast(origin, fwd, 1.8);
-      if (hit) { game.effects.impact(hit.point, hit.normal, hit.box.mat || 'concrete'); game.audio.click(700, 0.08, 0.4); }
+      if (hit) { game.effects.impact(hit.point, hit.normal, hit.box.mat || 'concrete'); if(!(this.bladeEquipped && game.audio.bladeHit?.(false))) game.audio.click(700, 0.08, 0.4); }
     }
   }
   melee() {
     if (this.state !== 'idle' && this.state !== 'reload') return;
     this.backhand=!this.backhand;this.clearZoom();resetRig(this.w);this.reloadSeq=null;
     this.state = 'melee'; this.stateT = 0; this.stateDur = this.bladeEquipped ? .39:.53; this.meleeHit = false;
+    if(this.bladeEquipped && this.game.audio.bladeSwing?.()) return;
     this.game.audio.swipe?.();
     this.game.audio.whoosh && this.game.audio.click(500, 0.12, 0.25);
   }
@@ -511,13 +512,14 @@ export class WeaponSystem {
     const pulling=input.firePressed||input.adsPressed;
     if(input.fire||input.ads||pulling)this.throwStyle=this.styleOf({fire:input.fire||input.firePressed,ads:input.ads||input.adsPressed});
     if(g.type==='frag') {
-      if(!this.cooking && pulling){this.cooking=true;g.fuse=FUSES.frag;this.game.audio.click(2740,.066,.24);}
+      if(!this.cooking && pulling){this.cooking=true;g.fuse=FUSES.frag;if(!this.game.audio.grenadePinPop?.())this.game.audio.click(2740,.066,.24);}
       if(!this.cooking)return;
       g.fuse=Math.max(0,g.fuse-dt);this.cookT=FUSES.frag-g.fuse;
       if(!g.fuse){this.waitForTriggerRelease=true;this.releaseGrenade('low',true);this.state='idle';this.hideNade();return;}
       if(input.fire||input.ads)return;
     }else if(!pulling)return;
     // Freeze the exact position and velocity used by the last preview. Only the arm follows through.
+    if(!this.cooking)this.game.audio.grenadePinPop?.();
     this.pendingThrowStyle=this.throwStyle;this.throwReleased=true;
     this.state='throw';this.stateT=0;this.stateDur=this.owner.hasPerk('amped') ? .24:.32;
     this.releaseGrenade(this.pendingThrowStyle);
@@ -540,8 +542,10 @@ export class WeaponSystem {
     this.throwArmT = 0.14; this.throwStyle = 'high'; this.pendingThrowStyle = 'high';
     this.throwReleased = false;
     this.showNade(id);
-    this.game.audio.click(2100, 0.04, 0.25);
-    this.game.audio.click(900, 0.05, 0.2, null);
+    if(!this.game.audio.grenadePinStart?.()){
+      this.game.audio.click(2100, 0.04, 0.25);
+      this.game.audio.click(900, 0.05, 0.2, null);
+    }
     return true;
   }
   // 再按一次同类键 / 切枪 / 近战 / 换弹：把投掷物收回去
@@ -566,7 +570,7 @@ export class WeaponSystem {
     const shell=new Projectile(game,g.type,pos,vel,pl,fuse);
     game.onNetNade?.(g.type,pos,vel,fuse);
     if(fuse<=0)shell.detonate();else game.projectiles.push(shell);
-    if(!drop)game.audio.whoosh(pl.pos);
+    if(!drop&&!game.audio.grenadeThrow?.(pl.pos,g.type))game.audio.whoosh(pl.pos);
     // 雷已经离手：只隐藏雷体，手继续完成挥臂动作，避免“雷突然消失”的黏滞感
     if (this.nadeVM) this.nadeVM.visible = false;
   }
