@@ -243,7 +243,7 @@ export class WeaponSystem {
     if (this.state === 'reload') {
       advanceReload(this,input);
     } else if (this.state === 'switch' || this.state === 'melee' || this.state === 'throw' || this.state === 'use') {
-      if (this.state === 'melee' && !this.meleeHit && this.stateT > 0.115) { this.meleeHit = true; this.doMelee(); }
+      if (this.state === 'melee' && !this.meleeHit && this.stateT >= (this.heavyMelee ? .265 : .115)) { this.meleeHit = true; this.doMelee(); }
       if (this.stateT >= this.stateDur) {
         this.state = 'idle';
         if (this.nadeRig) this.hideNade();
@@ -258,7 +258,10 @@ export class WeaponSystem {
       else input={...input,fire:false,firePressed:false};
     }
     // 瞄准
-    if(this.bladeEquipped && this.state==='idle' && (input.fire||input.firePressed))this.melee();
+    if(this.bladeEquipped && this.state==='idle' && !input.blade){
+      if(input.adsPressed || input.ads)this.melee(true);
+      else if(input.firePressed || input.fire)this.melee();
+    }
     if((input.zoomStep!=null && this.adjustZoom(input.zoomStep)) || (input.changeOptic && this.toggleOptic()))game.hud.popup(`瞄具 · ${this.zoomPower}×`,'#b9e7e9');
     if(input.lightPressed && w.lamp && !this.bladeEquipped) {w.lightOn=!w.lightOn;game.audio.click(720,.04,.1);}
     for(const slot of this.slots)slot.heat=Math.max(0,(slot.heat||0)-dt*.21);
@@ -424,19 +427,20 @@ export class WeaponSystem {
       best = e; bd = d;
     }
     if (best) {
-      const killed = best.takeDamage(35, { attacker: pl, dir: fwd, weapon: '战术刀', melee: true });
-      game.hud.hitmarker(killed, false); if(!(this.bladeEquipped && game.audio.bladeHit?.(true))) game.audio.hit(killed);
+      const killed = best.takeDamage(this.heavyMelee ? 75 : 35, { attacker: pl, dir: fwd, weapon: '战术刀', melee: true });
+      game.hud.hitmarker(killed, false); if(!(this.bladeEquipped && game.audio.bladeHit?.(true,this.heavyMelee))) game.audio.hit(killed);
       game.effects.blood(best.chestPos(new THREE.Vector3()), fwd, false);
     } else {
       const hit = game.world.raycast(origin, fwd, 1.8);
-      if (hit) { game.effects.impact(hit.point, hit.normal, hit.box.mat || 'concrete'); if(!(this.bladeEquipped && game.audio.bladeHit?.(false))) game.audio.click(700, 0.08, 0.4); }
+      if (hit) { game.effects.impact(hit.point, hit.normal, hit.box.mat || 'concrete'); if(!(this.bladeEquipped && game.audio.bladeHit?.(false,this.heavyMelee))) game.audio.click(700, 0.08, 0.4); }
     }
   }
-  melee() {
+  melee(heavy=false) {
     if (this.state !== 'idle' && this.state !== 'reload') return;
     this.backhand=!this.backhand;this.clearZoom();resetRig(this.w);this.reloadSeq=null;
-    this.state = 'melee'; this.stateT = 0; this.stateDur = this.bladeEquipped ? .39:.53; this.meleeHit = false;
-    if(this.bladeEquipped && this.game.audio.bladeSwing?.()) return;
+    this.heavyMelee=!!this.bladeEquipped && heavy;
+    this.state = 'melee'; this.stateT = 0; this.stateDur = this.heavyMelee ? .72 : this.bladeEquipped ? .39:.53; this.meleeHit = false;
+    if(this.bladeEquipped && this.game.audio.bladeSwing?.(this.heavyMelee)) return;
     this.game.audio.swipe?.();
     this.game.audio.whoosh && this.game.audio.click(500, 0.12, 0.25);
   }

@@ -557,7 +557,10 @@ class Game {
     const I = this.input;
     const ws=this.player?.ws;
     const focus=ws?.adjustable && ws.adsT>.15;
-    const quick=this.tapped('melee');
+    // Older profiles may have 3 bound to quick melee with no separate knife slot.
+    const legacyBlade=!this.settings.binds?.blade && this.settings.binds?.melee==='Digit3' && !!I.pressed.Digit3;
+    const blade=this.tapped('blade') || legacyBlade;
+    const quick=!blade && this.tapped('melee');
     const s = {
       zoomStep:focus?(I.wheel?-Math.sign(I.wheel):quick?0:null):null,
       fwd: this.down('fwd'), back: this.down('back'), left: this.down('left'), right: this.down('right'),
@@ -565,7 +568,7 @@ class Game {
       pronePressed: this.tapped('prone'), throwSlot: this.tapped('throwSlot'),
       fire: this.down('fire'), ads: this.down('ads'),
       reloadPressed: this.tapped('reload'), swapPressed: !focus && I.wheel !== 0 || this.tapped('swap'),
-      slot1:this.tapped('slot1'),slot2:this.tapped('slot2'),blade:this.tapped('blade'),
+      slot1:this.tapped('slot1'),slot2:this.tapped('slot2'),blade,
       meleePressed: !focus && quick,
       lethalPressed: this.tapped('lethal'), lethal: this.down('lethal'),
       tacticalPressed: this.tapped('tactical'), tactical: this.down('tactical'),

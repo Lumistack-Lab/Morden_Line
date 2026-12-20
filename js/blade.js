@@ -82,6 +82,7 @@ export function buildGrip(hand,glove,sleeve){
   arm.userData.up=new THREE.Vector3(0,1,0);arm.userData.dir=new THREE.Vector3();return arm;
 }
 // Cock, cut through the aim line at the hit frame, follow through, settle.
+const thrust=[[.29,-.115,-.24,1.11,.38,-.56],[.018,-.06,-.64,1.68,.09,-.23],[.07,-.132,-.51,1.92,.24,-.46]];
 const cuts=[
  [[.28,-.106,-.31,.94,.78,-.36],[.041,-.058,-.508,2.02,.18,-.6],[-.174,-.152,-.42,2.69,-.26,-.81]],
  [[-.115,-.194,-.35,2.61,-.13,.68],[.014,-.105,-.525,1.58,.31,.66],[.265,-.065,-.36,.78,.57,.24]]
@@ -98,11 +99,12 @@ export function poseBlade(ws,dt){
   const pull=ws.state==='switch'?ease(1-Math.min(1,ws.stateT/ws.stateDur)):0;
   let from=rest,to=rest,f=0;
   if(slash){
-    const [wind,hit,end]=cuts[ws.backhand?1:0],t=ws.stateT,impact=.115;
-    if(t<.058){to=wind;f=ease(t/.058);}
-    else if(t<impact){from=wind;to=hit;f=((t-.058)/.057)**1.6;}
-    else if(t<.192){from=hit;to=end;f=1-((.192-t)/.077)**2;}
-    else {from=end;f=ease(Math.min(1,(t-.192)/(ws.stateDur-.192)));}
+    const [wind,hit,end]=ws.heavyMelee?thrust:cuts[ws.backhand?1:0],t=ws.stateT;
+    const cock=ws.heavyMelee?.18:.058,impact=ws.heavyMelee?.265:.115,follow=ws.heavyMelee?.38:.192;
+    if(t<cock){to=wind;f=ease(t/cock);}
+    else if(t<impact){from=wind;to=hit;f=((t-cock)/(impact-cock))**1.6;}
+    else if(t<follow){from=hit;to=end;f=1-((follow-t)/(follow-impact))**2;}
+    else {from=end;f=ease(Math.min(1,(t-follow)/(ws.stateDur-follow)));}
   }
   const at=i=>from[i]+(to[i]-from[i])*f;
   hand.position.set(at(0)+pull*.06,at(1)-pull*.23,at(2)+pull*.08);
@@ -115,7 +117,7 @@ export function poseBlade(ws,dt){
 }
 export function bladeDrawer(menu,ci){
   const c=menu.game.profile.classes[ci];let current=finish(c.blade);
-  const r=menu.picker('近战刀','左键挥刀 · 基础伤害 35 · 武器键可在设置中调整',
+  const r=menu.picker('近战刀','左键轻击 35 · 右键重击 75 · 武器键可在设置中调整',
   `<div class="knifeGrid">${FINISHES.map(f=>`<button type="button" data-finish="${f.id}" style="--a:${rgb(f.a)};--b:${rgb(f.b)};--c:${rgb(f.c)}"><svg viewBox="-81 -35 330 104" aria-hidden="true"><path d="M-72 -12h66v24h-66z M-7 -27h7v54h-7z" fill="#87949b"/><path d="M${profiles[f.profile][1].map(([x,y])=>x*1000+' '+(-y*1000)).join(' L')}Z" fill="${rgb(f.b)}" stroke="${rgb(f.c)}" stroke-width="3"/></svg>${f.name}</button>`).join('')}</div><button type="button" class="btn small bladeApply">装备</button>`);
   function select(f){current=f;for(const b of r.querySelectorAll('[data-finish]'))b.setAttribute('aria-pressed',String(b.dataset.finish===f.id));r.querySelector('.bladeApply').textContent='装备　'+f.name;}
   menu.on(r,'[data-finish]',b=>select(finish(b.dataset.finish)));select(current);

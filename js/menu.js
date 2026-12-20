@@ -389,7 +389,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.8.2 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.9.0 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r,'[data-replays]',()=>replayMenu(this));
     this.on(r,'[data-last-clip]',()=>this.game.lastClip?.save());
@@ -872,7 +872,7 @@ export class Menu {
           <div class="cls-detail" style="max-width:640px">
             <div class="slotc" data-s="primary"><div class="sl">主武器 · ${WEAPONS[c.primary].cls}</div><div class="sv">${WEAPONS[c.primary].name}</div><div class="ss">${attNames(c.primary, c.patt)}</div><div style="margin-top:10px;display:flex;gap:8px"><button class="btn small" data-g="primary">枪匠</button><button class="btn small ghost" data-w="primary">更换武器</button></div></div>
             <div class="slotc" data-s="secondary"><div class="sl">副武器 · ${WEAPONS[c.secondary].cls}</div><div class="sv">${WEAPONS[c.secondary].name}</div><div class="ss">${attNames(c.secondary, c.satt)}</div><div style="margin-top:10px;display:flex;gap:8px"><button class="btn small" data-g="secondary">枪匠</button><button class="btn small ghost" data-w="secondary">更换武器</button></div></div>
-            <button class="slotc wide knifeEntry" type="button" data-knife><span class="sl">近战刀　[${this.game.bindLabel('blade')}] · 35 伤害</span><b>${finish(c.blade).name}　›</b></button>
+            <button class="slotc wide knifeEntry" type="button" data-knife><span class="sl">近战刀　[${this.game.bindLabel('blade')}] · 轻击 35 / 重击 75</span><b>${finish(c.blade).name}　›</b></button>
             <div class="slotc" data-p="lethal"><div class="sl">致命装备</div><div class="sv">${L ? L.name : '无'}</div><div class="ss">${L ? L.desc : ''}</div></div>
             <div class="slotc" data-p="tactical"><div class="sl">战术装备</div><div class="sv">${T ? T.name : '无'}</div><div class="ss">${T ? T.desc : ''}</div></div>
             <div class="slotc" data-p="helmet"><div class="sl">头盔</div><div class="sv">${H.icon} ${H.name}</div><div class="ss">${H.desc}</div><div class="ss" style="color:var(--acc)">头部减伤 ${Math.round(H.headArmor * 100)}% · 机动 ${Math.round(H.mobility * 100)}%</div></div>

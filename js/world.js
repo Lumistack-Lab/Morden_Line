@@ -940,6 +940,14 @@ export class World {
       const ops = (len, side) => {
         const arr = [];
         if (f === 0) for (const c of (opt.doors?.[side] || [])) arr.push({ c: len / 2 + c, w: 1.7, y0: 0, y1: 2.4 });
+        // Bridge doors only on served floors; fill the threshold between slab and deck.
+        const offset=opt.landings?.[f]?.[side];
+        if(offset!=null){
+          arr.push({c:len/2+offset,w:2.1,y0:0,y1:2.52});
+          const along=side==='s'||side==='n';
+          this.box(along?cx+offset:side==='w'?x0:x1,y-.14,along?(side==='s'?z1:z0):cz+offset,
+            along?2.1:t,.14,along?t:2.1,'metalRoof');
+        }
         for (const c of (wins[side] || [-len / 4, len / 4])) arr.push({ c: len / 2 + c, w: 1.3, y0: 1.0, y1: 2.1 });
         return arr;
       };

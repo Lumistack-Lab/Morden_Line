@@ -107,10 +107,10 @@ export const MAPS = {
       // 车道线
       for (let i = -48; i < 48; i += 6) { w.box(i, 0.005, 0, 3, 0.01, 0.15, 'yellowPaint', { collide: false }); pave(w,[-.075,i-1.5,.075,i+1.5],.005,.01,'yellowPaint',[[-1.5,-.075,1.5,.075]]); }
       for (let i = -4; i <= 4; i += 1.2) { w.box(i, 0.005, -11.5, 0.6, 0.01, 3, 'whitePaint', { collide: false }); }
-      const highrise = (x, z, width, depth, floors, wall, side, axis) => {
+      const highrise = (x, z, width, depth, floors, wall, side, axis, landings) => {
         const h = floors * 3.3, y = h + 0.3, left = x - width / 2, right = x + width / 2;
         const north = z - depth / 2, south = z + depth / 2;
-        w.tower(x, z, width, depth, floors, wall, { doors: { n: [0], s: [0], e: [0], w: [0] }, roofStairs: true });
+        w.tower(x, z, width, depth, floors, wall, { doors: { n: [0], s: [0], e: [0], w: [0] }, landings, roofStairs: true });
         if (side === 'e' || side === 'w') ladder(w, side === 'e' ? right + 0.2 : left - 0.2, axis, side, y);
         else ladder(w, axis, side === 's' ? south + 0.2 : north - 0.2, side, y);
         room(w, x, south, 'n', 2.6, 1.35);

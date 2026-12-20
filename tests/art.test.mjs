@@ -298,3 +298,37 @@ test('transporters: both headings allow low sight lines but block wheels, struts
   assert.ok(!w.lineBlocked(new V(x,1.15,z-4),new V(x,1.15,z+4)));
  }
 });
+
+test('Neon: north skyline stairs, balconies, links, roof access and bridge thresholds', async()=>{
+  const g=scene(MAPS.neon),w=g.world;MAPS.neon.build(w,g);w.finalize();
+  const towers=w.towers.filter(t=>t.z1===-56);
+  assert.deepEqual(towers.map(t=>t.floors).sort((a,b)=>a-b),[10,10,22,22]);
+  const clear=(x,y,z)=>{
+    const msg=[x,y,z].join(',');
+    assert.ok(Math.abs(w.groundHeight(x,z,y,.29,.45)-y)<.05,'floor '+msg);
+    assert.ok(w.ceilingHeight(x,z,y,.29)>y+1.8,'ceiling '+msg);
+    const p=new T.Vector3(x,y,z);w.collide(p,new T.Vector3(),.32,1.8,.62);
+    assert.ok(Math.hypot(p.x-x,p.z-z)<.001,'blocked '+msg);
+  };
+  for(const t of towers){
+    const stairs=w.links.filter(l=>l.type==='stairs'&&l.a.x>t.x0&&l.a.x<t.x1&&l.a.z>t.z0&&l.a.z<t.z1);
+    assert.equal(stairs.length,t.floors);
+    for(const l of stairs)for(const p of [l.a,l.b])clear(p.x,p.y,p.z);
+    const x=(t.x0+t.x1)/2;
+    for(let z=-57;z<=-52;z+=.2)clear(x,8*3.3,z);
+  }
+  for(const f of [6,9])for(const [a,b] of [[-56,-44],[44,56]])for(let x=a;x<=b;x+=.2)clear(x,f*3.3,-62);
+  for(const f of [13,19])for(let x=-30;x<=28;x+=.2)clear(x,f*3.3,-62);
+  for(const [x,y] of [[-37,13.2],[36,16.5]])for(let z=-57;z<=-47;z+=.2)clear(x,z< -47.45?y:y+.3,z);
+  const {nearLink,startRide,advanceRide}=await import('../js/traversal.js');
+  const lifts=w.links.filter(l=>l.vertical&&l.b.y>30);
+  assert.equal(lifts.length,4);
+  for(const link of lifts)for(const reverse of [false,true]){
+    const a=reverse?link.b:link.a,b=reverse?link.a:link.b;
+    const actor={pos:a.clone(),vel:new T.Vector3()};clear(a.x,a.y,a.z);
+    const entry=nearLink(w,a);assert.equal(entry.link,link);startRide(actor,entry);
+    for(let i=0;i<600&&actor.ride;i++)advanceRide(actor,1/60,{});
+    assert.ok(!actor.ride&&actor.pos.distanceTo(b)<.05);
+  }
+  w.dispose();
+});

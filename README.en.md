@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.8.2
+# Morden Line · Modern Frontline 1.9.0
+
+**1.9.0** · 3 equips the knife; left slash (35), right thrust (75), V quick melee. Tap slide late in a sprint slide to chain it. Neon: twin 10- and 22-storey towers with bridges on floors 7, 10, 14 and 20. Press F at the north lifts. Update all peers; use the original version for older Neon replays.
 
 **1.8.2** · Three active attack helicopters per player. Each successful call adds 25% of that support’s initial price for that player this match. Deduplicated shoot-down alerts and corrected aircraft/vehicle clearance. Update all peers.
 

@@ -13,7 +13,7 @@ import { buildBlade } from './blade.js';
 
 // 滑铲结束后到下一次可滑铲的最短间隔（秒）；滑铲本身持续 SLIDE_DURATION 秒。
 export const SLIDE_DURATION = 0.82;
-export const SLIDE_INTERVAL = 1.2;
+export const SLIDE_INTERVAL = 0;
 const TP_DISTANCE = 3.2, TP_SHOULDER = 0.55;
 const _tpPivot = new THREE.Vector3(), _tpBack = new THREE.Vector3();
 
@@ -384,12 +384,13 @@ export class Player {
     const fx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const fz = (input.fwd ? 1 : 0) - (input.back ? 1 : 0);
     this.sprintLock = (this.sprintLock || 0) - dt;
-    const wantSprint = !this.prone && input.sprint && fz > 0 && this.sprintLock <= 0 && ws.adsT < 0.3 && !this.sliding && !input.fire && !input.ads;
+    const sprintIntent = !this.prone && input.sprint && fz > 0 && this.sprintLock <= 0 && ws.adsT < 0.3 && !input.fire && !input.ads;
+    const wantSprint = sprintIntent && !this.sliding;
     const lowRoof = (this.crouching || this.crouchT > .1) && world.ceilingHeight(this.pos.x,this.pos.z,this.pos.y,this.radius) < this.pos.y + 1.85;
-    // Buffer a single tap through acceleration, landing or the last part of cooldown.
-    this.slideBuffer = wantSprint && !lowRoof ? (input.crouchPressed ? .22 : Math.max(0,(this.slideBuffer || 0)-dt)) : 0;
+    // Carry one tap through acceleration, landing or the end of a slide; never restart mid-slide.
+    this.slideBuffer = sprintIntent && !lowRoof ? (input.crouchPressed ? .22 : Math.max(0,(this.slideBuffer || 0)-dt)) : 0;
     if (input.crouchPressed && !wantSprint && !this.sliding) this.crouching = !this.crouching;
-    if (this.slideBuffer > 0 && this.onGround && !this.slideCooldown && Math.hypot(this.vel.x,this.vel.z) >= 1.8) {
+    if (!this.sliding && this.slideBuffer > 0 && this.onGround && !this.slideCooldown && Math.hypot(this.vel.x,this.vel.z) >= 1.8) {
       this.slideBuffer = 0;
       this.slideYaw = previousYaw; this.slideTurn = 0;
       this.sliding = true; this.slideT = SLIDE_DURATION; this.crouching = true; this.sprinting = false;
@@ -524,7 +525,7 @@ export class Player {
     if (input.slot1) ws.switchTo(0);
     if (input.slot2) ws.switchTo(1);
     if (input.blade) ws.drawBlade();
-    if (input.meleePressed) ws.melee();
+    else if (input.meleePressed) ws.melee();
     if (input.throwSlot) {
       const previous = ws.grenade?.kind;
       ws.cancelThrow();

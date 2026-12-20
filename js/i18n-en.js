@@ -42,7 +42,7 @@ export const EN = {
  "战术地图选定一片区域，持续 10 秒；离开范围就能避开后续伤害": "Select area on tactical map; lasts 10 sec; leave range to avoid follow-up damage.",
  "敌方 AI 90 血、降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI 90 health, two-tier down · Enemy explosions halved · Flash brief flash",
  "frp-rib.com:25822（留空使用当前网页服务器）": "frp-rib.com:25822 (leave blank to use current web server)",
- "现代战线 · MODERN FRONTLINE 1.8.2": "Modern Frontline 1.8.2",
+ "现代战线 · MODERN FRONTLINE 1.9.0": "Modern Frontline 1.9.0",
  "战术装备上限 +2，且每次击杀额外补充 1 个闪光/烟雾。": "+2 tactical equipment cap; each kill also restores 1 flash/smoke.",
  "推荐 4–5 人 · 交错堆场、七处穿箱通路和三座高架栈桥": "Recommended for 4–5 players · Interlocked container yards, seven through-container routes and three elevated catwalks",
  "按住左键 0.85 秒 · 提前松开取消 · Esc 退出": "Hold left mouse button for 0.85 seconds; release early to cancel. Press Esc to exit.",
@@ -52,7 +52,7 @@ export const EN = {
  "首次连接请填完整的域名或 IP 和端口，不能只填公网端口": "On first connection, enter a complete domain or IP address plus port. You cannot use only a public port.",
  "· 空格升高 / Ctrl 下降 / Shift 加速": "Space raises / Ctrl lowers / Shift speeds up.",
  "/summon enemy|ally|heli [数量]": "/summon enemy|ally|heli [count]",
- "左键挥刀 · 基础伤害 35 · 武器键可在设置中调整": "Left-click swing. Base damage is 35. Weapon keys can be adjusted in settings.",
+ "左键轻击 35 · 右键重击 75 · 武器键可在设置中调整": "Left: light slash (35). Right: heavy thrust (75). Weapon keys can be adjusted in settings.",
  "战略地图选区 · 19 枚烟雾弹分两圈和中心落地后展开": "Strategic map selectable area: after deploying 19 smokes across two rings and center, they spread out.",
  "点击选择部署点（距敌人至少 12 米）· 空格确认部署": "Click to choose deployment point (at least 12 m from enemies). Press Space to confirm deployment.",
  "房主地址 · 域名或 IP + 端口（可粘贴完整网址）": "Host address: domain or IP + port (paste full URL if possible).",
@@ -107,7 +107,7 @@ export const EN = {
  "现代战线 · 局域网联机服务器已启动": "Modern Frontline · LAN server started",
  "卡尔达什边境 · 当地时间 02:40": "Kaldash Border · Local Time 02:40",
  "寒霜炼厂 · 减轻暴雪与雾霭 35 秒": "Frost Refinery · Reduces blizzard and fog for 35 seconds",
- "环城夜市、换乘广场、五座天桥与屋顶索网": "Ring-city night market, transfer plaza, five footbridges and a rooftop cable network",
+ "环城夜市、北环双塔、空中连廊与屋顶索网": "Night market, North Loop towers, skybridges and rooftop ziplines",
  "这里没有可用的室内空间，请点选建筑内部": "No usable indoor space here, please click inside a building",
  "仅游戏内免打扰 · 未连接小米浮窗助手": "Game-only Do Not Disturb · Xiaomi Floating Window Assistant not connected",
  "本局重复使用选定点，失效时临时随机部署": "This match reuses selected points; if invalid, temporarily random deploy",
@@ -162,7 +162,7 @@ export const EN = {
  "带夜视仪支架、配重包与通讯天线": "With night vision mount, weight package, and comms antenna",
  "只保护躯干要害，没有背包与护肩": "Only protects torso vital areas; no backpack or shoulder armor",
  "左键点击地图：放置全局可见标记": "Left-click map: place globally visible marker",
- "现代战线 v1.8.2 ·": "Modern Frontline v1.8.2 ·",
+ "现代战线 v1.9.0 ·": "Modern Frontline v1.9.0 ·",
  "还没有房间 · 在右侧创建一个": "No rooms yet · Create one on the right",
  "前线收到。保持警戒，准备行动。": "Front line received. Stay vigilant and prepare for action.",
  "确定要重置所有配装与经验值吗？": "Are you sure you want to reset all loadouts and experience values?",
@@ -529,7 +529,7 @@ export const EN = {
  "素材拍摄模式 ·": "Filming mode ·",
  "（进行中的下一局）": "(next match in progress)",
  "· 素材拍摄模式": "· Filming mode",
- "] · 35 伤害": "] · 35 damage",
+ "] · 轻击 35 / 重击 75": "] · Light 35 / Heavy 75",
  "立即装备并返回对局": "Equip now and return to match",
  "前线 · 沉稳男声": "Field · Steady Male",
  "塔台 · 清晰女声": "Tower · Clear Female",
@@ -2176,10 +2176,10 @@ export const EN_PATTERNS = [
  },
  {
   "parts": [
-   "现代战线 v1.8.2 · ",
+   "现代战线 v1.9.0 · ",
    " 单机指令"
   ],
-  "en": "Modern Frontline v1.8.2 · {0} Sandbox Commands"
+  "en": "Modern Frontline v1.9.0 · {0} Sandbox Commands"
  },
  {
   "parts": [
@@ -2256,9 +2256,9 @@ export const EN_PATTERNS = [
  {
   "parts": [
    "近战刀　[",
-   "] · 35 伤害"
+   "] · 轻击 35 / 重击 75"
   ],
-  "en": "Melee Knife [{0}] · 35 damage"
+  "en": "Melee Knife [{0}] · Light 35 / Heavy 75"
  },
  {
   "parts": [

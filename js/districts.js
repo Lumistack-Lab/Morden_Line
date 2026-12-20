@@ -31,6 +31,68 @@ function walkway(w,x,z,along,length,y,plant=false,opt={}) {
   }
   for(let i=1;i<n;i++)place(length*(i/n-.5),0,.005,.024,2.26,.012,'darkMetal');
 }
+// 北环双塔：楼层从 0 起算，墙心到外表面 0.175 米。跨街廊和露台与门槛齐平。
+function northSkyline(w,highrise){
+  const floor=f=>f*3.3, skin=.175, front=-56+skin;
+  function balcony(x,f,wide,cold){
+    const y=floor(f),width=wide?10:6,depth=wide?5:4.2,edge=front+depth;
+    const trimMat=cold?'lampCold':'lamp';
+    w.box(x,y-.26,front+depth/2,width,.26,depth,'concreteDark');
+    w.box(x,y-.18,edge+.03,width,.09,.06,trimMat,trim);
+    w.box(x,y,edge-.09,width,.87,.18,'darkMetal');
+    w.box(x,y+.87,edge-.09,width,.055,.2,trimMat,trim);
+    for(const s of [-1,1]){
+      const end=x+s*(width/2-.1);
+      w.box(end,y,front+depth/2-.09,.2,.92,depth-.18,'steel');
+      w.box(end,y-1.12,front+.48,.29,.86,.96,'darkMetal');
+      if(wide){
+        w.box(x+s*3.6,y,front+1.1,1.75,.74,1.04,'metalRoof');
+        w.box(x+s*3.6,y+.74,front+1.1,1.6,.1,.92,'grass',trim);
+      }
+    }
+    if(wide)sign(w,x+2.15,y+1.95,front+.03,1.9,.63,`${f+1}F`,cold?'#6af6ff':'#ff9284');
+  }
+  function span(a,b,f){
+    const y=floor(f),z=-62,mid=(a+b)/2;
+    if(b-a<20)walkway(w,mid,z,false,b-a,y);
+    else{
+      // Break up the long sightline with a widened, staggered cover island.
+      const length=(b-a-10)/2;
+      walkway(w,a+length/2,z,false,length,y);
+      walkway(w,b-length/2,z,false,length,y);
+      w.box(mid,y-.3,z,10,.3,6,'metalRoof');
+      for(const s of [-1,1]){
+        w.box(mid,y,z+s*2.9,10,.88,.2,'concreteDark');
+        w.box(mid,y+.88,z+s*2.9,10,.06,.21,f===13?'lampCold':'lamp',trim);
+        w.box(mid+s*2.75,y,z+s*1.48,1.15,1.32,1.75,'darkMetal');
+        for(const k of [-1,1])w.box(mid+k*4.91,y,z+s*2,.18,.96,1.6,'steel');
+      }
+    }
+    w.links.push({type:'walk',a:new THREE.Vector3(a-1,y,z),b:new THREE.Vector3(b+1,y,z),speed:4.7});
+  }
+  for(const west of [true,false]){
+    const inner=west?-37:36,outer=west?-62:62,side=west?'w':'e',other=west?'e':'w';
+    const low=west?4:5;
+    const doors={[low]:{s:0},6:{[side]:1},8:{s:0},9:{[side]:1},13:{[other]:1,s:0},16:{s:0},19:{[other]:1,s:0}};
+    highrise(inner,-63,west?16:18,14,22,west?'concreteDark':'brickDark',side,-59.5,doors);
+    highrise(outer,-63,14,14,10,west?'brickDark':'plasterBlue',side,-59.5,{3:{s:0},6:{[other]:1},8:{s:0},9:{[other]:1}});
+    for(const x of [inner,outer]){
+      const top=floor(x===inner?22:10)+.3;
+      lift(w,x+2,-70.2,'n',top);
+      for(const s of [-1,1])w.box(x+s*6.65,0,front+.055,.13,top-.3,.11,west?'lampCold':'lamp',trim);
+    }
+    for(const f of [8,13,16,19])balcony(inner,f,f!==16,west);
+    for(const f of [3,8])balcony(outer,f,f===8,west);
+    for(const f of [6,9])span((west?-55:45)+skin,(west?-45:55)-skin,f);
+    // Retain the two old-town connections. The old roof is a single step above the new landing.
+    const len=-47.2-front;
+    walkway(w,inner,front+len/2,true,len,floor(low));
+    w.links.push({type:'walk',a:new THREE.Vector3(inner,floor(low),-57),b:new THREE.Vector3(inner,floor(low)+.3,-46.3),speed:4.7});
+    zip(w,outer,-56.9,inner,-52.5,floor(10)+.3,{end:floor(13),bend:west?3:-3,bow:1.4,speed:19});
+  }
+  for(const f of [13,19])span(-29+skin,27-skin,f);
+  zip(w,-32,-63,31,-63,floor(22)+.3,{bend:-2.3,bow:2.4,speed:22});
+}
 export function neonDistrict(w,highrise) {
   const steel='metalRoof';
   // 主干道向四个方向延伸，围绕老城增加环路及人行道，给新旧街区各留一条巷道。
@@ -57,14 +119,10 @@ export function neonDistrict(w,highrise) {
   highrise(-62,37,14,16,4,'concreteDark','n',-59);
   highrise(62,-36,14,18,5,'plasterBlue','e',-40);
   highrise(62,23,14,18,5,'brickDark','s',65);
-  highrise(-37,-63,16,14,4,'concreteDark','w',-60);
-  highrise(36,-63,18,14,5,'brickDark','e',-60);
+  northSkyline(w,highrise);
   walkway(w,-49.5,-16,false,10.6,13.5);
   walkway(w,-49.5,37,false,10.6,13.5);
   walkway(w,50,-34,false,9.6,16.8);
-  walkway(w,-38,-51.5,true,8.6,13.5);
-  walkway(w,34,-51.5,true,8.6,16.8);
-  zip(w,-32,-63,31,-63,13.5,{end:16.8,bend:-2.3,bow:2.4,speed:22});
   zip(w,64,-32,64,18,16.8,{bend:3.5,bow:1.75,speed:21});
   lift(w,54.8,27,'w',16.8);lift(w,-62,-26.2,'n',13.5);
   // 唱片店、换乘厅、地下街入口、夜市雨棚。
@@ -80,7 +138,7 @@ export function neonDistrict(w,highrise) {
     fixture(w,x,5.52,z,3.8);w.pointLight(x,3.3,z,0xffd5a5,13,9);
     ladder(w,x+6.2,z+3.45,'e',5.9);
   }
-  for(const [x,z] of [[-64,-57],[64,-59],[-61,62],[62,61]]) {
+  for(const [x,z] of [[-61,62],[62,61]]) {
     w.block(x,z,13,12,11,'concreteDark',{windows:true,windowMat:'windowLit',roofEdge:steel});
     for(const s of [-1,1])w.box(x+s*6.56,.24,z,.095,11.7,.2,'lampCold',trim);
   }

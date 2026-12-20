@@ -20,3 +20,15 @@ test('travel tilts rain, stopping relaxes it, impacts stay in the world and resp
  for(let i=0;i<35;i++)r.step(.02,c);
  assert.equal(r.rings.count,0);r.dispose();assert.equal(scene.children.length,0);
 });
+test('rain follows rooftop riders without falling through the roof into rooms',async()=>{
+ const {rain}=await import('../js/rain.js');const scene=new T.Scene(),w={groundHeight:()=>72.9};
+ const r=rain(scene,w,'lite'),c=new T.Vector3(0,74.5,0);
+ for(let i=0;i<12;i++)r.step(.02,c);
+ let near=0,inside=0;
+ for(let j=0;j<r.N*6;j+=6){
+  const y=r.pos[j+4]+r.obj.position.y;
+  if(y>=72.9&&y<79)near++;
+  if(y<72.9&&r.pos[j]!==r.pos[j+3])inside++;
+ }
+ assert.ok(near>80);assert.equal(inside,0);assert.ok(r.rings.count>0);r.dispose();
+});
