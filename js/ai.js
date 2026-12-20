@@ -12,7 +12,7 @@ import { clamp, damp, rand, angleDiff, spreadDir, DEG, pick } from './util.js';
 
 // Delays and motor control only: no extra damage, vision or movement stats.
 const DIFF = [
-  [.66,.56,105,.23], [.46,.39,145,.18], [.34,.28,195,.15], [.25,.21,245,.12], [.19,.16,295,.10]
+  [.66,.56,105,.23], [.52,.44,130,.20], [.34,.28,195,.15], [.25,.21,245,.12], [.19,.16,295,.10]
 ].map(([react,aim,degrees,sample])=>({react,aim,turn:degrees*DEG,sample}));
 const helmet=gearOf('standard','helmet'),vest=gearOf('standard','vest');
 const jitter=(p,r)=>p.clone().add(new THREE.Vector3(rand(-r,r),0,rand(-r,r)));

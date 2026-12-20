@@ -14,7 +14,7 @@ export const EN = {
  "基础反应 340 ms · 瞄准 280 ms · 转向上限 195°/秒，会利用楼层和固定设施。": "Basic reaction time 340 ms · Aiming 280 ms · Max rotation speed 195°/s, uses floors and fixed structures.",
  "房主：启动本机游戏服务器，进入本机大厅建房。跨网时把 FRP 的 TCP 隧道转到本机游戏端口。": "Host: Start the local game server, then create a room in the local lobby. Across networks, route your FRP TCP tunnel to the local game port.",
  "基础反应 250 ms · 瞄准 210 ms · 转向上限 245°/秒，会使用战略支援。": "Basic reaction time 250 ms · Aiming 210 ms · Max rotation speed 245°/s, uses strategic support.",
- "基础反应 460 ms · 瞄准 390 ms · 转向上限 145°/秒，巡查与搜索。": "Basic reaction time 460 ms · Aiming 390 ms · Max rotation speed 145°/s, patrol and search.",
+ "基础反应 520 ms · 瞄准 440 ms · 转向上限 130°/秒，巡查与搜索。": "Basic reaction time 520 ms · Aiming 440 ms · Max rotation speed 130°/s, patrol and search.",
  "请检查房主的游戏服务器、TCP 转发端口和协议。可在上方改地址，留空回到当前网页服务器。": "Please check the host's game server, TCP forwarding port and protocol. You may change the address above; leave it blank to return to the current web server.",
  "中心选点约覆盖半图，20 秒入场，30 秒冲击。全图震感与耳鸣，固定 5000 积分。": "Center point covers roughly half the map, 20 seconds to enter, 30 seconds to assault. Whole-map tremor and ringing ears, fixed 5000 points.",
  "基础反应 660 ms · 瞄准 560 ms · 转向上限 105°/秒，适合练习。": "Basic reaction time 660 ms · Aiming 560 ms · Max rotation speed 105°/s, suitable for practice.",
