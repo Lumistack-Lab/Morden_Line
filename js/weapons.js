@@ -399,6 +399,10 @@ export class WeaponSystem {
   }
   muzzleWorld(out) {
     const w = this.w;
+    if (this.owner.thirdPerson && !this.owner.mounted && this.owner.localMuzzle) {
+      const m = this.owner.localMuzzle(out);
+      if (m) return m;
+    }
     this.pivot.updateMatrixWorld(true);
     w.info.muzzle.getWorldPosition(out);
     // 视图模型坐标系与世界同步（pivot = 相机变换）
@@ -407,14 +411,16 @@ export class WeaponSystem {
   doMelee() {
     const game = this.game, pl = this.owner, cam = game.camera;
     const fwd = cam.getWorldDirection(new THREE.Vector3());
+    // 第三人称镜头在角色身后，近战距离与射线必须从角色眼睛起算。
+    const origin = pl.thirdPerson && !pl.mounted && pl.eyePos ? pl.eyePos(new THREE.Vector3()) : cam.position;
     let best = null, bd = 2.3;
     for (const e of game.entities) {
       if (!e.alive || !e.chestPos || e===pl || e.team===pl.team || e.targetable===false) continue;
       const c = e.chestPos(new THREE.Vector3());
-      const d = c.distanceTo(cam.position);
+      const d = c.distanceTo(origin);
       if (d > bd) continue;
-      const dir = c.clone().sub(cam.position).normalize();
-      if (dir.dot(fwd)<.66 || game.world.lineBlocked(cam.position,c))continue;
+      const dir = c.clone().sub(origin).normalize();
+      if (dir.dot(fwd)<.66 || game.world.lineBlocked(origin,c))continue;
       best = e; bd = d;
     }
     if (best) {
@@ -422,7 +428,7 @@ export class WeaponSystem {
       game.hud.hitmarker(killed, false); game.audio.hit(killed);
       game.effects.blood(best.chestPos(new THREE.Vector3()), fwd, false);
     } else {
-      const hit = game.world.raycast(cam.position, fwd, 1.8);
+      const hit = game.world.raycast(origin, fwd, 1.8);
       if (hit) { game.effects.impact(hit.point, hit.normal, hit.box.mat || 'concrete'); game.audio.click(700, 0.08, 0.4); }
     }
   }
@@ -616,12 +622,13 @@ export class WeaponSystem {
     if (st.fire === 'pump' && this.cycleT > 0) { const e = Math.sin((1 - this.cycleT / (60 / st.rpm)) * Math.PI); pos.z += e * 0.04; }
     this.holder.position.copy(pos);
     this.holder.rotation.set(rx, ry, rz);
-    // 瞄具遮罩：高倍镜隐藏模型
+    // 瞄具遮罩：高倍镜隐藏模型；第三人称不使用第一人称枪模和镜片遮罩。
+    const third = !!(pl.thirdPerson && !pl.mounted);
     const optic=this.viewOptic;
-    const scoped = (['sniper','acog','thermal'].includes(optic) || w.alt) && this.adsT > 0.85;
+    const scoped = !third && (['sniper','acog','thermal'].includes(optic) || w.alt) && this.adsT > 0.85;
     const nadeOut = this.state === 'cook' || (this.state === 'throw' && this.grenade);
     poseBlade(this,dt);
-    this.holder.visible = !scoped && !this.bladeEquipped && !['melee','cook','throw'].includes(this.state);
+    this.holder.visible = !third && !scoped && !this.bladeEquipped && !['melee','cook','throw'].includes(this.state);
     if (this.nadeRig) {
       // 手里托着雷：右下角、雷体前倾（引信朝前上方），投出时先向后引臂再挥出
       const sty = this.state === 'cook' ? this.throwStyle : this.pendingThrowStyle;

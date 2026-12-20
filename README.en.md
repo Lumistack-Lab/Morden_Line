@@ -65,6 +65,7 @@ Rebind or unbind keys in **Settings → Custom Keybinds**. In the shooting range
 | Interact, pick up, resupply, ladders and ziplines | F |
 | Place ping / Tactical map / Scoreboard | Middle mouse / M / Tab |
 | Night vision (campaign, Neon City) | N |
+| Toggle first / third person view | P |
 | Change loadout while dead | C |
 | Multiplayer chat and voice | Enter |
 

@@ -196,7 +196,8 @@ export class HUD {
     // 准星
     const ch = $('crosshair');
     const scoped = game.scopeState;
-    const hideCross = !pl.alive || (!pl.mounted && (ws.adsT > 0.4 || pl.sprinting));
+    const thirdView = !!(pl.thirdPerson && !pl.mounted);
+    const hideCross = !pl.alive || (!pl.mounted && ((ws.adsT > 0.4 && !thirdView) || pl.sprinting));
     ch.classList.toggle('station',!!pl.mounted);
     ch.classList.toggle('overheat',!!pl.mounted?.lock);
     ch.style.display = hideCross ? 'none' : 'block';

@@ -542,6 +542,7 @@ class Game {
       interact: this.down('interact'), interactPressed: this.tapped('interact'),
       nvgPressed: this.tapped('nvg'),changeOptic:this.tapped('changeOptic'),lightPressed:this.tapped('light'),devicePressed:this.tapped('device'),
       streak: this.tapped('streak1') ? 0 : this.tapped('streak2') ? 1 : this.tapped('streak3') ? 2 : -1,
+      viewPressed: this.tapped('view'),
       firePressed: this.tapped('fire'),
       adsPressed: this.tapped('ads'),
       pingPressed: this.tapped('ping'), supportPressed: this.tapped('support'),
@@ -561,7 +562,7 @@ class Game {
     for (const p of this.projectiles) if (p.mesh) this.scene.remove(p.mesh);
     for (const p of this.pickups) this.scene.remove(p.mesh);
     if (this.mode && this.mode.dispose) this.mode.dispose();
-    if (this.player) { if (this.player.chute) this.player.stowChute(); this.player.ws.dispose(); }
+    if (this.player) { if (this.player.chute) this.player.stowChute(); this.player.dispose?.(); this.player.ws.dispose(); }
     if (this.world) this.world.dispose();
     this.effects.clear();
     this.audio.stopAll();
@@ -1072,7 +1073,7 @@ class Game {
         const live=frameInput(this,inp);
         if(live)this.update(dt,live);
       }
-      this.renderPass.scene = this.scene; this.renderPass.camera = this.camera; this.vmPass.enabled = !!(this.player && this.player.alive && this.playMode!=='spectator' && !this.player.mounted && this.player.ride?.type!=='ladder');
+      this.renderPass.scene = this.scene; this.renderPass.camera = this.camera; this.vmPass.enabled = !!(this.player && this.player.alive && this.playMode!=='spectator' && !this.player.mounted && !this.player.thirdPerson && this.player.ride?.type!=='ladder');
     } else if (this.state === 'menu'||this.editingKit) {
       this.snapshotInput();
       this.menu.update(dt);
@@ -1107,6 +1108,7 @@ class Game {
         cam.position.y = damp(cam.position.y, pl.pos.y + 0.4, 3, dt);
         const k = this.deathKiller;
         if (k && k.pos) { const tgt = k.pos.clone(); tgt.y += 1.2; const m = new THREE.Matrix4().lookAt(cam.position, tgt, new THREE.Vector3(0, 1, 0)); const q = new THREE.Quaternion().setFromRotationMatrix(m); cam.quaternion.slerp(q, 1 - Math.exp(-2 * dt)); }
+        pl.updateAvatar?.(dt);
         this.audio.setListener(cam.position, pl.yaw);
         // 死亡时强制退出倍镜状态：否则热成像滤镜/镜圈遮罩会一直停在死亡画面上
         this.scopeState = null;

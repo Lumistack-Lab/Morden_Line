@@ -36,6 +36,7 @@ export const BIND_ACTIONS = [
   { id: 'ping', name: '标记地点', group: '界面', def: 'Mouse1' },
   { id: 'commands', name: '演练指令（本地）', group:'界面',def:'Slash' },
   { id: 'map', name: '战术地图', group: '界面', def: 'KeyM' },
+  { id: 'view', name: '切换第一 / 第三人称', group: '界面', def: 'KeyP' },
   { id: 'nvg', name: '夜视仪（战役 / 霓虹都市）', group: '界面', def: 'KeyN' },
   { id: 'scoreboard', name: '记分板', group: '界面', def: 'Tab' },
   { id: 'changeClass', name: '阵亡后更换装备', group: '界面', def: 'KeyC' },
@@ -99,7 +100,7 @@ export function sanitizeBinds(raw) {
     if(out.throwSlot==='Digit3')out.throwSlot=Object.entries(out).some(([k,v])=>k!=='throwSlot'&&v==='Digit7')?'':'Digit7';
     if(Object.entries(out).some(([k,v])=>k!=='blade'&&v==='Digit3'))out.blade='';
   }
-  for(const action of ['changeOptic','light','device'])if(raw && typeof raw==='object' && !(action in raw) && Object.values(raw).includes(out[action]))out[action]='';
+  for(const action of ['changeOptic','light','device','view'])if(raw && typeof raw==='object' && !(action in raw) && Object.values(raw).includes(out[action]))out[action]='';
   if(raw && typeof raw==='object' && !('commands' in raw) && Object.values(raw).includes('Slash'))out.commands='';
   return out;
 }

@@ -11,7 +11,9 @@ export const THROW_TICK=1/90;
 const ray=new THREE.Vector3(), floorN=new THREE.Vector3(0,1,0), shell=.06;
 export function launchState(game,style,drop=false){
   const {world,camera,player}=game, dir=camera.getWorldDirection(new THREE.Vector3());
-  const p=camera.position.clone(),delta=dir.clone().multiplyScalar(drop ? .08 : .45);delta.y-=.12;
+  // 第三人称镜头在角色身后，投掷物应从角色眼睛而不是镜头位置出手。
+  const p=player && player.thirdPerson && !player.mounted && player.eyePos ? player.eyePos(new THREE.Vector3()) : camera.position.clone();
+  const delta=dir.clone().multiplyScalar(drop ? .08 : .45);delta.y-=.12;
   const len=delta.length();delta.normalize();
   const h=world.raycast(p,delta,len+shell);
   p.addScaledVector(delta,h?Math.max(0,h.t-shell-.006):len);

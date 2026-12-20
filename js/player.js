@@ -7,6 +7,15 @@ import * as THREE from 'three';
 import { WeaponSystem } from './weapons.js';
 import { clamp, damp, lerp, raySphere, rayAABB, DEG } from './util.js';
 import { WEAPONS, LETHALS, TACTICALS, gearOf } from './data.js';
+import { createSoldierModel, animateSoldier, applyFlashTex } from './soldier.js';
+import { fallPacket, moveAxes } from './bodyPose.js';
+import { buildBlade } from './blade.js';
+
+// 滑铲结束后到下一次可滑铲的最短间隔（秒）；滑铲本身持续 SLIDE_DURATION 秒。
+export const SLIDE_DURATION = 0.82;
+export const SLIDE_INTERVAL = 1.2;
+const TP_DISTANCE = 3.2, TP_SHOULDER = 0.55;
+const _tpPivot = new THREE.Vector3(), _tpBack = new THREE.Vector3();
 
 export class Player {
   constructor(game, opts) {
@@ -18,7 +27,10 @@ export class Player {
     this.vel = new THREE.Vector3();
     this.yaw = opts.yaw || 0; this.pitch = 0;
     this.maxHp = 100; this.hp = 100; this.alive = true;
-    this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sprinting = false; this.sprintFov = 0; this.sliding = false; this.slideT = 0;
+    this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sprinting = false; this.sprintFov = 0; this.sliding = false; this.slideT = 0; this.slideCooldown = 0;
+    // 本地视角：默认第一人称，按视角键（默认 P）切换到第三人称。
+    this.thirdPerson = false;
+    this.avatar = null; this.avatarBlade = null; this._avatarKey = ''; this._avatarAnim = null; this._deathFall = null;
     this.onGround = true; this.eyeH = 1.62; this.eyeSmooth = this.pos.y + 1.62;
     this.dmgT = 99; this.shakeT = 0; this.shakeAmt = 0; this.punchV = 0; this.landDip = 0;
     this.stepDist = 0; this.revealT = 0;
@@ -58,11 +70,15 @@ export class Player {
     this.bodyMul = 1 - (V ? V.bodyArmor : 0);
     this.gearSpeed = (H ? H.mobility : 1) * (V ? V.mobility : 1);
     this.loadout = loadout;
+    if (this.avatar) this.disposeAvatar();
   }
   respawn(pos, yaw) {
     if (this.mounted) this.game.mode?.stations?.leave(this);
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0;
-    this.hp = this.maxHp; this.alive = true; this.dmgT = 99; this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sliding = false;
+    this.hp = this.maxHp; this.alive = true; this.dmgT = 99; this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sliding = false; this.slideCooldown = 0;
+    this._deathFall = null;
+    if (this._avatarAnim) { Object.assign(this._avatarAnim, { dead: false, deadT: 0, fall: null }); }
+    if (this.avatar) { this.avatar.falling = null; this.avatar.posed = false; this.avatar.root.visible = false; }
     this.eyeSmooth = pos.y + 1.62; this.stats.streak = 0;
     this.ladderLock=0; this.travelHint=''; this.onGround=true;
     this.vault = null;
@@ -75,6 +91,104 @@ export class Player {
     if (this.tactical) this.tactical.count = this.tactical.max;
     this.lethalT = 0; this.tacT = 0;
     this.ws.state = 'switch'; this.ws.stateT = 0; this.ws.stateDur = 0.5; this.ws.adsT = 0;
+    this.updateAvatar(0);
+  }
+  // ---------- 第一 / 第三人称视角 ----------
+  get thirdPersonActive() { return !!(this.thirdPerson && !this.mounted); }
+  toggleView() { this.setThirdPerson(!this.thirdPerson); return this.thirdPerson; }
+  setThirdPerson(on) {
+    on = !!on;
+    if (this.thirdPerson === on) return;
+    this.thirdPerson = on;
+    if (on) {
+      if (this.avatar) { this.avatar.posed = false; this.avatar.root.visible = !!(this.alive && !this.mounted); }
+      else if (this.alive) this.ensureAvatar();
+    } else if (this.avatar) this.avatar.root.visible = false;
+    this.game.scopeState = null;
+    this.game.hud?.popup?.(on ? '第三人称视角' : '第一人称视角', '#9cf');
+    this.game.audio?.click?.(on ? 760 : 920, 0.05, 0.16);
+  }
+  avatarKey() {
+    const ws = this.ws, w = ws?.w;
+    if (!ws || !w) return '';
+    const gear = (this.loadout && this.loadout.gear) || {};
+    const style = this.game?.playerSleeve === 'fab_snowA' ? 'snowA' : 'ally';
+    return [style, gear.helmet || '', gear.vest || '', w.id, JSON.stringify(w.att || {}), w.camo || 'none', ws.skinId || ''].join('|');
+  }
+  ensureAvatar() {
+    if (!this.alive || this.mounted) return null;
+    const game = this.game, ws = this.ws, w = ws?.w, scene = game?.scene;
+    if (!scene || !ws || !w) return null;
+    const key = this.avatarKey();
+    if (this.avatar && this._avatarKey === key) return this.avatar;
+    this.disposeAvatar();
+    const gear = (this.loadout && this.loadout.gear) || {};
+    const style = game.playerSleeve === 'fab_snowA' ? 'snowA' : 'ally';
+    const model = createSoldierModel(style, w.id, w.att || {}, w.camo || 'none', gear);
+    applyFlashTex(model);
+    model.root.visible = false;
+    scene.add(model.root);
+    this.avatar = model; this._avatarKey = key; this.avatarBlade = null;
+    this._avatarAnim = { speed: 0, phase: ws.bobPhase || 0, crouch: this.crouchT || 0, prone: this.proneT || 0,
+      slide: false, pitch: this.pitch || 0, dead: false, deadT: 0, fallDir: 1, fallRoll: 0, recoil: 0,
+      side: 0, forward: 1, ride: '', sprint: false, air: false, aim: 0, action: '', progress: 0, blade: false, fall: null };
+    if (ws.skinId) {
+      const blade = buildBlade(ws.skinId, false);
+      blade.position.set(.103, .405, -.36);
+      model.torso.add(blade);
+      this.avatarBlade = blade;
+    }
+    return model;
+  }
+  disposeAvatar() {
+    if (this.avatarBlade) { this.avatarBlade.userData.dispose?.(); this.avatarBlade = null; }
+    if (this.avatar) { this.avatar.root.removeFromParent(); this.avatar = null; }
+    this._avatarKey = ''; this._avatarAnim = null;
+  }
+  dispose() { this.disposeAvatar(); }
+  localMuzzle(out) {
+    if (!this.avatar) return null;
+    this.avatar.root.updateMatrixWorld(true);
+    return this.avatar.muzzle.getWorldPosition(out);
+  }
+  updateAvatar(dt) {
+    const model = this.avatar;
+    if (!model) return;
+    const visible = !!(this.alive && this.thirdPerson && !this.mounted);
+    model.root.visible = visible;
+    if (!visible) return;
+    const ws = this.ws, A = this._avatarAnim;
+    if (!this.alive) {
+      A.dead = true; A.deadT = (A.deadT || 0) + dt; A.fall = this._deathFall || null;
+      A.crouch = this.crouchT || 0; A.prone = this.proneT || 0; A.slide = !!this.sliding;
+      model.flash.visible = false; model.falling = null;
+      if (this.avatarBlade) this.avatarBlade.visible = false;
+      if (model.gun) model.gun.visible = true;
+      model.root.position.copy(this.pos); model.root.rotation.set(0, this.yaw, 0);
+      animateSoldier(model, A, dt);
+      return;
+    }
+    A.dead = false; A.deadT = 0; A.fall = null; model.falling = null;
+    A.speed = Math.min(Math.hypot(this.vel.x, this.vel.z), 14);
+    A.phase = ws?.bobPhase || 0;
+    A.crouch = this.crouchT || 0; A.prone = this.proneT || 0; A.slide = !!this.sliding;
+    A.ride = this.ride?.type || (this.vault ? 'vault' : '');
+    A.sprint = !!this.sprinting;
+    A.air = !this.onGround && !this.ride && !this.vault && !this.chute;
+    A.pitch = this.pitch || 0; A.aim = ws?.adsT || 0;
+    A.action = ws?.state || ''; A.progress = ws?.stateDur ? ws.stateT / ws.stateDur : 0;
+    A.blade = !!ws?.bladeEquipped;
+    A.recoil = Math.min(1, (ws?.vmKick || 0) * 7);
+    moveAxes(A, this.vel, this.yaw);
+    model.root.position.copy(this.pos); model.root.rotation.set(0, this.yaw, 0);
+    model.flash.visible = !!(ws && ws.flashT > 0 && !A.blade);
+    animateSoldier(model, A, dt);
+    if (model.gun) model.gun.visible = !A.blade;
+    if (this.avatarBlade) {
+      const showBlade = A.blade && A.ride !== 'ladder';
+      this.avatarBlade.visible = showBlade;
+      if (showBlade) this.avatarBlade.position.copy(model.arms[1].hand.position);
+    }
   }
   eyePos(out) { return out.set(this.pos.x, this.pos.y + this.curEye(), this.pos.z); }
   chestPos(out) { return out.set(this.pos.x, this.pos.y + Math.max(0.24, this.curEye() - 0.4), this.pos.z); }
@@ -95,6 +209,8 @@ export class Player {
     this.punch(0.02);
     if (this.hp <= 0) {
       this.hp = 0; this.alive = false; this.stats.deaths++;
+      this._deathFall = fallPacket(this, info || {});
+      if (this._avatarAnim) { this._avatarAnim.dead = true; this._avatarAnim.deadT = 0; this._avatarAnim.fall = this._deathFall; }
       hideDevice(this.ws.w);
       this.ws.cancelThrow();
       if (this.mounted) this.game.mode?.stations?.leave(this);
@@ -168,6 +284,7 @@ export class Player {
     this.pos.y = lerp(v.from.y, v.to.y, e) + Math.sin(Math.PI * k) * v.arc;
     this.vel.set(0, 0, 0);
     this.onGround = false;
+    this.updateAvatar(dt);
     // 翻越途中仍让枪跟随视角，避免手臂卡在半空
     this.ws.update(dt, { mdx: 0, mdy: 0, ads: false, fire: false });
     this.updateCamera(dt);
@@ -193,6 +310,8 @@ export class Player {
   update(dt, input) {
     const game = this.game, world = game.world;
     if (!this.alive) return;
+    this.slideCooldown = Math.max(0, (this.slideCooldown || 0) - dt);
+    if (input.viewPressed) this.toggleView();
     // 视角
     const ws = this.ws;
     const zoom = lerp(1, ws.zoomPower, ws.adsT);
@@ -226,6 +345,7 @@ export class Player {
         input.interactPressed = false;
         this.prone = this.sliding = this.crouching = this.sprinting = false;
         this.proneT = this.crouchT = ws.adsT = 0; ws.cancelThrow(); game.scopeState = null;
+        if (this.avatar) this.avatar.root.visible = false;
         this.updateCamera(dt); return;
       }
     }
@@ -242,6 +362,7 @@ export class Player {
       advanceRide(this,dt,input);
       this.travelHint=this.ride ? (zip?'滑行中':'攀爬中') : '';
       this.stunT=Math.max(0,(this.stunT||0)-dt);
+      this.updateAvatar(dt);
       this.updateSupplies(dt);
       if (zip) this.updateEquipment(dt,input);
       else this.updateCamera(dt);
@@ -260,9 +381,10 @@ export class Player {
     }
     this.proneT = damp(this.proneT, this.prone ? 1 : 0, 12, dt);
     if (input.crouchPressed) {
-      if (this.sprinting && !this.sliding && Math.hypot(this.vel.x, this.vel.z) > 4.5) {
+      if (this.sprinting && !this.sliding && !(this.slideCooldown > 0) && Math.hypot(this.vel.x, this.vel.z) > 4.5) {
         this.slideYaw = previousYaw; this.slideTurn = 0;
-        this.sliding = true; this.slideT = 0.82; this.crouching = true; this.sprinting = false;
+        this.sliding = true; this.slideT = SLIDE_DURATION; this.crouching = true; this.sprinting = false;
+        this.slideCooldown = SLIDE_DURATION + SLIDE_INTERVAL;
         const f = new THREE.Vector3(this.vel.x, 0, this.vel.z).normalize();
         const launch = Math.max(10.8, Math.hypot(this.vel.x, this.vel.z) * 1.18);
         this.vel.x = f.x * launch; this.vel.z = f.z * launch;
@@ -364,6 +486,7 @@ export class Player {
         game.makeNoise(this.pos, r, this.team, true);
       }
     }
+    this.updateAvatar(dt);
     this.updateSupplies(dt);
     this.updateEquipment(dt,input);
   }
@@ -427,15 +550,36 @@ export class Player {
     }
     const spd = Math.hypot(this.vel.x, this.vel.z);
     const bob = this.onGround ? Math.sin(ws.bobPhase * 2) * 0.02 * Math.min(1, spd / 6) * (1 - ws.adsT) : 0;
+    const camYaw = this.yaw + sx, camPitch = this.pitch + ws.rp + this.punchV + sy;
     cam.position.set(this.pos.x, this.eyeSmooth - this.landDip + bob, this.pos.z);
     cam.rotation.order = 'YXZ';
-    cam.rotation.y = this.yaw + sx;
-    cam.rotation.x = this.pitch + ws.rp + this.punchV + sy;
+    cam.rotation.y = camYaw;
+    cam.rotation.x = camPitch;
     if(this.mounted){
       // A sight just above the rotating breech keeps the barrel below the reticle.
       cam.position.copy(this.mounted.pos);cam.position.y+=1;
       cam.rotation.set(this.pitch+this.punchV+sy,this.yaw+sx,0,'YXZ');
       cam.translateY(.34);
+    } else if (this.thirdPerson) {
+      // 越肩第三人称：镜头沿准星射线后移，射线仍穿过角色右肩前方。
+      const pivotY = Math.max(0.55, this.curEye() - (this.sliding ? 0.6 : 0)) + 0.06;
+      const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+      const cp = Math.cos(camPitch);
+      const fx = -Math.sin(camYaw) * cp, fy = Math.sin(camPitch), fz = -Math.cos(camYaw) * cp;
+      _tpPivot.set(this.pos.x + rx * TP_SHOULDER, this.pos.y + pivotY, this.pos.z + rz * TP_SHOULDER);
+      _tpBack.set(-fx, -fy, -fz);
+      let dist = TP_DISTANCE;
+      const world = this.game.world;
+      if (world?.raycast) {
+        const hit = world.raycast(_tpPivot, _tpBack, dist + 0.25);
+        if (hit) dist = Math.min(dist, Math.max(0.12, hit.t - 0.22));
+      }
+      // 抬头时镜头会向下绕，别沉到角色脚下的地面里。
+      const floor = this.pos.y + 0.22;
+      if (_tpBack.y < -1e-4 && _tpPivot.y + _tpBack.y * dist < floor) {
+        dist = Math.max(0.12, Math.min(dist, (floor - _tpPivot.y) / _tpBack.y));
+      }
+      cam.position.copy(_tpPivot).addScaledVector(_tpBack, dist);
     }
     const rollTarget = this.sliding ? -0.06 : (ws.sprintT * Math.sin(ws.bobPhase) * 0.01);
     cam.rotation.z += (rollTarget - cam.rotation.z) * (1 - Math.exp(-9 * dt));
