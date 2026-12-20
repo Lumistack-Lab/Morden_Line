@@ -1,3 +1,4 @@
+import {hitSoldier,turnSlide} from './actorMotion.js';
 import {armorFactor,hideDevice} from './devices.js';
 import {carryFactor} from './field.js';
 import { catchLadder, nearLink, startRide, advanceRide } from './traversal.js';
@@ -79,19 +80,11 @@ export class Player {
   chestPos(out) { return out.set(this.pos.x, this.pos.y + Math.max(0.24, this.curEye() - 0.4), this.pos.z); }
   curEye() { return lerp(1.62, 1.05, this.crouchT) - 0.60 * this.proneT; }
   forward(out) { return out.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)); }
-  hitTest(o, d, maxT) {
-    const eye = this.curEye();
-    const hy = this.pos.y + eye + 0.02;
-    let t = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, this.pos.x, hy, this.pos.z, 0.16);
-    if (t >= 0 && t < maxT) return { t, part: 'head' };
-    const b = { x0: this.pos.x - 0.28, x1: this.pos.x + 0.28, y0: this.pos.y, y1: this.pos.y + eye - 0.12, z0: this.pos.z - 0.28, z1: this.pos.z + 0.28 };
-    t = rayAABB(o.x, o.y, o.z, d.x, d.y, d.z, b, maxT);
-    if (t >= 0) { const hy2 = o.y + d.y * t; return { t, part: hy2 < this.pos.y + eye * 0.5 ? 'legs' : 'body' }; }
-    return null;
-  }
+  hitTest(o,d,maxT){return hitSoldier(this.pos,this.curEye(),o,d,maxT);}
   takeDamage(dmg, info) {
     if (!this.alive || this.game.godMode || this.game.playMode==='spectator') return false;
     // 头盔挡爆头、防弹衣挡躯干（爆炸与燃烧按躯干结算）
+    if(this.game.mode?.cfg?.filming && info.explosive && info.attacker && info.attacker!==this && info.attacker.team!==this.team)dmg*=.5;
     if(this.game.infiniteHealth)this.hp=this.maxHp;
     else this.hp -= dmg * this.dmgMul * armorFactor(info.head ? this.headMul : this.bodyMul,info.penetration);
     this.dmgT = 0;
@@ -195,15 +188,7 @@ export class Player {
   cancelSprint() { this.sprinting = false; this.sprintLock = 0.25; }
 
   steerSlide(dt) {
-    // 只跟随起铲以后的水平转头，斜向起铲不会被强制拉回正前方。
-    const target = clamp((this.yaw - this.slideYaw) * .45, -18 * DEG, 18 * DEG);
-    const limit = 85 * DEG * dt;
-    const turn = this.onGround ? clamp((target - this.slideTurn) * (1 - Math.exp(-14 * dt)), -limit, limit) : 0;
-    this.slideTurn += turn;
-    const x = this.vel.x, z = this.vel.z, c = Math.cos(turn), s = Math.sin(turn);
-    const decay = Math.exp(-.92 * dt);
-    this.vel.x = (x*c + z*s) * decay;
-    this.vel.z = (z*c - x*s) * decay;
+    turnSlide(this,dt);
   }
   update(dt, input) {
     const game = this.game, world = game.world;

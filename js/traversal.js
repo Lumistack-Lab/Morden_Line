@@ -49,7 +49,7 @@ export function startRide(actor, {link, reverse, manual=false}) {
     return;
   }
   // 无人角色使用相同路径，自动通过两端。
-  const path=type==='zip' ? [...(link.path || [a,b])] : [a,a.clone().setY(b.y+0.25),b];
+  const path=type!=='ladder' ? [...(link.path || [a,b])] : [a,a.clone().setY(b.y+0.25),b];
   if (reverse) path.reverse();
   actor.ride={type,link,path,index:0,speed:link.speed || (type==='zip'?16:4.6)};
 }

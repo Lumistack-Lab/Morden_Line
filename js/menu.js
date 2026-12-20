@@ -20,7 +20,8 @@ import { BIND_ACTIONS, BIND_GROUPS, bindLabel, keyName } from './keybinds.js';
 const NET_MODE_NAMES = { tdm: '团队死斗', dom: '占领', ffa: '自由混战' };
 
 const DIFF_NAMES = ['新兵', '正规军', '老兵'];
-// AI 强度档位：-1 是混合（每个 AI 随机水平）
+// AI 强度档位：-1 禁用。拍摄规则由房主广播。
+const filmInfo='敌方 AI 90 血、降两档 · 敌方爆炸减半 · 闪光短闪';
 const AI_LEVELS = [
   [-1,'Off 关闭','不生成 AI，保留人数设置，仅限真人或独自探索。'],
   [0,'Min 入门','基础反应 660 ms · 瞄准 560 ms · 转向上限 105°/秒，适合练习。'],
@@ -72,7 +73,7 @@ export class Menu {
     this.camTarget = { pos: new THREE.Vector3(-0.3, 1.45, 4.2), look: new THREE.Vector3(0.6, 1.15, 0) };
     this.camLook = this.camTarget.look.clone();
     this.gunRotY = -Math.PI / 2; this.gunRotX = 0; this.gunSpin = true;
-    this.lobby = { mode: 'tdm', map: 'dune', diff: 1, allies: 5, enemies: 6, time: 10 };
+    this.lobby = { filming:0, mode: 'tdm', map: 'dune', diff: 1, allies: 5, enemies: 6, time: 10 };
     this.campDiff = 1;
     this.selClass = game.profile.selClass || 0;
     this.buildScene();
@@ -380,7 +381,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.2.10 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.2.11 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r, '[data-a]', el => {
       const a = el.dataset.a;
@@ -467,6 +468,7 @@ export class Menu {
           <div class="lobby-col" style="flex:1;max-width:460px">
             <div class="panel"><div class="opts">
               <div>AI 强度</div>${seg('diff', AI_LEVELS.map(a=>a[0]),AI_LEVELS.map(a=>a[1]))}<div></div><div class="ai-help">${aiHelp(L.diff)}</div>
+              <div>素材拍摄模式</div>${seg('filming',[0,1],['关闭','开启'])}<div></div><div class="ai-help film-note">${filmInfo}</div>
               <div class="tm-only">${num('allies', 0, 2147483647, '队友 AI')}</div>
               ${num('enemies', 0, 2147483647, '敌人 AI')}
               ${num('time', 0, 2147483647, '时间限制')}
@@ -517,7 +519,7 @@ export class Menu {
       if (aiTotal > 30 && !(await this.confirmAi(aiTotal, '开始'))) return;
       const scoreLimit = L.mode === 'dom' ? 200 : L.mode === 'ffa' ? 25 : 50;
       this.showLoadingOverlay('正在匹配对局…');
-      setTimeout(() => this.game.startGame('mp', { mode: L.mode, map: L.map, diff: L.diff, allies: L.mode === 'ffa' ? 0 : L.allies, enemies: L.enemies, scoreLimit, timeLimit: L.time }), 600);
+      setTimeout(() => this.game.startGame('mp', { mode: L.mode, map: L.map, diff: L.diff, allies: L.mode === 'ffa' ? 0 : L.allies, enemies: L.enemies, scoreLimit, timeLimit: L.time, filming:!!L.filming }), 600);
     });
   }
   perk(id) { for (const col of PERKS) for (const p of col) if (p.id === id) return p; return { name: id, desc: '', icon: '' }; }
@@ -666,6 +668,7 @@ export class Menu {
             <div style="display:flex;gap:8px;margin-bottom:10px"><input id="netRName" placeholder="房间名称（留空自动命名）" maxlength="16" style="flex:1;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:8px 12px;font-size:14px;outline:none"></div>
             ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}
             ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
+            <div style="font-size:12px;color:#bbb;margin:8px 0">素材拍摄模式 · ${filmInfo}</div>${this.netCfgSeg('filming',[[0,'关闭'],[1,'开启']],+!!S.filming)}
             ${this.netCfgNum('time', 0, 2147483647, S.time ?? 10, '对局时间', '分钟')}
             ${this.netCfgNum('ai', 0, 2147483647, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
             <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
@@ -724,7 +727,7 @@ export class Menu {
         const name = (nameEl.value || '').trim() || ((net.name || '指挥官') + ' 的房间');
         const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
         this._netWantRoom = true;
-        net.create(name, { mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1 });
+        net.create(name, { mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
       });
       net.refresh();
       const off = net.on('rooms', list => {
@@ -745,7 +748,7 @@ export class Menu {
     const host = !!net.isHost;
     const playing = !!room.playing;
     // 首次进入（或切换房间）时用服务器广播的 cfg 初始化偏好
-    if (room.cfg && (!this._netSet || this._netSetRoomId !== room.id)) this._netSet = { mode: room.cfg.mode || 'tdm', map: room.cfg.map || 'dune', time: room.cfg.timeLimit || 10, ai: room.cfg.ai ?? 2, diff: room.cfg.diff ?? 1 };
+    if (room.cfg && (!this._netSet || this._netSetRoomId !== room.id)) this._netSet = { filming:+!!room.cfg.filming, mode: room.cfg.mode || 'tdm', map: room.cfg.map || 'dune', time: room.cfg.timeLimit || 10, ai: room.cfg.ai ?? 2, diff: room.cfg.diff ?? 1 };
     const S = this._netSet = this._netSet || { mode: 'tdm', map: 'dune', time: 10, ai: 2, diff: 1 };
     this._netSetRoomId = room.id;
     const cfgText = host ? S : { mode: room.cfg?.mode || 'tdm', map: room.cfg?.map || 'dune', time: room.cfg?.timeLimit || 10, ai: room.cfg?.ai ?? 0, diff: room.cfg?.diff ?? 1 };
@@ -769,12 +772,13 @@ export class Menu {
             ${host ? `
               ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}
               ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
-              ${this.netCfgNum('time', 0, 2147483647, S.time ?? 10, '对局时间', '分钟')}
+              <div style="font-size:12px;color:#bbb;margin:8px 0">素材拍摄模式 · ${filmInfo}</div>${this.netCfgSeg('filming',[[0,'关闭'],[1,'开启']],+!!S.filming)}
+            ${this.netCfgNum('time', 0, 2147483647, S.time ?? 10, '对局时间', '分钟')}
               ${this.netCfgNum('ai', 0, 2147483647, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
               <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
               ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
               <div style="color:#888;font-size:12px;margin:6px 0">AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 自由混战 25 杀 · 占领 200 分</div>` : `
-              <div style="font-size:14px;color:#ccc;line-height:2">${NET_MODE_NAMES[cfgText.mode]}<br>${(MP_MAPS.find(m => m.id === cfgText.map) || {}).name || cfgText.map}<br>${cfgText.time} 分钟${cfgText.mode === 'ffa' && cfgText.ai ? ` · AI ${cfgText.ai}（${aiLevelName(cfgText.diff)}）` : ''}</div>`}
+              <div style="font-size:14px;color:#ccc;line-height:2">${NET_MODE_NAMES[cfgText.mode]}${room.cfg?.filming?' · 素材拍摄模式<br>'+filmInfo:''}<br>${(MP_MAPS.find(m => m.id === cfgText.map) || {}).name || cfgText.map}<br>${cfgText.time} 分钟${cfgText.mode === 'ffa' && cfgText.ai ? ` · AI ${cfgText.ai}（${aiLevelName(cfgText.diff)}）` : ''}</div>`}
           </div>
         </div>
         <div id="netMsg" class="netmsg"></div>
@@ -783,11 +787,12 @@ export class Menu {
     if (host) {
       const pushCfg = () => {
         const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
-        net.setCfg({ mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1 });
+        net.setCfg({ mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
       };
       r.querySelectorAll('.segnet').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
         S[sg.dataset.k] = isNaN(+d.dataset.v) ? d.dataset.v : +d.dataset.v;
         if (sg.dataset.k==='diff') r.querySelector('.ai-help').textContent=aiHelp(S.diff);
+        sg.querySelectorAll('div').forEach(x=>x.classList.toggle('sel',x===d));
         pushCfg();
       })));
       r.querySelectorAll('.netnum').forEach(inp => {
@@ -812,7 +817,7 @@ export class Menu {
       if (!host || !net.room.players.length) return;
       if (S.mode === 'ffa' && S.ai > 30 && !(await this.confirmAi(S.ai, '开始'))) return;
       const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
-      const cfg = buildNetCfg(net.room, { mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1 });
+      const cfg = buildNetCfg(net.room, { mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
       net.start(cfg);
       this.game.startGame('net', cfg);
       // 旧对局 dispose 会下发 playing=false，补一条 true 保证房间状态正确（在测试赛的「重新开始」时）
@@ -1225,7 +1230,7 @@ export class Menu {
       // 局域网对局：房主重开必须广播新 start（按下当前房间名单重新编队），否则各端不同帧
       if (!camp && g.mode.isNet) {
         if (g.net && g.net.isHost && g.net.room) {
-          const nc = buildNetCfg(g.net.room, { mode: cfg.mode, map: cfg.map, scoreLimit: cfg.scoreLimit, timeLimit: cfg.timeLimit });
+          const nc = buildNetCfg(g.net.room, { ...cfg, ai:cfg.bots?.length || 0 });
           g.net.start(nc);
           g.startGame('net', nc);
           g.net.setPlaying(true);

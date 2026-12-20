@@ -447,6 +447,10 @@ export function animateSoldier(p, s, dt) {
     p.legL.leg.rotation.x = 0.6 + wave * 0.5;
     p.legR.leg.rotation.x = 0.6 - wave * 0.5;
   }
+  if(s.slide){
+    p.hips.position.y=.46;p.hips.rotation.x=-.33;
+    p.legL.leg.rotation.x=1.2;p.legR.leg.rotation.x=.78;
+  }
   p.hips.rotation.z = moving ? Math.sin(s.phase) * 0.025 * amp : Math.sin(p._t * 0.9) * 0.006;
   // 躯干：前倾 + 侧倾 + 后坐
   p.torso.rotation.x = s.pitch * 0.8 - c * 0.1 + (s.recoil || 0) * 0.12 + Math.min(1, s.speed / 6) * 0.05;

@@ -40,7 +40,7 @@ export class NetPlayer {
   // 状态包: [x,y,z, yaw,pitch, crouch(0..1), hp, alive01, kills, deaths, score, weaponId]
   applyState(d) {
     this.tPos.set(d[0], d[1], d[2]);
-    this.tYaw = d[3]; this.tPitch = d[4]; this.tCrouch = d[5]; this.tProne = Math.min(1, Math.max(0, +d[12] || 0)); this.anim.ride = d[13] || ''; this.stationId = Number.isInteger(d[14]) ? d[14] : -1;
+    this.tYaw = d[3]; this.tPitch = d[4]; this.tCrouch = d[5]; this.tProne = Math.min(1, Math.max(0, +d[12] || 0)); this.anim.ride = d[13] || '';this.anim.slide=!!d[16];this.maxHp=d[17]===90?90:100; this.stationId = Number.isInteger(d[14]) ? d[14] : -1;
     this.hp = d[6]; const alive = !!d[7];
     this.kills = d[8]; this.deaths = d[9]; this.score = d[10];
     if (this.weaponId !== d[11] && d[11]) this.setWeapon(d[11]);

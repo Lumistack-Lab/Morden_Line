@@ -528,7 +528,7 @@ class Game {
     this.bots = []; this.entities = []; this.projectiles = []; this.pickups = []; this.noises = [];
     this.clearPings();
     this.noises = [];
-    this.redeployAt=null;this.awpMark=0;
+    this.redeployAt=null;this.pinDeploy=false;this.awpMark=0;
     this.world = null; this.player = null; this.mode = null;
     this.renderer.toneMappingExposure=1; this.vmScene.environment=null;
     this.shockLevel=this.waveTilt=this.grade.uniforms.shock.value=this.grade.uniforms.roll.value=0;
@@ -759,6 +759,14 @@ class Game {
     });
     const mc = document.getElementById('tacClose'); if (mc) mc.addEventListener('click', () => this.closeTacMap());
     this.deployLayer='roof';
+    el.querySelector('#pinDrop').onclick=()=>{
+      this.pinDeploy=!this.pinDeploy;this.setTacMode('redeploy');
+      this.tacHint(this.pinDeploy?'本局重复使用选定点，失效时临时随机部署':'已取消固定，当前标记仅用一次');
+    };
+    el.querySelector('#clearDrop').onclick=()=>{
+      this.pinDeploy=false;this.redeployAt=null;this.setTacMode('redeploy');this.tacHint('已恢复随机部署');
+      if(!this.player?.alive)document.getElementById('respawnText').textContent='[空格] 随机部署';
+    };
     el.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>{
       this.deployLayer=b.dataset.layer;this.setTacMode('redeploy');
     });
@@ -811,7 +819,8 @@ class Game {
   setTacMode(m) {
     this.tacMode = m;
     const layers=document.getElementById('dropLevel');layers.hidden=m!=='redeploy';
-    for(const b of layers.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.layer===this.deployLayer));
+    const pin=layers.querySelector('#pinDrop');pin.textContent='固定部署：'+(this.pinDeploy?'开':'关');pin.setAttribute('aria-pressed',String(!!this.pinDeploy));
+    for(const b of layers.querySelectorAll('[data-layer]'))b.setAttribute('aria-pressed',String(b.dataset.layer===this.deployLayer));
     if (m === 'support') {
       document.getElementById('tacMode').textContent = this.pendingSupport.name;
       this.tacHint('按住左键 0.85 秒 · 提前松开取消 · Esc 退出'); return;
@@ -851,7 +860,7 @@ class Game {
     const pl=this.player, result=deploy(this,x,z,this.deployLayer);
     if(result.error){this.tacHint(result.error);return;}
     const {y}=result;this.redeployAt=result;
-    this.tacHint(`${this.deployLayer==='inside'?'里层':'表层'} · 高度 ${y.toFixed(1)} m · ${pl?.alive?'下次部署时生效':'按空格关闭地图并部署'}`);
+    this.tacHint(`${this.pinDeploy?'已固定 · ':''}${this.deployLayer==='inside'?'里层':'表层'} · 高度 ${y.toFixed(1)} m · ${pl?.alive?'下次部署时生效':'按空格关闭地图并部署'}`);
     const rt = document.getElementById('respawnText');
     if (rt && pl && !pl.alive) rt.textContent = `[空格] 在标记点部署`;
     this.drawTacMap();

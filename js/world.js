@@ -854,6 +854,11 @@ export class World {
     return m;
   }
   stairs(x, z, w, len, h, dir = 'n', matName = 'concrete', y0 = 0) {
+    // Register the actual flight, including its landings, for bidirectional bot navigation.
+    const dx=dir==='e'?1:dir==='w'?-1:0,dz=dir==='s'?1:dir==='n'?-1:0;
+    const pt=(offset,elevation)=>new THREE.Vector3(x+dx*offset,y0+elevation,z+dz*offset);
+    const a=pt(-len/2-.65,0), b=pt(len/2+.65,h);
+    this.links.push({type:'stairs',a,b,speed:3.8,path:[a,pt(-len/2,0),pt(len/2,h),b]});
     const n = Math.ceil(h / 0.3), sh = h / n, sl = len / n;
     for (let i = 0; i < n; i++) {
       const hh = sh * (i + 1);
@@ -1131,6 +1136,17 @@ export class World {
     this.batchStatic();
     if (this.def.env.blizzard) this.storm = blizzard(this);
     this.buildGrid();
+    if(this.def.id==='yard'){
+      // Every occupied sector gets a turn, regardless of how many cells the outer lanes have.
+      const sectors=Array.from({length:25},()=>[]);
+      for(let z=1;z<this.gn-1;z++)for(let x=1;x<this.gn-1;x++){
+        if(!this.walkable(x,z))continue;
+        const px=(x+.5)*this.cs-this.half,pz=(z+.5)*this.cs-this.half;
+        if(Math.max(Math.abs(px),Math.abs(pz))>this.half-2||this.solidAt(px,.8,pz,.42)||this.ceilingHeight(px,pz,0,.4)<2||this.groundHeight(px,pz,.2,.4)>.1)continue;
+        sectors[Math.floor(5*z/this.gn)*5+Math.floor(5*x/this.gn)].push(new THREE.Vector3(px,0,pz));
+      }
+      this.spawnSectors=sectors.filter(s=>s.length);
+    }
     this.buildTopDown();
   }
 

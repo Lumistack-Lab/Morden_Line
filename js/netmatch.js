@@ -371,6 +371,7 @@ export class NetMatch extends MPMatch {
       pl.stats.kills, pl.stats.deaths, pl.stats.score,
       w ? w.id : '', +pl.proneT.toFixed(2), pl.ride?.type || '', pl.mounted?.id ?? -1,
       pl.ws?.bladeEquipped ? pl.ws.skinId ?? null : null, // d[15]：刀具外观，收刀时清空
+      !!pl.sliding,pl.maxHp,
     ];
     this.net.bc({ e: 'p', d });
   }
@@ -385,7 +386,7 @@ export class NetMatch extends MPMatch {
         +b.yaw.toFixed(3), +(b.pitch || 0).toFixed(3), +(b.crouchT || 0).toFixed(2),
         Math.round(b.hp), b.alive ? 1 : 0,
         b.kills, b.deaths, b.score,
-        b.weaponId || 'm4', 0, b.ride?.type || '', b.mounted?.id ?? -1,
+        b.weaponId || 'm4', 0, b.ride?.type || (b.vaultMove?'vault':''), b.mounted?.id ?? -1, null, !!b.sliding, b.maxHp,
       ] });
     }
   }
@@ -604,5 +605,5 @@ export function buildNetCfg(room, o) {
   const pool = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   for (let i = 0; i < aiN; i++) bots.push({ c: 'ai:'+i, n: pool[i % pool.length], t: 'F' + i, s: 'enemy', d: diff });
   const hostCid = ((room.players || []).find(p => p.h) || {}).c ?? null;
-  return { kind: 'net', mode: o.mode, map: o.map, scoreLimit: o.scoreLimit, timeLimit: o.timeLimit, roster, bots, hostCid, diff };
+  return { kind: 'net', mode: o.mode, map: o.map, scoreLimit: o.scoreLimit, timeLimit: o.timeLimit, roster, bots, hostCid, diff, filming:!!o.filming };
 }

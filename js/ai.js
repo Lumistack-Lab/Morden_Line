@@ -1,12 +1,13 @@
+import {hitSoldier,turnSlide} from './actorMotion.js';
 // AI 士兵
 import * as THREE from 'three';
 import { startRide, advanceRide } from './traversal.js';
 import { createSoldierModel, animateSoldier, makeNameTag, applyFlashTex } from './soldier.js';
 import {carryFactor} from './field.js';
-import {armorFactor} from './devices.js';
+import {armorFactor,acoustics,warmth} from './devices.js';
 import { computeStats, WEAPONS, gearOf } from './data.js';
-import { fireHitscan, Projectile } from './combat.js';
-import { clamp, damp, rand, angleDiff, raySphere, rayAABB, spreadDir, DEG, pick } from './util.js';
+import { fireHitscan, Projectile, FUSES, traceBullet } from './combat.js';
+import { clamp, damp, rand, angleDiff, spreadDir, DEG, pick } from './util.js';
 
 // Delays and motor control only: no extra damage, vision or movement stats.
 const DIFF = [
@@ -31,6 +32,7 @@ export class Bot {
     this.att = o.att || {};
     this.stats = computeStats(this.weaponId, this.att);
     this.gearSpeed=helmet.mobility*vest.mobility;
+    this.sliding=false;this.onGround=true;this.slideAfter=0;this.heat=0;this.lastFire=-99;
     this.reserve=this.stats.reserve;this.dmgT=99;this.kick=0;
     this.maxHp = o.hp || 100; this.hp = this.maxHp;
     this.pos = o.pos.clone(); this.vel = new THREE.Vector3();
@@ -48,7 +50,7 @@ export class Bot {
     this.path = null; this.pathT = -99; this.pathGoal = null; this.goal = null; this.goalT = 0;
     this.strafeDir = Math.random() < 0.5 ? -1 : 1; this.strafeT = 0; this.wantCrouch = false; this.crouchT = 0;
     this.stunT = 0; this.flashT = 0; this.revealT = 0;
-    // 投掷物：难度越高带得越多、用得越勤。新兵（0）基本不扔，免得新手刚出门就被炸。
+    // 携带量不随强度档位增加。
     this.grenades = o.grenades ?? 2;
     this.tacs = o.tacs ?? 2;
     this.grenadeCD = rand(3, 9); this.tacCD = rand(5, 12);
@@ -70,23 +72,21 @@ export class Bot {
     this.dmgTaken = new Map();
   }
   get crouch() { return this.anim.crouch; }
-  eyePos(out) { return out.set(this.pos.x, this.pos.y + 1.6 - this.anim.crouch * 0.5, this.pos.z); }
-  chestPos(out) { return out.set(this.pos.x, this.pos.y + 1.2 - this.anim.crouch * 0.4, this.pos.z); }
-  forward(out) { return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
-  hitTest(o, d, maxT) {
-    if (!this.alive) return null;
-    const c = this.anim.crouch;
-    const hy = this.pos.y + 1.68 - c * 0.5;
-    let t = raySphere(o.x, o.y, o.z, d.x, d.y, d.z, this.pos.x, hy, this.pos.z, 0.15);
-    if (t >= 0 && t < maxT) return { t, part: 'head' };
-    const lt = 0.9 - c * 0.35;
-    const b = { x0: this.pos.x - 0.27, x1: this.pos.x + 0.27, y0: this.pos.y + lt, y1: hy - 0.13, z0: this.pos.z - 0.27, z1: this.pos.z + 0.27 };
-    t = rayAABB(o.x, o.y, o.z, d.x, d.y, d.z, b, maxT);
-    if (t >= 0) return { t, part: 'body' };
-    const l = { x0: this.pos.x - 0.2, x1: this.pos.x + 0.2, y0: this.pos.y, y1: this.pos.y + lt, z0: this.pos.z - 0.2, z1: this.pos.z + 0.2 };
-    t = rayAABB(o.x, o.y, o.z, d.x, d.y, d.z, l, maxT);
-    if (t >= 0) return { t, part: 'legs' };
-    return null;
+  curEye(){return 1.62+(1.05-1.62)*this.anim.crouch;}
+  eyePos(out){return out.copy(this.pos).setY(this.pos.y+this.curEye());}
+  chestPos(out){return out.copy(this.pos).setY(this.pos.y+this.curEye()-.4);}
+  forward(out){return out.set(-Math.sin(this.yaw),0,-Math.cos(this.yaw));}
+  hitTest(o,d,maxT){return this.alive?hitSoldier(this.pos,this.curEye(),o,d,maxT):null;}
+  trackingDelay(distance){return .0035*distance + Math.max(0,distance-25)*.004;}
+  beginSlide(){
+    const speed=Math.hypot(this.vel.x,this.vel.z);
+    if(speed<=4.5||!this.onGround||this.sliding||this.mounted||this.ride||this.vaultMove||this.game.time<this.slideAfter)return false;
+    this.sliding=true;this.slideYaw=this.yaw;this.slideTurn=0;this.slideT=.82;this.slideAfter=this.game.time+rand(4,8);
+    this.vel.setY(0).setLength(Math.max(10.8,speed*1.18));return true;
+  }
+  stepSlide(dt){
+    turnSlide(this,dt);this.slideT-=dt;
+    if(this.slideT<=0||this.vel.lengthSq()<3)this.sliding=false;
   }
   takeDamage(dmg, info) {
     if (!this.alive) return false;
@@ -127,7 +127,8 @@ export class Bot {
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.hp = this.maxHp; this.alive = true;
     this.anim.dead = false; this.anim.deadT = 0; this.model.root.rotation.set(0, yaw, 0);
     this.mag = this.stats.mag; this.target = null; this.lastSeenPos = null; this.path = null; this.goal = null;
-    this.stunT = 0; this.reloadT = 0; this.streak = 0;
+    this.stunT = 0; this.reloadT = 0; this.streak = 0;this.crouchT=this.anim.crouch=0;this.anim.slide=false;this.routeYaw=null;
+    this.sliding=false;this.onGround=true;this.slideAfter=0;this.heat=0;this.lastFire=-99;
     this.reserve=this.stats.reserve;this.dmgT=99;this.kick=this.fireT=this.burstLeft=0;
     this.targetVisible=false;this.aimPoint=this.searchGoal=null;this.pitch=0;this.nextRadar=0;
     this.ride = this.route = this.vaultMove = null; this.routeAfter = this.game.time + rand(3,8);
@@ -192,11 +193,21 @@ export class Bot {
         if (best.isPlayer && best.hasPerk('coldblooded')) react *= 1.8;
         if (!this.alerted) react *= 1.5;
         this.reactUntil=game.time+react;
-        this.acquireT=this.reactUntil+Math.max(this.stats.ads,this.diff.aim*rand(.92,1.18))+bestD*.002;
+        this.acquireT=this.reactUntil+Math.max(this.stats.ads,this.diff.aim*rand(.92,1.18))+this.trackingDelay(this.pos.distanceTo(best.pos));
+        this.aimDrift=0;this.nextCorrection=0;
         this.burstLeft=0;
       }
       this.target = best; this.targetVisible = true;
-      this.aimPoint=best.chestPos(new THREE.Vector3());this.searchGoal=null;
+      this.aimPoint=best.chestPos(this.aimPoint||new THREE.Vector3());this.searchGoal=null;
+      // Hold a small hand-tracking error between observations instead of centering every round.
+      const range=eye.distanceTo(this.aimPoint);
+      if(game.time>=this.nextCorrection){
+        const radius=(.0015*range+Math.max(0,range-16)*.012)*(this.accuracyMul??1);
+        this.aimDrift=rand(-radius,radius);this.aimLift=rand(-.75*radius,.5*radius);
+        this.nextCorrection=game.time+this.diff.aim*rand(.85,1.4);
+      }
+      this.aimOffset=new THREE.Vector3(this.aimDrift*Math.cos(this.yaw),this.aimLift,-this.aimDrift*Math.sin(this.yaw));
+      this.route=null;
       this.lastSeenPos = best.pos.clone(); this.lastSeenT = game.time;
       this.searchCount = 0;
       if (!this.alerted) { this.alerted = true; if (this.group && game.alertGroup) game.alertGroup(this.group, best.pos); }
@@ -265,7 +276,7 @@ export class Bot {
     }
     if (this.ride || this.vaultMove) {
       this.revealT-=dt;
-      A.ride = this.ride?.type || ''; A.speed = 3; A.phase += dt*7;
+      A.slide=false;A.ride = this.ride?.type || 'vault'; A.speed = 3; A.phase += dt*7;
       if (this.ride) advanceRide(this,dt);
       else {
         const v=this.vaultMove, t=Math.min(1,(v.t+=dt)/0.44);
@@ -276,7 +287,7 @@ export class Bot {
     }
     A.ride = '';
     this.dmgT+=dt;if(this.dmgT>4)this.hp=Math.min(this.maxHp,this.hp+40*dt);
-    this.fireT-=dt;this.kick=damp(this.kick,0,5,dt);
+    this.heat=Math.max(0,this.heat-dt*.21);this.fireT-=dt;this.kick=damp(this.kick,0,5,dt);
     this.perceiveT -= dt;
     if (this.perceiveT <= 0) { this.perceiveT = this.diff.sample * rand(.88,1.12); this.perceive(); }
     this.stunT -= dt; this.flashT -= dt; this.revealT -= dt; this.grenadeCD -= dt; this.tacCD -= dt; this.reloadT -= dt;
@@ -299,7 +310,7 @@ export class Bot {
     } else if (t && this.targetVisible && t.alive) {
       // 战斗
       const eye = this.eyePos(_a);
-      const tc = this.aimPoint;
+      const tc = _b.copy(this.aimPoint).add(this.aimOffset);
       const dx = tc.x - eye.x, dy = tc.y - eye.y, dz = tc.z - eye.z;
       const dist = Math.hypot(dx, dz);
       lookYaw = Math.atan2(-dx, -dz);
@@ -337,7 +348,8 @@ export class Bot {
         this.searchGoal=game.world.walkable(...game.world.cellOf(spot.x,spot.z))?spot:game.world.randomWalkable(lp.x,lp.z,7);
       }
       if(this.pos.distanceTo(lp)>14 && this.reloadT<=0)speed=7.1*mobility;
-      this.steer(this.searchGoal,speed,desired);
+      if(this.role==='mp' && (this.route?.entry||this.route?.window||this.routeToward(lp)))this.mapRoute(desired);
+      else this.steer(this.searchGoal,speed,desired);
       if(this.pos.distanceTo(lp)<14)lookYaw=Math.atan2(this.pos.x-lp.x,this.pos.z-lp.z)+.32*Math.sin(game.time*2+this.id);
       if (desired.lengthSq() < 0.01 && game.time - this.lastSeenT > 3) {
         this.searchT += dt;
@@ -361,6 +373,7 @@ export class Bot {
       // 常规行为
       if (this.mag < this.stats.mag && this.reloadT <= 0 && this.mag < this.stats.mag * 0.6) this.reload();
       this.behave(dt, desired);
+      if(this.role==='mp'&&desired.lengthSq()>22&&this.reloadT<=0)speed=7.1*mobility;
       if (this.role === 'guard' && !this.alerted) speed = 1.6;
       if (this.route?.wait > game.time) wantCrouch=true;
     }
@@ -372,6 +385,8 @@ export class Bot {
           game.mode.stations.fire(this);
       }
     }
+    if(this.ride||this.vaultMove)return;
+    if(this.routeYaw!=null){lookYaw=this.routeYaw;this.routeYaw=null;}
     if (this.static) desired.set(0, 0, 0);
     // 限速
     const dl = Math.hypot(desired.x, desired.z);
@@ -388,14 +403,26 @@ export class Bot {
       lookYaw=Math.atan2(-desired.x,-desired.z);
       desired.multiplyScalar(clamp(1-Math.abs(angleDiff(this.yaw,lookYaw))/2.1,.08,1));
     }
-    const k = 1 - Math.exp(-10 * dt);
-    this.vel.x += (desired.x - this.vel.x) * k;
-    this.vel.z += (desired.z - this.vel.z) * k;
+    if(!this.static && !stunned && this.role==='mp' && game.time>=(this.nextSlideTest||0) && this.vel.lengthSq()>21){
+      this.nextSlideTest=game.time+.42;
+      const threat=this.targetVisible&&game.time>=this.reactUntil;
+      const lane=_c.copy(this.vel).setY(0).normalize().multiplyScalar(4).add(this.pos);lane.y+=.75;
+      if((threat||Math.random()<.24)&&!game.world.lineBlocked(this.eyePos(_a),lane))this.beginSlide();
+    }
+    if(this.sliding){this.stepSlide(dt);wantCrouch=true;}
+    else {
+      const k=1-Math.exp(-14*dt);
+      this.vel.x+=(desired.x-this.vel.x)*k;this.vel.z+=(desired.z-this.vel.z)*k;
+    }
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
     game.world.collide(this.pos, this.vel, this.radius, 1.7);
     const gh = game.world.groundHeight(this.pos.x, this.pos.z, this.pos.y, this.radius);
     if (this.static) { /* 固定位置（塔楼） */ }
-    else this.pos.y = damp(this.pos.y, gh, 15, dt);
+    else {
+      this.onGround=this.pos.y<=gh+.08;
+      if(this.onGround){this.pos.y=gh;this.vel.y=0;}
+      else {this.vel.y-=19*dt;this.pos.y=Math.max(gh,this.pos.y+this.vel.y*dt);}
+    }
     // 卡住检测
     this.stuckT += dt;
     if (this.stuckT > 1.5) {
@@ -416,7 +443,7 @@ export class Bot {
     this.pitch+=clamp((lookPitch-this.pitch)*gain,-turn*.7*dt,turn*.7*dt);
     this.crouchT = damp(this.crouchT, wantCrouch ? 1 : 0, 8, dt);
     // 动画
-    A.speed = spd; A.phase += dt * spd * 2.2; A.crouch = this.crouchT; A.pitch = this.pitch;
+    A.slide=this.sliding; A.speed = spd; A.phase += dt * spd * 2.2; A.crouch = this.crouchT; A.pitch = this.pitch;
     animateSoldier(this.model, A, dt);
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = this.yaw;
@@ -465,9 +492,25 @@ export class Bot {
       this.goal = game.mode && game.mode.botGoal ? game.mode.botGoal(this) : game.world.randomWalkable();
       this.goalT = rand(6, 14);
     }
-    this.steer(this.goal, 4.7 * this.stats.mobility, desired);
+    if(this.routeToward(this.goal)){this.mapRoute(desired);return;}
+    this.steer(this.goal, (this.goal&&this.pos.distanceTo(this.goal)>10?7.1:4.7)*this.stats.mobility, desired);
   }
 
+  routeToward(goal) {
+    const {world:w,time:now}=this.game;
+    if(!goal||this.mounted||this.static||this.sliding||now<this.nextLink)return false;
+    this.nextLink=now+.65;
+    const p=this.pos;let entry=null,best=p.distanceTo(goal);
+    for(const link of w.links||[])for(const reverse of [false,true]){
+      const from=reverse?link.b:link.a,to=reverse?link.a:link.b;
+      if(Math.abs(from.y-p.y)>.8||p.distanceToSquared(from)>18*18)continue;
+      const rise=Math.abs(goal.y-p.y)-Math.abs(goal.y-to.y);
+      const cost=p.distanceTo(from)+to.distanceTo(goal)+from.distanceTo(to)*(link.type==='zip'?.35:.8)-rise*2;
+      if(cost<best-.4){best=cost;entry={link,reverse,pos:from};}
+    }
+    if(!entry)return false;
+    this.route={points:[entry.pos],entry,i:0,end:now+12};this.path=null;return true;
+  }
   mapRoute(desired) {
     const g=this.game, w=g.world, d=this.difficulty, now=g.time, stations=g.mode?.stations;
     const stopped = () => { desired.set(0,0,0); return true; };
@@ -478,7 +521,7 @@ export class Bot {
       this.routeAfter=now+rand(5,12)-0.5*d;
       const near = (p,dist,y=0.9) => Math.abs(p.y-this.pos.y)<y && p.distanceToSquared(this.pos)<dist*dist;
       const stationsNear=d>=2 ? stations?.items.filter(s=>near(s.pos,12) && !stations.occupied(s)) : null;
-      const links=d>=2 ? w.links.flatMap(link=>[false,true].map(reverse=>({link,reverse,pos:reverse?link.b:link.a}))).filter(x=>near(x.pos,13)) : [];
+      const links=w.links.flatMap(link=>[false,true].map(reverse=>({link,reverse,pos:reverse?link.b:link.a}))).filter(x=>near(x.pos,13));
       const rooms=w.rooms.filter(x=>near(x.door,15));
       const roll=Math.random();
       if (stationsNear?.length && roll<0.20+0.05*d) {
@@ -487,7 +530,7 @@ export class Bot {
         const entry=pick(links); r={points:[entry.pos],entry,end:now+15};
       } else if (rooms.length && roll<0.64+0.07*d) {
         const room=pick(rooms); r={points:[room.door,room.inside,room.corner,room.inside,room.door],room,end:now+23};
-      } else if (d>=1 && roll<0.90) {
+      } else if (roll<0.96) {
         const win=w.windows.filter(x=>Math.abs(x.y0-this.pos.y-1)<0.65 && Math.hypot(x.x-this.pos.x,x.z-this.pos.z)<10);
         if (win.length) {
           const x=pick(win), side=Math.sign((this.pos.x-x.x)*x.nx+(this.pos.z-x.z)*x.nz)||1;
@@ -500,15 +543,25 @@ export class Bot {
     if (r.wait>now) { this.wantCrouch=true; return stopped(); }
     const to=r.points[r.i];
     if (!to) { this.route=null; return false; }
-    if (this.pos.distanceTo(to)>1.05) { this.steer(to,3.65*this.stats.mobility,desired); return true; }
-    if (r.entry) { startRide(this,r.entry); this.route=null; this.routeAfter=now+rand(5,11); return stopped(); }
+    if(this.pos.distanceTo(to)>(r.entry?.link.type==='stairs'?.72:r.window?.64:1.02)){
+      // Upper floors cannot use the ground-only path grid. Walk the landing directly.
+      const delta=to.clone().sub(this.pos).setY(0);
+      if((this.pos.y>1.5||delta.lengthSq()<4)&&!w.lineBlocked(this.eyePos(_a),_b.copy(to).add(new THREE.Vector3(0,1.1,0))))desired.copy(delta).setLength(3.65*this.stats.mobility);
+      else this.steer(to,3.65*this.stats.mobility,desired);
+      return true;
+    }
+    if (r.entry) {
+      if(w.lineBlocked(this.eyePos(_a),_b.copy(to).add(new THREE.Vector3(0,1.2,0)))){this.route=null;return false;}
+      this.targetVisible=false;this.sliding=false;startRide(this,r.entry); this.route=null; this.routeAfter=now+rand(5,11); return stopped(); }
     if (r.station) {
       if (stations.near(this.pos)===r.station && stations.mount(this,r.station)) this.stationUntil=now+rand(6,12);
       this.route=null; return stopped();
     }
     if (r.window) {
-      const yaw=Math.atan2(this.pos.x-r.window.x,this.pos.z-r.window.z), v=w.findVaultWindow(this.pos,yaw);
-      if (v && !v.air) { this.yaw=yaw; this.vel.set(0,0,0); this.vaultMove={t:0,from:this.pos.clone(),to:new THREE.Vector3(v.x,v.y,v.z),arc:Math.max(.35,v.sill-this.pos.y+.2)}; }
+      const yaw=Math.atan2(this.pos.x-r.window.x,this.pos.z-r.window.z);
+      if(Math.abs(angleDiff(this.yaw,yaw))>.24){this.routeYaw=yaw;return stopped();}
+      const v=w.findVaultWindow(this.pos,yaw);
+      if (v && !v.air) { this.targetVisible=false; this.vel.set(0,0,0); this.vaultMove={t:0,from:this.pos.clone(),to:new THREE.Vector3(v.x,v.y,v.z),arc:Math.max(.35,v.sill-this.pos.y+.2)}; }
       this.route=null; return stopped();
     }
     if (r.room && r.i===2) r.wait=now+rand(1,2+d*0.7);
@@ -524,10 +577,12 @@ export class Bot {
 
   tryFire(dt, target, dist) {
     const game = this.game, st = this.stats;
-    if(this.fireT>0 || this.holdFire?.())return;
+    if(this.fireT>0 || this.sliding || this.holdFire?.())return;
     if(this.mag<=0){this.reload();return;}
     const eye=this.eyePos(new THREE.Vector3());
     if(game.world.lineBlocked(eye,this.aimPoint)||game.effects.smokeBlocks(eye,this.aimPoint))return;
+    const muzzle=this.model.muzzle.getWorldPosition(new THREE.Vector3());
+    if(game.world.lineBlocked(eye,muzzle))return;
     if(this.burstLeft<=0)this.burstLeft=st.fire==='burst'?3:st.fire==='auto'?Math.floor(rand(2,dist>30?5:8)):1;
     this.burstLeft--;this.mag--;
     this.fireT=60/st.rpm;
@@ -535,20 +590,25 @@ export class Bot {
     // Shoot along the delayed view, never a ray snapped to the live target.
     const speed=Math.hypot(this.vel.x,this.vel.z),precision=['sniper','marksman'].includes(st.type);
     const base=precision&&speed<.18?0:st.adsSpread*(1+speed/6*(precision?5:1.2));
-    const spread=base+(.42+Math.min(1.6,dist*.018)+speed*.14)*this.accuracyMul;
+    const recovery=precision&&st.fire!=='bolt'?Math.max(0,1-(game.time-this.lastFire)/.41)*st.recoilV*.105:0;
+    const spread=(base+recovery)*(1+Math.max(0,this.heat-.6)*.44)+(.42+Math.min(2.6,dist*.027)+speed*.14)*this.accuracyMul;
+    this.heat=Math.min(1.3,this.heat+warmth(st));this.lastFire=game.time;
     const pitch=this.pitch+this.kick,cp=Math.cos(pitch);
     const dir=new THREE.Vector3(-Math.sin(this.yaw)*cp,Math.sin(pitch),-Math.cos(this.yaw)*cp);
     this.kick+=st.recoilV*.55*DEG*.75*(this.crouchT>.5?.85:1);
-    this.yaw+=(Math.random()-.4)*st.recoilH*.5*DEG*.75;
+    this.yaw-=(Math.random()-.4)*st.recoilH*.5*DEG*.75*(this.crouchT>.5?.85:1);
     const pellets = st.pellets;
-    const muzzle = this.model.muzzle.getWorldPosition(new THREE.Vector3());
+    // Same muzzle obstruction and range origin as the local weapon.
+    const origin=muzzle;
+    const center=traceBullet(game,this,eye,dir,400).point;
+    dir.subVectors(center,origin).normalize();
     let r;
     for (let i = 0; i < pellets; i++) {
       const d = spreadDir(dir, spread * DEG * 0.5, new THREE.Vector3());
-      r = fireHitscan(game, this, eye, d, st, st.name);
+      r = fireHitscan(game, this, origin, d, st, st.name);
       if (i === 0) {
         if (Math.random() < 0.5) game.effects.tracer(muzzle, r.point, [1.5, 1.0, 0.5]);
-        if (this.netCid != null) game.mode?.netShot?.(eye,d,r.t,st,this.netCid);
+        if (this.netCid != null) game.mode?.netShot?.(origin,d,r.t,st,this.netCid);
       }
     }
     this.flashT = 0.05;
@@ -556,8 +616,8 @@ export class Bot {
     this.anim.recoil = 1;
     if (Math.random() < 0.25) game.effects.flashLight(muzzle, 0xffb060, 2.5, 0.05, 7);
     game.audio.shot(st.sound, this.pos, st.suppressed);
-    game.makeNoise(this.pos, st.suppressed ? 10 : 60, this.team);
-    if (!st.suppressed) this.revealT = 1.6;
+    game.makeNoise(this.pos, acoustics(st), this.team);
+    if (!st.suppressed) this.revealT = 1.5;
     // 子弹掠过音效
     if (game.player && game.player.alive && !r.ent?.isPlayer) {
       const pe = game.player.eyePos(_c);
@@ -570,8 +630,8 @@ export class Bot {
   // 看不到人时按最后目击点盲扔，把躲在箱子后面对枪的玩家炸出来。
   maybeThrow(dt, target, dist, visible) {
     const game = this.game;
-    if (this.difficulty <= 0 || this.stunT > 0) return;
-    const seen = this.lastSeenPos || (target && target.pos) || null;
+    if (this.stunT > 0 || this.sliding || this.game.time<this.acquireT) return;
+    const seen = this.lastSeenPos;
     if (!seen) return;
     if (!visible && game.time - this.lastSeenT > 5) return;
     const d = Math.hypot(seen.x - this.pos.x, seen.z - this.pos.z);
@@ -600,14 +660,14 @@ export class Bot {
     const tac = type === 'flash' || type === 'smoke';
     if (tac) { if (this.tacs <= 0) return; this.tacs--; }
     else { if (this.grenades <= 0) return; this.grenades--; }
-    const fuse = { frag: 2.6, semtex: 1.8, molotov: 3, flash: 1.15, smoke: 1.05 }[type] ?? 2.4;
+    const fuse = FUSES[type] ?? 2.4;
     const from = this.eyePos(new THREE.Vector3());
     // 预估目标在这颗雷落地前会走到哪（对横移的玩家提前量）
     const vel = target.vel || null;
     const g = 16;
     const dist = Math.hypot(target.x - from.x, target.z - from.z);
     let T = clamp(dist / 13, 0.55, fuse * 0.82);
-    const err = Math.random() < 0.42 - 0.07*this.difficulty ? 4.2 : 0.8;
+    const err = Math.random() < .32 ? 4.2 : .8;
     const tx = target.x + (vel ? vel.x * T * 0.55 : 0) + rand(-err,err);
     const tz = target.z + (vel ? vel.z * T * 0.55 : 0) + rand(-err,err);
     const ty = game.world.groundHeight(tx, tz, target.y + 1.2, 0.2) + 0.12;

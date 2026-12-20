@@ -230,6 +230,7 @@ export function flashAt(game, pos, owner) {
     if (e.isPlayer) {
       const protection=e.hasPerk('eod') ? .5 : 1;
       const direct=clamp((dot-.8)/.17,0,1);
+      if(game.mode?.cfg?.filming){game.hud.flash(Math.min(.42,t)*protection,0);continue;}
       const hold=2.2*direct;
       t=Math.max(t,2.85*direct)*protection;
       game.hud.flash(Math.min(4.5,t),hold*protection);

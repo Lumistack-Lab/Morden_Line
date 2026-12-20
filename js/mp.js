@@ -97,6 +97,10 @@ export class MPMatch {
     const v = Number(d ?? 1);
     return Number.isFinite(v) ? clamp(Math.trunc(v),0,4) : 1;
   }
+  botProfile(team,level) {
+    const easy=this.cfg.filming && team!==this.game.player?.team;
+    return {difficulty:Math.max(0,this.botDiff(level)-(easy?2:0)),hp:easy?90:100};
+  }
   addBot(team, name, style, diff) {
     const game = this.game;
     const close = ['smg','ar','assault','rifle'], far = ['sniper','marksman','battle'];
@@ -105,7 +109,7 @@ export class MPMatch {
     const pool = all.filter(id=>preferred.includes(WEAPONS[id].type));
     const wid = pick(pool.length && Math.random()<0.83 ? pool : BOT_WEAPONS);
     const sp = this.spawnPoint(team);
-    const bot = new Bot(game, { team, name, style: 'enemy', weaponId: wid, att: randomAtt(wid), difficulty: this.botDiff(diff), pos: sp.pos, yaw: sp.yaw, role: 'mp', tag: team === 'A' && !this.ffa, tagColor: '#6cf', camo: 'none' });
+    const bot = new Bot(game, { team, name, style: 'enemy', weaponId: wid, att: randomAtt(wid), ...this.botProfile(team,diff), pos: sp.pos, yaw: sp.yaw, role: 'mp', tag: team === 'A' && !this.ffa, tagColor: '#6cf', camo: 'none' });
     game.addBot(bot);
     return bot;
   }
@@ -123,11 +127,11 @@ export class MPMatch {
     this.game.profile.selClass = idx; this.game.saveProfile();
   }
   enemiesOf(team) { return this.game.entities.filter(e => e.alive && e.team !== team && e.pos && e.targetable !== false); }
-  // 玩家复活点：战术地图里选定过部署点就用它（一次性），否则走常规出生点
+  // 玩家复活点：战术地图里选定过部署点就用它（可固定），否则走常规出生点
   respawnPoint(team) {
     const g = this.game, rd = g.redeployAt;
     if (rd) {
-      g.redeployAt = null;
+      if(!g.pinDeploy) g.redeployAt = null;
       const w = g.world;
       if (w && !w.solidAt(rd.x, rd.y + 0.9, rd.z, 0.35) && g.validDeploy?.(rd,team)!==false) {
         return { pos: new THREE.Vector3(rd.x, rd.y, rd.z), yaw: g.player ? g.player.yaw : 0 };
@@ -135,8 +139,36 @@ export class MPMatch {
     }
     return this.spawnPoint(team);
   }
+  yardSpawn(team,sectors){
+    const actors=this.game.entities.filter(e=>e.alive&&e.pos),w=this.game.world;
+    if(!this.remainingSectors?.length)this.remainingSectors=sectors.slice();
+    const choices=[];
+    for(const sector of this.remainingSectors){
+      const start=Math.floor(Math.random()*sector.length);let best=null;
+      for(let i=0;i<Math.min(10,sector.length);i++){
+        const p=sector[(start+i)%sector.length];let risk=0;
+        for(const actor of actors){
+          const d=p.distanceToSquared(actor.pos);
+          if(d<2.25){risk+=1000;continue;}
+          if(actor.team===team)continue;
+          if(d<36)risk+=100-d;
+          else if(d<144&&!w.lineBlocked(p.clone().setY(1.35),actor.pos.clone().add(new THREE.Vector3(0,1.35,0))))risk+=10;
+        }
+        if(!best||risk<best.risk)best={p,risk,sector};
+        if(!risk)break;
+      }
+      if(best)choices.push(best);
+    }
+    const lowest=Math.min(...choices.map(c=>c.risk));
+    // Reopen safe lanes rather than forcing the last unsafe sector in the cycle.
+    if(lowest>0&&this.remainingSectors.length<sectors.length){this.remainingSectors=null;return this.yardSpawn(team,sectors);}
+    const {p,sector}=pick(choices.filter(c=>c.risk===lowest));
+    this.remainingSectors.splice(this.remainingSectors.indexOf(sector),1);
+    return {pos:p.clone(),yaw:Math.atan2(p.x,p.z)};
+  }
   spawnPoint(team) {
     const w = this.game.world;
+    if(w.spawnSectors?.length)return this.yardSpawn(team,w.spawnSectors);
     const fixed = this.ffa ? [...w.spawns.A, ...w.spawns.B]
       : team === 'A' ? w.spawns.A : team === 'B' ? w.spawns.B : [...w.spawns.A, ...w.spawns.B];
     const cands = [];
