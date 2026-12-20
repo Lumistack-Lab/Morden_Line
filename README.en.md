@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.7.1
+# Morden Line · Modern Frontline 1.8.0
+
+**1.8.0** · Airfield rebuild: maintenance gallery, freight stands, valley approaches and ground-to-air reveal. Update all peers; play older airport replays with the original release.
 
 **1.7.1** · Match-wide limits including bots: 3 UAVs, 2 guided missiles, 3 phosphorus zones. No charge when full. Update all clients.
 

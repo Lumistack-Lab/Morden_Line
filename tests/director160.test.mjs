@@ -20,3 +20,9 @@ test('airport master contains four playable corners in 16:9',()=>{
   const p=new Vector3(x,0,z).project(cam);assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))<1);
  }
 });
+
+test('airport reveal starts at eye level by the apron and rises continuously',()=>{
+ const r=tracks.liftoff;assert.equal(r?.map,'airfield');let y=poseAt('liftoff',0).eye[1];assert.ok(y<1.7);
+ for(let i=1;i<=240;i++){const p=poseAt('liftoff',i*r.seconds/240);assert.ok(p.eye[1]>y);y=p.eye[1];}
+ assert.ok(y>175);
+});

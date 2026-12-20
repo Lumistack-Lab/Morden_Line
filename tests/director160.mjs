@@ -15,7 +15,7 @@ try{
  await page.addInitScript(()=>localStorage.mf_settings=JSON.stringify({quality:'high',language:'zh',voice:false}));
  await page.goto('http://127.0.0.1:'+port+(process.env.MF_STREET?'/#street':''));await page.waitForFunction(()=>window.game?.state==='menu',null,{timeout:45000});
  await page.evaluate(()=>game.renderer.setAnimationLoop(null));
- const ids=(process.env.MF_ONLY||'neon,cross,window,yard,airfield,dune,frost,range,kaldash').split(',');
+ const ids=(process.env.MF_ONLY||'neon,cross,window,yard,airfield,liftoff,dune,frost,range,kaldash').split(',');
  const folder=process.env.MF_SHOTS, fps=Number(process.env.MF_FPS||0);
  for(const id of ids){
   await page.locator('[data-a=director]').click({timeout:3500});
@@ -42,12 +42,12 @@ try{
     const c=g.camera.position,gl=g.renderer.getContext(),blocked=w.solidAt(c.x,c.y,c.z,.06),aim=w.sun.target.position;
     const cast=d.cast.filter(a=>a.m.root.visible).map(a=>{const p=a.m.root.position;return [a.zone,!!w.solidAt(p.x,p.y+.85,p.z,.16),p.clone().setY(p.y+1).project(g.camera).toArray()]});
     const img=save?g.renderer.domElement.toDataURL('image/jpeg',.97):'';
-    return {blocked,cast,err:gl.getError(),aim:aim.toArray(),flash:d.fired,src:img};
+    return {blocked,cast,alt:c.y,err:gl.getError(),aim:aim.toArray(),flash:d.fired,src:img};
    },{time,save:!!folder&&(!!fps||i%3===0)});
    if(a.err||a.blocked||a.cast.some(x=>x[1]))issues.push([i,a.err,a.blocked,a.cast.map((x,j)=>x[1]?j:null).filter(j=>j!==null)]);
    if(a.src)writeFileSync(join(folder,id+'-'+String(i).padStart(3,'0')+'.jpg'),Buffer.from(a.src.split(',')[1],'base64'));
    if(i===count-1)console.log(id,'shots',a.flash,'shadow target',a.aim,'issues',JSON.stringify(issues.slice(0,6)));
-   stats.push([time,a.cast,a.flash]);
+   stats.push([time,a.cast,a.flash,a.alt]);
   }
   if(folder)writeFileSync(join(folder,id+'.json'),JSON.stringify(stats));
   await page.keyboard.press('Escape');assert.ok(await page.evaluate(()=>game.state==='menu'&&!game.world&&!game.director&&!document.querySelector('[data-director-panel]')));

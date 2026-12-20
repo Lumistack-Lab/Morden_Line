@@ -119,7 +119,8 @@ export function setHorizon(w) {
         if(Math.abs(t)%32<12)block(t,-2,3.47,.2,.2,.13,'lamp');
       }
       for(let j=-3;j<=3;j++) {
-        const t=49*j+11, depth=19+rng()*28;
+        if((i===0&&j===0)||(i===2&&j===-2)||(i%2&&Math.abs(j)<2))continue;
+        const t=49*j+11, depth=18+rng()*12;
         if(j===0) {block(t,depth,0,5,5,16,'concrete');block(t,depth,16,10,9,3,'windowDark');block(t,depth,19,11,10,.5,'metalRoof');}
         else {block(t,depth,0,31,20,7,'containerGray');block(t,depth,7,32,21,.56,'metalRoof');block(t,depth-10.08,0,19,.14,5.2,'darkMetal');}
       }
