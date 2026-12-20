@@ -100,6 +100,9 @@ function sanitizeProfile(p) {
   return p;
 }
 
+const _lensV = new THREE.Vector3(), _deathTgt = new THREE.Vector3(), _deathUp = new THREE.Vector3(0, 1, 0),
+  _deathMat = new THREE.Matrix4(), _deathQ = new THREE.Quaternion();
+
 // 调色与输出合并为一个全屏通道：线性调色后直接做 ACES 色调映射与 sRGB 转换，
 // 省去中间缓冲往返；普通视野在 lite 档仅执行输出转换（gradeOn=0）。
 const GradeShader = {
@@ -1066,7 +1069,7 @@ class Game {
     if (!geo || !(geo.width > 0) || !(geo.height > 0)) return;
     lens.updateWorldMatrix(true, false);
     this.vmCamera.updateMatrixWorld(true);
-    const hw = geo.width / 2, hh = geo.height / 2, v = new THREE.Vector3();
+    const hw = geo.width / 2, hh = geo.height / 2, v = _lensV;
     let minX = 1, maxX = -1, minY = 1, maxY = -1;
     for (const [sx, sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
       v.set(sx * hw, sy * hh, 0).applyMatrix4(lens.matrixWorld).project(this.vmCamera);
@@ -1148,7 +1151,7 @@ class Game {
         const cam = this.camera;
         cam.position.y = damp(cam.position.y, pl.pos.y + 0.4, 3, dt);
         const k = this.deathKiller;
-        if (k && k.pos) { const tgt = k.pos.clone(); tgt.y += 1.2; const m = new THREE.Matrix4().lookAt(cam.position, tgt, new THREE.Vector3(0, 1, 0)); const q = new THREE.Quaternion().setFromRotationMatrix(m); cam.quaternion.slerp(q, 1 - Math.exp(-2 * dt)); }
+        if (k && k.pos) { _deathTgt.copy(k.pos); _deathTgt.y += 1.2; _deathMat.lookAt(cam.position, _deathTgt, _deathUp); _deathQ.setFromRotationMatrix(_deathMat); cam.quaternion.slerp(_deathQ, 1 - Math.exp(-2 * dt)); }
         pl.updateAvatar?.(dt);
         this.audio.setListener(cam.position, pl.yaw);
         // 死亡时强制退出倍镜状态：否则热成像滤镜/镜圈遮罩会一直停在死亡画面上
@@ -1197,7 +1200,7 @@ class Game {
     // 投掷抛物线（只有拔销待投时才画）
     if (this.throwArc && !this.tacOpen) this.throwArc.update();
     this.hud.update(dt);this.tape?.sample();
-    if(this.playMode==='spectator'){document.getElementById('crosshair').style.display='none';this.hud.prompt(null);}
+    if(this.playMode==='spectator'){const xh=this._xhairEl||(this._xhairEl=document.getElementById('crosshair'));if(xh&&xh.style.display!=='none')xh.style.display='none';this.hud.prompt(null);}
   }
   updatePickups(dt, inp) {
     const pl = this.player;

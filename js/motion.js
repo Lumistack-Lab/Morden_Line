@@ -35,7 +35,7 @@ export function advanceReload(ws,input){
     else {ws.state='idle';if(st.shellReload)audio.reload('bolt');ws.reloadSeq=null;resetRig(w);}
   }
 }
-const axis=new THREE.Vector3(0,1,0),scratch=new THREE.Vector3();
+const axis=new THREE.Vector3(0,1,0),scratch=new THREE.Vector3(),handScratch=new THREE.Vector3();
 function place(limb,a,b){
   if(!limb)return;
   const v=scratch.subVectors(b,a),len=v.length();
@@ -108,7 +108,7 @@ export function reloadPose(ws,t,pos){
     }
     r.mag.visible=t<.395 || t>.486;
   }
-  const hand=new THREE.Vector3(-.047,-.105,kind==='bull' ? .113:kind==='shell'?-.139:-.045);
+  const hand=handScratch.set(-.047,-.105,kind==='bull' ? .113:kind==='shell'?-.139:-.045);
   if(kind==='top')hand.set(-.052,.075,-.124);
   if(kind==='belt'||kind==='drum')hand.set(-.09,-.095,-.047);
   if(kind==='helical')hand.set(-.046,-.052,-.245);

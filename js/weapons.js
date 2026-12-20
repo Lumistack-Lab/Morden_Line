@@ -9,7 +9,7 @@ import { mat } from './materials.js';
 import { fireHitscan, traceBullet, Projectile, launchState, FUSES } from './combat.js';
 import { clamp, damp, lerp, rand, spreadDir, DEG } from './util.js';
 
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 export class WeaponSystem {
   constructor(game, owner) {
@@ -30,6 +30,7 @@ export class WeaponSystem {
     this.throwStyle = 'high'; this.throwArmT = 0; this.pendingThrowStyle = 'high';
     this.nadeVMs = new Map(); this.nadeVM = null;
     this.nadeRig = null; this.nadeHand = null; this.throwReleased = false;
+    this._scopeEl = null; this._gapStr = '';
     this.reloadStage = 0;
     this.meleeHit = false;
   }
@@ -583,10 +584,10 @@ export class WeaponSystem {
     if (pl.onGround) this.bobPhase += dt * spd * (pl.sprinting ? 1.5 : 1.9);
     const bobAmt = Math.min(1, spd / 5) * (1 - this.adsT * 0.9);
     const a = this.adsT, ae = a * a * (3 - 2 * a);
-    const hip = st.type === 'pistol' ? new THREE.Vector3(0.12, -0.13, -0.3) : st.type === 'launcher' ? new THREE.Vector3(0.15, -0.16, -0.25) : new THREE.Vector3(0.15, -0.16, -0.3);
+    const hip = st.type === 'pistol' ? _v2.set(0.12, -0.13, -0.3) : st.type === 'launcher' ? _v2.set(0.15, -0.16, -0.25) : _v2.set(0.15, -0.16, -0.3);
     const extra = st.type === 'pistol' ? 0.26 : st.type === 'launcher' ? 0.12 : w.info.optic === 'iron' ? 0.03 : 0.0;
     const ads = _v.set(-w.info.sight.x, -w.info.sight.y, -w.info.sight.z - extra);
-    const pos = hip.clone().lerp(ads, ae);
+    const pos = _v3.copy(hip).lerp(ads, ae);
     const bx = Math.sin(this.bobPhase) * 0.012 * bobAmt, by = -Math.abs(Math.cos(this.bobPhase)) * 0.012 * bobAmt;
     pos.x += bx + this.sway.x * (1 - ae * 0.8); pos.y += by + this.sway.y * (1 - ae * 0.8);
     pos.z += this.vmKick * (1 - ae * 0.5);
@@ -662,8 +663,12 @@ export class WeaponSystem {
     const cone = this.currentSpread();
     const fovHalf = Math.max(0.01, game.camera.fov * DEG * 0.5);
     const gapPx = Math.min(innerHeight * 0.18, innerHeight * 0.5 * Math.tan(cone * DEG * 0.5) / Math.tan(fovHalf));
-    document.getElementById('scope')?.style.setProperty('--gap', gapPx + 'px');
-    game.vmCamera.fov = lerp(52, st.type === 'pistol' ? 45 : 40, ae);
-    game.vmCamera.updateProjectionMatrix();
+    const sc = this._scopeEl || (this._scopeEl = document.getElementById('scope'));
+    if (sc) {
+      const gapStr = gapPx + 'px';
+      if (this._gapStr !== gapStr) { this._gapStr = gapStr; sc.style.setProperty('--gap', gapStr); }
+    }
+    const fov = lerp(52, st.type === 'pistol' ? 45 : 40, ae);
+    if (game.vmCamera.fov !== fov) { game.vmCamera.fov = fov; game.vmCamera.updateProjectionMatrix(); }
   }
 }

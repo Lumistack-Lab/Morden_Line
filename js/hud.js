@@ -169,7 +169,12 @@ export class HUD {
   }
   prompt(text) {
     const p = $('prompt');
-    if (!text) { p.style.display = 'none'; return; }
+    if (!text) {
+      if (this._promptShown !== false) { this._promptShown = false; p.style.display = 'none'; }
+      return;
+    }
+    if (this._promptShown === true && this._promptHtml === text) return;
+    this._promptShown = true; this._promptHtml = text;
     p.style.display = 'block'; p.innerHTML = text;
   }
   progress(v) {
