@@ -1,6 +1,6 @@
 // Shared joint transforms: rendered actors own the nodes; first-person players
 // only need a transform hierarchy, never a second set of meshes or materials.
-import {Group,Vector3 as V,Matrix4} from 'three';
+import {Group,Vector3 as V,Matrix4,Quaternion,Euler} from 'three';
 import {rayAABB,clamp} from './util.js';
 const UP=new V(0,1,0),dir=new V(),pole=new V(),goal=new V(),inv=new Matrix4(),ro=new V(),rd=new V();
 const unit=x=>clamp(x,0,1);
@@ -161,4 +161,78 @@ export function hitActor(actor,o,d,maxT){
     if(t>=0&&t<nearest){nearest=t;part=box.part;}
   }
   return part?{t:nearest,part}:null;
+}
+
+// A single world-space impulse is sent with the kill, not a stream of bone data.
+export function fallPacket(actor,info){
+  const d=info?.dir,v=actor.vel;
+  return [d?.x||0,d?.z||0,v?.x||0,v?.z||0].map(x=>Math.round(x*100)/100);
+}
+
+const fallRotation=new Quaternion();
+function prepareFall(p,s){
+  const a=s.fall||[],yaw=p.root.rotation.y,sn=Math.sin(yaw),cs=Math.cos(yaw);
+  const get=i=>Number.isFinite(a[i])?clamp(a[i],-14,14):0;
+  const vx=cs*get(2)-sn*get(3),vz=sn*get(2)+cs*get(3);
+  const prone=unit(s.prone||0),slide=s.slide?1:0,c=unit(s.crouch||0);
+  let x=cs*get(0)-sn*get(1)+vx*.066,z=sn*get(0)+cs*get(1)+vz*.066;
+  if(Math.hypot(x,z)<.06)z=s.fallDir||1;
+  const n=Math.hypot(x,z);x/=n;z/=n;
+  // Already horizontal: roll into the impact rather than standing up to fall.
+  if(prone>.5){x*=.25;z=-1;}else if(slide){x*=.6;z=.85;}
+  const len=Math.hypot(x,z);x/=len;z/=len;
+  const sign=x<0?-1:1,face=z<0?-1:1;
+  const end=new Quaternion().setFromEuler(new Euler(face*Math.PI/2,Math.atan2(x*face,z*face),0,'YXZ'));
+  const start=p.hips.position.clone(),travel=slide?.046:.032;
+  const dest=new V(x*.23+vx*travel,.18,z*.23+vz*travel);
+  if(prone>.5)dest.set(start.x+x*.24,.166,start.z+vz*.015);
+  const joints=[];
+  function bend(bone,rx,ry,rz,at,until){
+    joints.push({bone,from:bone.quaternion.clone(),to:new Quaternion().setFromEuler(new Euler(rx,ry,rz)),at,until});
+  }
+  bend(p.torso,-face*.045,sign*.15,sign*.09,.14,.83);
+  bend(p.neck,face*.08,-sign*.57,-sign*.12,.34,.98);
+  for(const leg of [p.legL,p.legR]){
+    const side=leg===p.legL?-1:1,lead=side===sign;
+    bend(leg.leg,face*(lead?.11:.32),side*.17,side*(lead?.17:.38),lead?.05:.18,.85);
+    bend(leg.knee,face*(lead?-.19:-.56),0,0,.07,lead?.73:.97);
+    bend(leg.foot,face*.45,side*.18,side*.29,.16,.9);
+  }
+  bend(p.gun,0,sign*1.57,-sign*.92,.04,.62);
+  return {start,dest,end,sign,face,prone,joints,hip:p.hips.quaternion.clone(),gun:p.gun.position.clone(),
+    hands:p.arms.map(a=>a.hand.position.clone()),duration:prone>.5?.41:slide?.5:.79-.16*c,
+    buckle:(1-prone)*(1-.7*slide)*(1-.55*c)};
+}
+export function fallBody(p,s){
+  const f=p.falling??=prepareFall(p,s),u=unit(s.deadT/f.duration);
+  if(f.done)return;
+  const drop=soften(0,.74,u),impact=Math.sin(Math.PI*unit((u-.69)/.31));
+  const fold=Math.sin(Math.PI*unit(u/.72))*f.buckle;
+  p.hips.position.copy(f.start).lerp(f.dest,drop);
+  p.hips.position.y+=.028*impact-.088*fold;
+  p.hips.quaternion.copy(f.hip).slerp(f.end,soften(.06,.77,u));
+  for(const j of f.joints)j.bone.quaternion.copy(j.from).slerp(j.to,soften(j.at,j.until,u));
+  p.legL.leg.rotation.x+=.52*fold;p.legR.leg.rotation.x+=.34*fold;
+  p.legL.knee.rotation.x-=.86*fold;p.legR.knee.rotation.x-=.57*fold;
+  p.torso.rotation.x-=.19*fold;p.neck.rotation.x+=.13*impact;
+  p.gun.position.copy(f.gun).lerp(goal.set(.24*f.sign,.25,-.055*f.face),soften(.17,.91,u));
+  for(let i=0;i<2;i++){
+    const arm=p.arms[i],near=arm.side===f.sign;
+    const t=soften(near?.08:.18,near?.77:.95,u);
+    if(t===0)continue;
+    goal.set(arm.side*(near?.56:.4),near?.17:-.02,-.055*f.face).lerp(f.hands[i],1-t);
+    reach(arm,goal,.26*t);
+  }
+  // Keep the visual rig above the local ground plane without moving the actor.
+  if(u>0){
+    const floor=p.root.getWorldPosition(dir).y;
+    const low=Math.min(p.legL.foot.getWorldPosition(goal).y,p.legR.foot.getWorldPosition(goal).y);
+    p.hips.position.y+=Math.max(0,floor+.066-low);
+    const lift=floor+.046-p.muzzle.getWorldPosition(goal).y;
+    if(lift>0){
+      p.torso.getWorldQuaternion(fallRotation).invert();
+      p.gun.position.addScaledVector(goal.copy(UP).applyQuaternion(fallRotation),lift);
+    }
+  }
+  f.done=u>=1;
 }

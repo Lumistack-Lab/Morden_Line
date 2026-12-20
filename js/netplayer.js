@@ -84,16 +84,21 @@ export class NetPlayer {
     this.model.muzzle = info.muzzle;
     info.muzzle.add(this.model.flash);
   }
-  die() {
+  die(fall) {
     this.alive = false; this.hp = 0;
-    if (this.anim.dead) return;
+    if(this.anim.dead){
+      if(Array.isArray(fall)&&!this.anim.fall&&this.anim.deadT<.14){
+        this.anim.fall=fall;this.model.falling=null;
+      }
+      return;
+    }
     this.anim.dead = true; this.anim.deadT = 0;
-    this.anim.fallDir = 1; this.anim.fallRoll = (Math.random() - 0.5) * 0.6;
+    this.anim.fall=Array.isArray(fall)?fall:null;this.model.falling=null;
     this.model.flash.visible = false;
     if (this.tag) this.tag.visible = false;
   }
   revive() {
-    this.alive = true; this.anim.dead = false; this.anim.deadT = 0;
+    this.model.falling=null;this.anim.fall=null;this.alive = true; this.anim.dead = false; this.anim.deadT = 0;
     this.model.root.rotation.set(0, this.yaw, 0);
     if (this.tag) this.tag.visible = true;
     this.model.root.visible = this.hasState;

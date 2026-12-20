@@ -98,7 +98,7 @@ export class Player {
       hideDevice(this.ws.w);
       this.ws.cancelThrow();
       if (this.mounted) this.game.mode?.stations?.leave(this);
-      this.game.onKill(info.attacker, this, info.weapon, info.head);
+      this.game.onKill(info.attacker, this, info.weapon, info.head, info);
       return true;
     }
     return false;

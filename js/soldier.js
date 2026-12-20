@@ -1,7 +1,7 @@
 // 士兵模型与动画
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bindArms,poseBody } from './bodyPose.js';
+import { bindArms,poseBody,fallBody } from './bodyPose.js';
 import { mat } from './materials.js';
 import { shellGeometry } from './artForms.js';
 import { buildGun } from './gunmodel.js';
@@ -389,23 +389,7 @@ export function makeNameTag(text, color) {
 export function animateSoldier(p, s, dt) {
   p._t = (p._t || 0) + dt;
   // s: {speed, phase, crouch(0..1), pitch, dead, deadT, recoil}
-  if (s.dead) {
-    p.posed=false;
-    p.hips.position.x = p.hips.position.z = 0;
-    p.hips.rotation.x = p.hips.rotation.y = 0;
-    const k = Math.min(1, s.deadT / 0.55);
-    const e = 1 - Math.pow(1 - k, 3);
-    p.root.rotation.x = e * (Math.PI / 2) * s.fallDir;
-    p.root.rotation.z = e * s.fallRoll;
-    p.hips.position.y = 0.95 - e * 0.75;
-    p.hips.rotation.z = e * s.fallRoll * 0.6;
-    p.legL.leg.rotation.x = e * 0.3; p.legR.leg.rotation.x = -e * 0.2;
-    p.legL.knee.rotation.x = -e * 0.9; p.legR.knee.rotation.x = -e * 0.5;
-    p.torso.rotation.x = 0;
-    p.torso.rotation.z = e * 0.12;
-    p.neck.rotation.x = -e * 0.6;
-    if (p.gun) { p.gun.rotation.x = 0; p.gun.rotation.z = 0; }
-    return;
-  }
+  if(s.dead){p.posed=false;fallBody(p,s);return;}
+  p.falling=null;
   poseBody(p,s,dt);
 }

@@ -18,6 +18,7 @@ const V3 = a => new THREE.Vector3(a[0], a[1], a[2]);
 const escName = s => String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const rp = v => Math.round(v * 100) / 100;
 
+import {fallPacket} from './bodyPose.js';
 export class NetMatch extends MPMatch {
   constructor(game, cfg) {
     cfg.kind = 'net';
@@ -220,17 +221,17 @@ export class NetMatch extends MPMatch {
       const bot = a.bot;
       const atk = this.players.get(m.s) || { name: '玩家', team: '?', pos: new THREE.Vector3(m.from[0], m.from[1], m.from[2]), alive: true };
       const point = new THREE.Vector3(m.from[0], m.from[1], m.from[2]);
-      const dir = new THREE.Vector3(m.from[0] - bot.pos.x, m.from[1] - (bot.pos.y + 1.2), m.from[2] - bot.pos.z).normalize();
+      const dir = new THREE.Vector3(m.from[0] - bot.pos.x, m.from[1] - (bot.pos.y + 1.2), m.from[2] - bot.pos.z).normalize().negate();
       const dead = bot.takeDamage(m.dmg, { attacker: atk, dir, weapon: m.w || '', head, penetration:m.pen, explosive: m.exp, burn: m.burn, melee: m.melee, point });
       if (dead) {
-        this.net.bc({ e: 'kill', k: { c: m.s, n: atk.name || '玩家', t: atk.team }, v: { c: m.bot, n: bot.name, t: bot.team }, w: m.w, h: head, i: { melee: !!m.melee, explosive: !!m.exp } });
+        this.net.bc({ e: 'kill', fall:bot.anim?.fall, k: { c: m.s, n: atk.name || '玩家', t: atk.team }, v: { c: m.bot, n: bot.name, t: bot.team }, w: m.w, h: head, i: { melee: !!m.melee, explosive: !!m.exp } });
       }
       return;
     }
     if (!pl || !pl.alive || m.s === this.myCid) return;
     const c = m.s===this.hostCid && this.botCfg.some(b=>b.c===m.attackerBot) ? m.attackerBot : m.s;
     const atk = this.who({c, t:this.teamOf(c)||'B'});
-    const dir = new THREE.Vector3(m.from[0] - pl.pos.x, m.from[1] - (pl.pos.y + 1.2), m.from[2] - pl.pos.z).normalize();
+    const dir = new THREE.Vector3(m.from[0] - pl.pos.x, m.from[1] - (pl.pos.y + 1.2), m.from[2] - pl.pos.z).normalize().negate();
     pl.takeDamage(m.dmg, {
       penetration:Number.isFinite(m.pen)?m.pen:1, attacker: atk, dir, weapon: m.w || '', head, explosive: m.exp, burn: m.burn, melee: m.melee,
       point: new THREE.Vector3(m.from[0], m.from[1], m.from[2]),
@@ -263,7 +264,7 @@ export class NetMatch extends MPMatch {
       }
     }
     const vnp = this.players.get(m.v.c);
-    if (vnp) vnp.die();
+    if (vnp) vnp.die(m.fall);
   }
   // 连杀奖励广播
   on_uav(m) { this.uav[m.t] = m.d || 30; if (m.t === this.game.player.team) this.game.hud.announce('UAV 已上线', '', 2); else this.game.hud.announce('敌方UAV已上线', '保持移动或使用幽灵Perk', 3); this.game.audio.say(m.t === this.game.player.team ? '友方无人机已上线' : '敌方无人机已上线'); }
@@ -449,7 +450,7 @@ export class NetMatch extends MPMatch {
     if (!victim.isPlayer) {
       if (!this.over && victim.netCid != null && (killer?.isPlayer || killer?.netCid != null || killer === victim)) {
         const k = killer===victim ? null : killer.isPlayer ? this.myMeta() : {c:killer.netCid,n:killer.name,t:killer.team};
-        this.net.bc({e:'kill',k,v:{c:victim.netCid,n:victim.name,t:victim.team},w:weapon,h:head,i:{melee:!!info?.melee,explosive:!!info?.explosive}});
+        this.net.bc({e:'kill',fall:victim.anim?.fall,k,v:{c:victim.netCid,n:victim.name,t:victim.team},w:weapon,h:head,i:{melee:!!info?.melee,explosive:!!info?.explosive}});
       }
       super.onKill(killer, victim, weapon, head, info); return;
     }
@@ -459,7 +460,7 @@ export class NetMatch extends MPMatch {
     const kb = killer && killer !== victim && killer.netCid != null ? this.aiBots.find(x => x.c === killer.netCid) : null;
     if (kb) { killer.kills++; killer.score += 100; killer.streak = (killer.streak || 0) + 1; this.botStreak(killer); }
     const kMeta = killer && killer !== victim ? (killer.isPlayer ? this.myMeta() : (killer.cid != null ? { c: killer.cid, n: killer.name, t: killer.team } : (killer.netCid != null ? { c: killer.netCid, n: killer.name, t: killer.team } : null))) : null;
-    this.net.bc({ e: 'kill', k: killer && killer !== victim ? kMeta : null, v: this.myMeta(), w: weapon, h: head, i: { melee: !!(info && info.melee), explosive: !!(info && info.explosive) } });
+    this.net.bc({ e: 'kill', fall:fallPacket(victim,info), k: killer && killer !== victim ? kMeta : null, v: this.myMeta(), w: weapon, h: head, i: { melee: !!(info && info.melee), explosive: !!(info && info.explosive) } });
     // 自己收不到自己的广播：补上 on_kill 对其他客户端做的簿记（击杀者远端统计 + 团队比分）
     const K = kMeta ? this.who(kMeta) : null;
     if (K && K !== pl) {

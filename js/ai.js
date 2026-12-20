@@ -1,4 +1,4 @@
-import {moveAxes} from './bodyPose.js';
+import {moveAxes,fallPacket} from './bodyPose.js';
 import {hitActor,turnSlide} from './actorMotion.js';
 // AI 士兵
 import * as THREE from 'three';
@@ -116,10 +116,8 @@ export class Bot {
     this.game.mode?.stations?.leave(this); this.ride = this.route = this.vaultMove = null;
     this.alive = false; this.hp = 0; this.deaths++;
     this.anim.dead = true; this.anim.deadT = 0;
-    const d = info.dir || new THREE.Vector3(0, 0, 1);
-    const f = this.forward(_a);
-    this.anim.fallDir = f.dot(d) > 0 ? -1 : 1;
-    this.anim.fallRoll = rand(-0.3, 0.3);
+    this.anim.fall=fallPacket(this,info);
+    this.model.falling=null;
     this.model.flash.visible = false;
     if (this.tag) this.tag.visible = false;
     this.deadTime = this.game.time;
