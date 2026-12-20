@@ -1,5 +1,6 @@
 // 程序化枪械模型（含配件可视化）
 import * as THREE from 'three';
+import {loft,receiver,arcOutline} from './x1Profiles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WEAPONS, findAttachment, normalizeKit } from './data.js';
 import { dressGun, buildHeavy } from './partsModel.js';
@@ -105,7 +106,10 @@ function buildGunInner(weaponId, view, camo, opts) {
 
   info.feed = att.mag === 'drum' ? 'drum' : M.mag;
   info.zoom = view.optic?.fx.zoom ?? (def.defaultOptic ? def.defaultZoom : 1.2);
-  const paint = { add, det, box:bgeo, tube:cgeo, metal, dark, steel, furn, body, low };
+  function skin(stations,round,material,name='x1-body'){
+    const mesh=add(loft(stations,round,low),material,0,0,0);mesh.name=name;return mesh;
+  }
+  const paint = { skin, add, det, box:bgeo, tube:cgeo, metal, dark, steel, furn, body, low };
   const finish = () => {
     root.add(info.muzzle);
     dressGun(def, view, info, paint);
@@ -116,7 +120,7 @@ function buildGunInner(weaponId, view, camo, opts) {
     return finish();
   }
   if (M.rpg && M.stock==='short') {
-    add(cgeo(.048,.048,.68,SEG),furn,0,.06,-.105);
+    skin([[-.445,.016,.104,.044],[-.422,.012,.108,.048],[-.18,.012,.108,.048],[-.15,.016,.104,.044],[.231,.016,.104,.044]],1,furn);
     for (const z of [-.439,-.31,-.02,.12,.226])add(cgeo(.052,.052,.025,SEG),dark,0,.06,z);
     add(bgeo(.042,.034,.31),metal,0,.116,-.06);
     add(bgeo(.008,.045,.009),steel,0,.15,-.2);
@@ -127,7 +131,7 @@ function buildGunInner(weaponId, view, camo, opts) {
     info.leftHand.set(0,.004,-.18);return finish();
   }
   if (M.rpg) {
-    add(cgeo(0.042, 0.042, 0.95), furn, 0, 0.06, -0.15);
+    skin([[-.625,.021,.099,.039],[-.55,.018,.102,.042],[.25,.018,.102,.042],[.33,.012,.108,.048]],1,furn);
     add(cgeo(0.05, 0.05, 0.25), mat('gunWood'), 0, 0.06, -0.05);
     add(cgeo(0.06, 0.03, 0.14), metal, 0, 0.06, 0.37);
     const wh = new THREE.Group(); wh.position.set(0, 0.06, -0.62); root.add(wh);
@@ -145,21 +149,29 @@ function buildGunInner(weaponId, view, camo, opts) {
     return finish();
   }
 
+  function slideFrame(y,rake){
+    const open=M.stock==='open',heel=M.stock==='classic'?.012:.016;
+    skin([[-.18,y-.012,y+.009,.011],[-.168,y-.016,y+.016,.015],[-.137,y-.016,y+.016,.015],
+      [-.131,y-.016,y+(open?.004:.016),.015],[-.078,y-.016,y+(open?.004:.016),.015],
+      [-.068,y-.016,y+.016,.015],[.021,y-.016,y+.016,.015],[.032,y-.014,y+.01,heel]],M.stock==='classic'?.56:.26,body);
+    add(cgeo(.008,.008,.125,SEG),steel,0,y,-.119);
+    shell('x1-frame',[[-.149,.038],[.032,.038],[.057,.027],[.046,.015],[.034,.012],[.006,-.005],[-.013,.009],[-.136,.011],[-.149,.019]],.027,metal);
+    const grip=shell('x1-grip',[[-.024,.046],[.022,.048],[.024,.025],[.02,-.013],[.026,-.044],[.019,-.052],[-.024,-.052],[-.021,-.008],[-.026,.021]],.029,furn);
+    grip.position.set(0,-.03,.03);grip.rotation.x=rake;
+  }
   if (M.pistol) {
     if (M.revolver) {
-      add(bgeo(0.028, 0.035, 0.16), body, 0, 0.055, -0.1);
+      const lug=weaponId==='rhino'?.009:weaponId==='model29'?.039:.027;
+      skin([[-.242,lug+.008,.069,.011],[-.226,lug,.073,.014],[-.081,lug,.073,.014],[-.065,.013,.074,.017],[.014,.008,.074,.017],[.044,.012,.06,.014]],.38,body);
       add(cgeo(0.011, 0.011, 0.2), body, 0, 0.06, -0.14);
       info.mag = add(cgeo(0.028, 0.028, 0.05, 12), metal, 0, 0.05, -0.02);
-      add(bgeo(0.03, 0.1, 0.045), mat('gunWood'), 0, -0.02, 0.04, 0.3);
+      shell('x1-grip',[[.005,.028],[.035,.042],[.055,.014],[.051,-.012],[.074,-.061],[.067,-.077],[.022,-.072],[.012,-.035],[.018,-.008],[.005,.003]],.032,mat('gunWood'));
       add(bgeo(0.004, 0.012, 0.01), metal, 0, 0.078, -0.23);
       info.muzzle.position.set(0, 0.06, -0.25);
       info.sight.set(0, 0.083, 0.02);
     } else if (M.poly) {
       // QSZ-92：多边形套筒、平移击针、无外露击锤、双排长弹匣
-      add(bgeo(0.03, 0.03, 0.2), body, 0, 0.052, -0.07, 0, 0, Math.PI / 4);
-      add(bgeo(0.032, 0.02, 0.19), body, 0, 0.036, -0.07);
-      add(bgeo(0.028, 0.025, 0.16), metal, 0, 0.018, -0.06);
-      add(bgeo(0.03, 0.1, 0.045), furn, 0, -0.032, 0.03, 0.22);
+      slideFrame(.052,.22);
       add(bgeo(0.005, 0.03, 0.04), metal, 0, 0.0, -0.035);
       add(bgeo(0.004, 0.01, 0.008), metal, 0, 0.073, -0.16);
       add(bgeo(0.018, 0.01, 0.01), metal, 0, 0.073, 0.02);
@@ -168,9 +180,7 @@ function buildGunInner(weaponId, view, camo, opts) {
       info.sight.set(0, 0.08, 0.03);
       if (att.mag === 'ext') info.mag.scale.y = 1.5;
     } else {
-      add(bgeo(0.03, 0.032, 0.2), body, 0, 0.05, -0.07);
-      add(bgeo(0.028, 0.025, 0.16), metal, 0, 0.022, -0.06);
-      add(bgeo(0.03, 0.1, 0.045), furn, 0, -0.03, 0.03, 0.25);
+      slideFrame(.05,.25);
       add(bgeo(0.005, 0.03, 0.04), metal, 0, 0.0, -0.035);
       add(bgeo(0.004, 0.01, 0.008), metal, 0, 0.071, -0.16);
       add(bgeo(0.02, 0.01, 0.01), metal, 0, 0.071, 0.02);
@@ -242,7 +252,7 @@ function buildGunInner(weaponId, view, camo, opts) {
       geo.translate(0,0,-width/2);geo.rotateY(Math.PI/2);
       geo.setIndex(Array.from({length:geo.attributes.position.count},(_,i)=>i));geoCache.set(key,geo);
     }
-    add(geoCache.get(key),material,0,0,0,0,0,0,parent).name=name;
+    const mesh=add(geoCache.get(key),material,0,0,0,0,0,0,parent);mesh.name=name;return mesh;
   }
   const recv = M.recv, hand = M.hand;
   const bullpup = !!M.bullpup;          // 无托：握把前移、弹匣移到握把后方
@@ -258,8 +268,7 @@ function buildGunInner(weaponId, view, camo, opts) {
   const qbzCarry = is95;
   const portZ = qbzBull ? zRear - recv * 0.56 : -0.03;
   // 机匣
-  add(bgeo(0.052, recvH, recv), body, 0, 0.03, (zRear + zFront) / 2);
-  add(bgeo(0.046, 0.04, recv * 0.8), metal, 0, -0.012, (zRear + zFront) / 2 + 0.02);
+  skin(receiver(weaponId,M,recvH), M.stock==='ak'?.52:bullpup?.46:.29,body);
   const railY = 0.03 + recvH / 2;
   add(bgeo(0.024, 0.012, recv), metal, 0, railY + 0.006, (zRear + zFront) / 2);
   const cz = (zRear + zFront) / 2;
@@ -289,7 +298,11 @@ function buildGunInner(weaponId, view, camo, opts) {
   // 护木
   const hz0 = zFront, hz1 = zFront - hand;
   const handH = M.color === 'wood' ? 0.05 : 0.06;
-  add(bgeo(0.056, handH, hand), furn, 0, 0.03, (hz0 + hz1) / 2);
+  const tube=M.mag==='tube'||M.mag==='twin',round=M.color==='wood'||tube||M.stock==='mp5';
+  const floor=.03-handH/2,crest=.03+handH/2;
+  skin([[hz1-.002,floor+.006,crest-.005,.022],[hz1+.009,floor,crest,.028],
+    [hz1+hand*.36,floor-(tube?.009:0),crest,.028],[hz0-.012,floor,crest,.028],
+    [hz0+.006,floor+.003,crest-.002,.026]],round?.85:qbzBull?.64:.39,furn,'x1-fore');
   if (!low) {
     if (qbzBull) {
       // 95 族圆角护木：用多边形护木套筒取代方盒轮廓，再叠加防滑棱/长槽。
@@ -645,34 +658,18 @@ function buildGunInner(weaponId, view, camo, opts) {
     det(bgeo(0.03, 0.014, 0.07), dark, 0, -L + 0.004, 0, tilt, 0, 0, magG);              // 底板
     det(bgeo(0.004, L * 0.55, 0.018), steel, 0.0135, -L * 0.52, 0, tilt, 0, 0, magG);    // 侧面加强筋
     det(bgeo(0.004, 0.008, 0.02), dark, 0.0145, -L * 0.18, 0, tilt, 0, 0, magG);         // 观察孔
-  } else if (weaponId === 'qbz95') {
-    // 95-1 聚合物弯弹匣：连续的弧形匣体，避免分段矩形之间出现断口。
-    const R = 0.4, maxA = att.mag === 'ext' ? 0.62 : 0.5, n = att.mag === 'ext' ? 14 : 12;
-    const stepH = R * maxA / n;
-    for (let i = 0; i < n; i++) {
-      const phi = maxA * (i + 0.5) / n;
-      const y = -R * Math.sin(phi), z = -R * (1 - Math.cos(phi));
-      add(bgeo(0.026, stepH * 1.6, 0.062), mm, 0, y, z, phi, 0, 0, magG);
-      for (const sx of [-1, 1]) {
-        det(bgeo(0.002, stepH * 1.35, 0.006), dark, sx * 0.0134, y, z - 0.018, phi, 0, 0, magG);
-        det(bgeo(0.002, stepH * 1.35, 0.006), dark, sx * 0.0134, y, z + 0.018, phi, 0, 0, magG);
-        if (i % 2 === 0) det(bgeo(0.002, 0.006, 0.058), dark, sx * 0.0134, y, z, phi, 0, 0, magG);
-      }
+  } else if (M.mag==='curved'||M.mag==='curved_small') {
+    const small=M.mag==='curved_small',angle=(small?.41:weaponId==='qbz95'?.5:.72)*Math.sqrt(ext);
+    const len=(small?.158:.204)*ext,depth=small?.04:.062;
+    const outline=arcOutline(len,depth,angle,low);
+    const curved=shell('x1-arc',outline,.026,mm,magG);
+    if(att.mag==='fast'){const spare=curved.clone();spare.position.x=.032;magG.add(spare);}
+    const r=len/angle;
+    add(bgeo(.031,.012,depth+.004),dark,0,.012-r*Math.sin(angle),r*(Math.cos(angle)-1),angle,0,0,magG);
+    if(!low)for(const side of [-1,1])for(const offset of [-.22,.22]){
+      const rib=shell('x1-flute',arcOutline(len*.83,.003,angle*.83,false),.0015,dark,magG);
+      rib.position.set(side*.014,-.009,depth*offset-.003);rib.rotation.x=.07;
     }
-    const yB = -R * Math.sin(maxA), zB = -R * (1 - Math.cos(maxA));
-    add(bgeo(0.03, 0.012, 0.066), dark, 0, yB, zB, maxA, 0, 0, magG);
-  } else if (M.mag === 'curved' || M.mag === 'curved_small') {
-    const n = Math.round((M.mag === 'curved_small' ? 4 : 5) * ext);
-    const seg = 0.04;
-    const magM = weaponId === 'ak' || weaponId === 'qbz03' ? mat('containerOrange') : mm;
-    for (let i = 0; i < n; i++) {
-      const a = i * 0.1 + 0.1;
-      add(bgeo(0.026, seg + 0.004, 0.06 - (M.mag === 'curved_small' ? 0.02 : 0)), magM === mm ? mm : mat('gunMetal'), 0, -i * seg * 0.98 - seg / 2, -i * i * 0.004 - i * 0.008, a, 0, 0, magG);
-    }
-    if (att.mag === 'fast') for (let i = 0; i < n; i++) add(bgeo(0.026, seg + 0.004, 0.06), mm, 0.03, -i * seg * 0.98 - seg / 2, -i * i * 0.004 - i * 0.008, i * 0.1 + 0.1, 0, 0, magG);
-    // 弹匣底板与侧壁加强筋
-    det(bgeo(0.03, 0.012, 0.062), dark, 0, -(n - 1) * seg * 0.98 - seg + 0.002, -(n - 1) * (n - 1) * 0.004 - (n - 1) * 0.008, n * 0.1, 0, 0, magG);
-    det(bgeo(0.0035, n * seg * 0.8, 0.014), steel, 0.0138, -n * seg * 0.45, -n * n * 0.0015, n * 0.05, 0, 0, magG);
   } else if (M.mag === 'drum') {
     // 95 班机的圆形弹鼓
     add(cgeo(0.085, 0.085, 0.065, 20), weaponId === 'qbb95' ? mat('gunPoly') : mat('gunGreen'), 0, -0.09, 0, 0, Math.PI / 2, 0, magG);
@@ -753,7 +750,7 @@ function buildGunInner(weaponId, view, camo, opts) {
     const sm = furn;
     if (kind === 'm4' || kind === 'tac') {
       add(cgeo(0.016, 0.016, 0.2, SEG), metal, 0, 0.03, sz + 0.1);
-      add(bgeo(0.045, 0.09, 0.14), sm, 0, 0.005, sz + 0.2);
+      shell('x1-stock',[[.184,.038],[.208,.05],[.34,.05],[.345,-.046],[.32,-.046],[.264,-.006],[.21,-.003],[.184,.01]],.043,sm);
       add(bgeo(0.047, 0.1, 0.02), mat('rubber'), 0, 0.0, sz + 0.28);
       if (kind === 'tac') add(bgeo(0.03, 0.03, 0.1), sm, 0, 0.06, sz + 0.2);
       // 缓冲管调节孔 + 托底 QD 背带环 + 贴腮板螺钉
@@ -762,8 +759,7 @@ function buildGunInner(weaponId, view, camo, opts) {
       det(bgeo(0.005, 0.005, 0.008), steel, 0.021, 0.03, sz + 0.19);
     } else if (kind === 'ak' || kind === 'fixed') {
       const g = new THREE.Group(); g.position.set(0, 0.015, sz); g.rotation.x = kind === 'ak' ? -0.12 : -0.06; root.add(g);
-      add(bgeo(0.042, 0.06, 0.2), sm, 0, 0, 0.1, 0, 0, 0, g);
-      add(bgeo(0.044, 0.11, 0.12), sm, 0, -0.02, 0.24, 0, 0, 0, g);
+      shell('x1-stock',[[-.006,.03],[.084,.032],[.128,.04],[.288,.035],[.303,.017],[.302,-.075],[.26,-.07],[.136,-.031],[.082,-.018],[.027,-.026],[-.006,-.019]],.042,sm,g);
       add(bgeo(0.046, 0.12, 0.015), mat('gunPoly'), 0, -0.02, 0.305, 0, 0, 0, g);
       // 托底钢制底板 + 固定螺钉 + 背带环
       det(bgeo(0.042, 0.1, 0.01), steel, 0, -0.02, 0.312, 0, 0, 0, g);
@@ -775,8 +771,7 @@ function buildGunInner(weaponId, view, camo, opts) {
       add(bgeo(0.05, 0.08, 0.02), metal, 0, 0.02, sz + 0.22);
       det(bgeo(0.05, 0.02, 0.025), dark, 0, -0.012, sz + 0.22);
     } else if (kind === 'scar') {
-      add(bgeo(0.045, 0.06, 0.12), sm, 0, 0.035, sz + 0.06);
-      add(bgeo(0.045, 0.11, 0.1), sm, 0, 0.01, sz + 0.17);
+      shell('x1-stock',[[.064,.052],[.088,.066],[.26,.066],[.29,.048],[.293,-.044],[.251,-.044],[.19,-.013],[.067,.006]],.043,sm);
       add(bgeo(0.048, 0.12, 0.02), mat('rubber'), 0, 0.01, sz + 0.23);
       det(cgeo(0.0055, 0.0055, 0.005, 10), steel, 0, 0.005, sz + 0.238, 0, 0, Math.PI / 2);
       det(bgeo(0.004, 0.016, 0.06), dark, 0.023, 0.02, sz + 0.14);
@@ -806,8 +801,7 @@ function buildGunInner(weaponId, view, camo, opts) {
       // P90 尾部托垫
       add(bgeo(0.052, 0.07, 0.02), mat('rubber'), 0, 0.01, sz + 0.02);
     } else if (kind === 'sniper' || kind === 'heavy') {
-      add(bgeo(0.05, 0.07, 0.26), sm, 0, 0.01, sz + 0.13);
-      add(bgeo(0.05, 0.13, 0.12), sm, 0, -0.01, sz + 0.24);
+      shell('x1-stock',[[.064,.043],[.19,.047],[.234,.058],[.368,.053],[.374,-.078],[.31,-.078],[.257,-.058],[.221,-.021],[.066,-.018]],.048,sm);
       add(bgeo(0.04, 0.025, 0.14), sm, 0, 0.06, sz + 0.16);
       add(bgeo(0.052, 0.14, 0.02), mat('rubber'), 0, -0.01, sz + 0.31);
       // 贴腮板调节螺钉 + 托底缓冲垫分缝 + 背带环

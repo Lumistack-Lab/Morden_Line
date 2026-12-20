@@ -12,7 +12,7 @@ export function buildHeavy(def, view, info, p) {
   const nose = .24 - recv;
   if (sky || stock === 'seeker') {
     const r = sky ? .044 : .076;
-    add(tube(r,r,recv,12),furn,0,.06,nose+recv/2);
+    p.skin([[nose,.06-r,.06+r,r],[nose+.062,.06-r,.06+r,r],[-.21,.063-r,.057+r,r-.003],[.24,.06-r,.06+r,r]],1,furn);
     for (const z of [nose+.042, -.12, .197]) add(tube(r+.012,r+.012,.065,10),dark,0,.06,z);
     mag.position.set(0,.06,nose);
     add(tube(r+.017,r+.017,.04,10),body,0,0,0,0,0,0,mag);
@@ -28,7 +28,7 @@ export function buildHeavy(def, view, info, p) {
     info.muzzle.position.set(0,.06,nose-.032);
     info.leftHand.set(-.04,-.04,-.22);
   } else {
-    add(box(.095,.106,.29),body,0,.03,-.09);
+    p.skin([[-.239,.002,.074,.037],[-.207,-.023,.083,.047],[-.02,-.023,.083,.047],[.061,-.006,.07,.034]],.35,body);
     add(tube(.033,.033,.235,12),dark,0,.055,nose+.11);
     add(box(.05,.05,.21),furn,0,.014,.132);
     add(box(.06,.132,.033),dark,0,-.012,.224);

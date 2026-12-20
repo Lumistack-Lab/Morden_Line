@@ -234,3 +234,18 @@ test('95 family keeps sculpted stock and a connected handle while changing optic
   assert.equal(model.feed,id==='qbz95'?'curved':'drum');
  }
 });
+
+test('X1: closed indexed body at both detail levels, continuous curved magazine',()=>{
+ for(const w of all)for(const low of [false,true]){
+  const g=buildGun(w.id,{},'none',{low});
+  const core=g.group.getObjectByName('x1-body');assert.ok(core,w.id);
+  const geo=core.geometry, p=geo.attributes.position, edges=new Map();
+  const key=i=>[p.getX(i),p.getY(i),p.getZ(i)].map(v=>v.toFixed(6)).join(',');
+  const a=geo.index.array;
+  for(let i=0;i<a.length;i+=3)for(let j=0;j<3;j++){
+    const k=[key(a[i+j]),key(a[i+(j+1)%3])].sort().join('/');edges.set(k,(edges.get(k)||0)+1);
+  }
+  assert.ok([...edges.values()].every(n=>n===2),w.id);
+  if(w.model.mag.startsWith('curved'))assert.ok(g.mag.getObjectByName('x1-arc'),w.id);
+ }
+});
