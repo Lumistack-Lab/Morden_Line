@@ -1,0 +1,11 @@
+import { chromium } from '/home/xuejiaming/Dev/third/Morden_Line_1/Morden_Lin_1e/node_modules/playwright/index.mjs';
+const browser=await chromium.launch({headless:true,executablePath:'/home/xuejiaming/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell',args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']});
+const page=await browser.newPage({locale:'en-US',viewport:{width:1280,height:800}});
+const logs=[];page.on('console',m=>{if(m.type()==='error')logs.push(m.text());});page.on('pageerror',e=>logs.push('PAGEERR '+e.message));
+await page.goto('http://127.0.0.1:8090/',{waitUntil:'load'});
+await page.waitForTimeout(12000);
+console.log('title:',await page.title());
+console.log('lang:',await page.evaluate(()=>document.documentElement.lang));
+console.log('menu text:',(await page.locator('#menu').innerText()).slice(0,500));
+console.log('errors:',logs.slice(0,10));
+await browser.close();

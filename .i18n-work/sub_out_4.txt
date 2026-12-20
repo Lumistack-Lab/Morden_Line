@@ -1,0 +1,180 @@
+720	Holographic Sight
+721	Breach Choke
+722	Cylinder Choke
+723	Micro Hand Stop
+724	Compact Weapon Light
+725	Subsonic Rounds
+726	Descend Fast
+727	Ascend Fast
+728	Ride Zipline
+729	Heavy Turret
+730	Fixed MG
+731	Score
+732	Accuracy
+733	Bullseye
+734	Targets Downed
+735	Select Marker
+736	Attachment Slots
+737	Search Attachments
+738	‹ Back
+739	Clear Attachments
+740	Save Build
+741	Selected Build
+742	Chain Explosion
+743	Out of Bounds
+744	Unnamed Room
+745	You Are Dead
+746	Change Loadout
+747	▲ You
+748	● Teammate
+749	◆ Enemy
+750	┄ Zipline
+751	Restore Random
+752	SMG
+753	Shotgun
+754	Sniper Rifle
+755	Heavy Weapon
+756	Melee Knife
+757	Equip
+758	Checkpoint
+759	Pilot
+760	Outpost
+761	Hold
+762	Resupplied
+763	Kills
+764	Accuracy
+765	Regular
+766	Molotov
+767	Optic
+768	Rear Grip
+769	Compensator
+770	Flash Hider
+771	No Stock
+772	Accuracy
+773	Mobility
+774	Handling
+775	Scavenger
+776	Quartermaster
+777	Flashbang
+778	Smoke Grenade
+779	Stim
+780	White Phosphorus
+781	No Backpack
+782	Magazine Pouches
+783	Assault
+784	Sniper
+785	Freight Yard
+786	Arctic Fox
+787	Black Mamba
+788	Rattlesnake
+789	Deployed
+790	Slug
+791	Follow-Up Ready
+792	Locked
+793	Lock
+794	Command
+795	Secondary
+796	Scoreboard
+797	Menu
+798	Unbound
+799	Semi-Auto
+800	Armory
+801	Current
+802	Pick Up
+803	Commander
+804	Level
+805	Move
+806	Sprint
+807	Jump
+808	Reload
+809	Melee
+810	Interact
+811	Ping
+812	3 players
+813	Static Target
+814	Moving Target
+815	Best Score
+816	players
+817	In Progress
+818	Waiting
+819	· You
+820	Players (
+821	min
+822	No Attachments
+823	Rename
+824	Not Equipped
+825	Gun Code
+826	Perks
+827	Points
+828	Master Volume
+829	Paused
+830	Training
+831	attachments)
+832	Captured
+833	XP
+834	Summoned
+835	Helicopter
+836	AP Rounds
+837	Frangible Rounds
+838	Tracer Rounds
+839	Heat
+840	Ziplining
+841	Climbing
+842	Soldier
+843	Machine Gun
+844	Pistol
+845	Far Sail
+846	Crescent
+847	Ice Pick
+848	Swift
+849	Cliff
+850	Molten Gold
+851	Aurora
+852	Electric Purple
+853	Snow Falcon
+854	Red Tide
+855	Firefly
+856	Raven
+857	Rebel
+858	Militia
+859	Iron Scorpion
+860	Intel
+861	Ammo
+862	Extract
+863	By
+864	Headshot
+865	Time
+866	Deaths
+867	Difficulty
+868	Veteran
+869	Operation
+870	Team
+871	All
+872	Muzzle
+873	Barrel
+874	Laser
+875	Stock
+876	Underbarrel
+877	Magazine
+878	Ammo Type
+879	Standard
+880	Desert
+881	Woodland
+882	Tiger Stripe
+883	Red Scale
+884	Gold
+885	Range
+886	Fire Rate
+887	Cold-Blooded
+888	Ghost
+889	Quick Fix
+890	Sleight of Hand
+891	Amped
+892	Ninja
+893	Ear Protection
+894	Neck Guard
+895	Domination
+896	Falcon
+897	Viper
+898	Thunder
+899	Old Timer
