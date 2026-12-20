@@ -1,4 +1,5 @@
 import {airport} from './airport.js';
+import { expandNeon, styleTower } from './neonCity.js';
 import { neonDistrict, refinery } from './districts.js';
 import { freightYard } from './freightYard.js';
 // 地图定义
@@ -92,7 +93,7 @@ export const MAPS = {
 
   // ================= 霓虹都市 =================
   neon: {
-    id: 'neon', name: '霓虹都市', size: 160, seed: 31, surface: 'wet', night: false, styles: ['ally', 'urbanB'],
+    id: 'neon', name: '霓虹都市', size: 240, seed: 31, surface: 'wet', night: false, styles: ['ally', 'urbanB'],
     env: { sky: 'night', sunDir: [-0.35, 0.65, -0.45], sunColor: 0xb4c6ff, sun: 1.04, hemi: 1.48, sky2: 0x9aa2c8, ground: 0x7a6a5c, fog: 0x21233d, fogDensity: 0.0084, exposure: 1.16, envIntensity: 0.83, weather: 'rain', skyTop: 0x0e1226, skyHorizon: 0x38345c, cityGlow: 0x4a3058, ambient: 'rain', nightBoost: true },
     build(w) {
       w.ground('asphaltWet');
@@ -110,7 +111,14 @@ export const MAPS = {
       const highrise = (x, z, width, depth, floors, wall, side, axis, landings) => {
         const h = floors * 3.3, y = h + 0.3, left = x - width / 2, right = x + width / 2;
         const north = z - depth / 2, south = z + depth / 2;
+        const district=floors>=15?'core':floors>=9?'newtown':'old';
+        if(district==='old'){
+          landings={...landings,1:{s:0},3:{s:0}};
+          if(side==='s')axis=x-4.6;
+        }
         w.tower(x, z, width, depth, floors, wall, { doors: { n: [0], s: [0], e: [0], w: [0] }, landings, roofStairs: true });
+        const tower=w.towers.at(-1);tower.district=district;
+        styleTower(w,tower,side,axis);
         if (side === 'e' || side === 'w') ladder(w, side === 'e' ? right + 0.2 : left - 0.2, axis, side, y);
         else ladder(w, axis, side === 's' ? south + 0.2 : north - 0.2, side, y);
         room(w, x, south, 'n', 2.6, 1.35);
@@ -132,7 +140,7 @@ export const MAPS = {
       highrise(18, -18, 16, 18, 4, 'concrete', 'n', 22);
       w.building(38, -15, 12, 10, 4.2, { mat: 'brick', doors: { s: [0], w: [0] }, windows: { s: [-3.5, 3.5] }, floor: 'tiles', light: 0x9ad0ff });
       highrise(36, -36, 18, 22, 5, 'brickDark', 'e', -36);
-      highrise(16, -41, 12, 12, 3, 'concrete', 'w', -41);
+      highrise(16, -41, 12, 12, 4, 'concrete', 'w', -41);
       w.box(27, 0, -30, 2, 1.4, 1.5, 'containerBlue'); w.crateStack(26, -25);
       // 西南
       highrise(-18, 18, 16, 20, 4, 'brick', 's', -17);
@@ -164,8 +172,8 @@ export const MAPS = {
       w.neon(40, 4.8, 34.9, 4, 1, 0x20e0ff, Math.PI);
       // 两栋临街高楼同高，机房与楼梯出口不在滑索的直线路径上。
       zip(w,-30,-15,16,-15,13.5,{bend:2.8,bow:1.4});
-      zip(w,-13,-26,15,-23,16.8,{end:13.5,bend:-2.7,bow:1.55});
-      lift(w,-9.8,13,'e',13.5);
+      zip(w,-13,-31,15,-23,16.8,{end:13.5,bend:-2.7,bow:1.55});
+      lift(w,-9.8,13,'e',13.5,.15);
       lift(w,26.2,-13,'e',13.5);
       for (const [x, z, h, dx, side] of [[-15, -15, 4.5, -3.1, 's'], [38, -15, 4.2, 3.2, 's'], [-38, 15, 4.2, -3.6, 's'], [40, 40, 4, 3.2, 's']]) {
         ladder(w, x + dx, z + (side === 'n' ? -5.2 : x === -15 ? 4.2 : 5.2), side, h + 0.3);
@@ -176,15 +184,16 @@ export const MAPS = {
       room(w, 38, -10, 'n', 2.8, -1.6);
       room(w, -38, 10, 's', 2.8, 1.6);
       room(w, 40, 35, 's', 2.8, -1.6);
-      w.posts.push({ x: -34, y: 13.5, z: -18, kind: 'mg' }, { x: 18, y: 13.5, z: -18, kind: 'mg' });
+      // All three districts are infantry-only: no fixed guns.
       // 灯光
       w.lampPost(-10.5, -30, 0xffd0a0, Math.PI / 2, 16); w.lampPost(10.5, 30, 0xffd0a0, -Math.PI / 2, 16);
       w.lampPost(-30, 10.5, 0xffd0a0, Math.PI, 16); w.lampPost(30, -10.5, 0xffd0a0, 0, 16);
       w.pointLight(-10.5, 5, -14, 0xff2aa0, 8, 14); w.pointLight(10.5, 8, -18, 0x30ff90, 8, 14);
       w.pointLight(-10.5, 7, 18, 0xff3040, 8, 14); w.pointLight(-38, 5, 9, 0xa040ff, 8, 12);
-      w.spawns.A = [-62,-42,-23,-9,4,22,39,58].map(z=>V(-74,z));
-      w.spawns.B = [-62,-42,-23,-9,4,22,39,58].map(z=>V(74,z));
-      w.flagPos = [V(-49, 0), V(0, 0), V(49, 0)];
+      expandNeon(w,highrise);
+      w.spawns.A = [-110,-76,-49,-21,3,35,64,79,111].map(z=>V(-117,z));
+      w.spawns.B = [-110,-76,-49,-21,3,35,64,79,111].map(z=>V(117,z));
+      w.flagPos = [V(49,0), V(-75,-53), V(0,-94)];
     },
   },
 

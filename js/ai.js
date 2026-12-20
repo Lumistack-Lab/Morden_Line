@@ -20,6 +20,16 @@ const jitter=(p,r)=>p.clone().add(new THREE.Vector3(rand(-r,r),0,rand(-r,r)));
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 let botId = 0;
 
+// Lightweight simulations may supply only raw links; live worlds build the index once.
+function routeCandidates(w,y){
+  if(w.routeEntries)return w.routeEntries(y);
+  const entries=[];
+  for(const link of w.links||[]){
+    if(Math.abs(link.a.y-y)<=.9)entries.push({link,reverse:false,pos:link.a});
+    if(Math.abs(link.b.y-y)<=.9)entries.push({link,reverse:true,pos:link.b});
+  }
+  return entries;
+}
 export class Bot {
   constructor(game, o) {
     this.game = game;
@@ -511,12 +521,12 @@ export class Bot {
     if(!goal||this.mounted||this.static||this.sliding||now<this.nextLink)return false;
     this.nextLink=now+.65;
     const p=this.pos;let entry=null,best=p.distanceTo(goal);
-    for(const link of w.links||[])for(const reverse of [false,true]){
-      const from=reverse?link.b:link.a,to=reverse?link.a:link.b;
+    for(const candidate of routeCandidates(w,p.y)){
+      const {link,reverse,pos:from}=candidate,to=reverse?link.a:link.b;
       if(Math.abs(from.y-p.y)>.8||p.distanceToSquared(from)>18*18)continue;
       const rise=Math.abs(goal.y-p.y)-Math.abs(goal.y-to.y);
       const cost=p.distanceTo(from)+to.distanceTo(goal)+from.distanceTo(to)*(link.type==='zip'?.35:.8)-rise*2;
-      if(cost<best-.4){best=cost;entry={link,reverse,pos:from};}
+      if(cost<best-.4){best=cost;entry=candidate;}
     }
     if(!entry)return false;
     this.route={points:[entry.pos],entry,i:0,end:now+12};this.path=null;return true;
@@ -531,7 +541,7 @@ export class Bot {
       this.routeAfter=now+rand(5,12)-0.5*d;
       const near = (p,dist,y=0.9) => Math.abs(p.y-this.pos.y)<y && p.distanceToSquared(this.pos)<dist*dist;
       const stationsNear=d>=2 ? stations?.items.filter(s=>near(s.pos,12) && !stations.occupied(s)) : null;
-      const links=w.links.flatMap(link=>[false,true].map(reverse=>({link,reverse,pos:reverse?link.b:link.a}))).filter(x=>near(x.pos,13));
+      const links=routeCandidates(w,this.pos.y).filter(x=>near(x.pos,13));
       const rooms=w.rooms.filter(x=>near(x.door,15));
       const roll=Math.random();
       if (stationsNear?.length && roll<0.20+0.05*d) {

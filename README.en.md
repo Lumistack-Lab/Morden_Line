@@ -1,4 +1,8 @@
-# Morden Line · Modern Frontline 1.9.0
+# Morden Line · Modern Frontline 2.0.0
+
+**2.0.0 · Neon City** — One continuous 240 × 240 m map, no fixed guns. Old Lanes retains the night market and 14 four- to five-storey apartment blocks with weathered balconies. New Blocks connects 12 nine- to eleven-storey buildings with split-level crossings. Downtown has 28 towers of 15–22 storeys, fenced rooftops and the terraced Exchange Square.
+
+On the tactical map gold lines mark split-level crossings, light blue lines mark level bridges and dashed teal lines mark ziplines. Walk across bridges or press **F** at either end of a cable. Update all peers together. Open older Neon replays with their original version.
 
 **1.9.0** · 3 equips the knife; left slash (35), right thrust (75), V quick melee. Tap slide late in a sprint slide to chain it. Neon: twin 10- and 22-storey towers with bridges on floors 7, 10, 14 and 20. Press F at the north lifts. Update all peers; use the original version for older Neon replays.
 

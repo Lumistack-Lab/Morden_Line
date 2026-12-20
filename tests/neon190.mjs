@@ -53,20 +53,20 @@ try{
  await page.keyboard.press('3');assert.deepEqual(await tick(30),[true,'idle',0,mag,[35,75,35]]);
  const run=await page.evaluate(()=>{
   const g=game,p=g.player,w=g.world,out=[];
-  const travel=(x,y,z,yaw,endX,endZ)=>{
+  const travel=(x,y,z,yaw,endX,endZ,endY)=>{
    Object.assign(p,{yaw,pitch:0,onGround:true,sprintLock:0,ride:null,sliding:false,crouching:false});
    p.pos.set(x,y,z);p.vel.set(0,0,0);
    for(let j=0;j<1200;j++){
     p.update(1/60,{...g.snapshotInput(),fwd:true,sprint:true});
     if(Math.hypot(p.pos.x-endX,p.pos.z-endZ)<.21)break;
    }
-   out.push([x,z,y,...p.pos.toArray(),Math.hypot(p.pos.x-endX,p.pos.z-endZ)<.21&&Math.abs(p.pos.y-y)<.36]);
+   out.push([x,z,y,...p.pos.toArray(),Math.hypot(p.pos.x-endX,p.pos.z-endZ)<.21&&Math.abs(p.pos.y-endY)<.36]);
   };
-  for(const l of w.links.filter(l=>l.type==='walk'))for(const rev of [false,true]){
+  for(const l of w.links.filter(l=>l.type==='walk'||l.type==='skyStairs'))for(const rev of [false,true]){
    const a=rev?l.b:l.a,b=rev?l.a:l.b;
-   travel(a.x,a.y,a.z,Math.atan2(a.x-b.x,a.z-b.z),b.x,b.z);
+   travel(a.x,a.y,a.z,Math.atan2(a.x-b.x,a.z-b.z),b.x,b.z,b.y);
   }
   return out;
- });console.log('walked',run.length,'blocked',run.filter(x=>!x.at(-1)));assert.ok(run.length>=16&&run.every(x=>x.at(-1)));
+ });console.log('walked',run.length,'blocked',run.filter(x=>!x.at(-1)));assert.ok(run.length>=60&&run.every(x=>x.at(-1)));
  assert.deepEqual(errors,[]);
 }finally{await browser?.close();server.kill();rmSync(tmp,{recursive:true,force:true,maxRetries:4})}

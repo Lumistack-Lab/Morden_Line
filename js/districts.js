@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ladder, lift, zip, fixture, room } from './mapKit.js';
 const trim={collide:false};
 // 标识与泛光独立。自绘招牌有真正的字形和底板，装卸时由世界统一释放。
-function sign(w,x,y,z,width,height,text,ink,yaw=0) {
+export function sign(w,x,y,z,width,height,text,ink,yaw=0) {
   const cv=document.createElement('canvas');cv.width=512;cv.height=128;
   const g=cv.getContext('2d');g.fillStyle='#111c29';g.fillRect(0,0,512,128);
   g.strokeStyle=ink;g.lineWidth=4;g.strokeRect(5,5,502,118);
@@ -15,7 +15,7 @@ function sign(w,x,y,z,width,height,text,ink,yaw=0) {
   o.receiveShadow=false;o.userData.keep=true;
 }
 // 起止坐标为两侧屋面边缘，桥面不与屋顶相叠。
-function walkway(w,x,z,along,length,y,plant=false,opt={}) {
+export function walkway(w,x,z,along,length,y,plant=false,opt={}) {
   const place=(u,v,h,l,d,r,m,solid=false)=>w.box(x+(along?v:u),y+h,z+(along?u:v),along?d:l,r,along?l:d,m,solid?{}:trim);
   if(opt.deck!==false)place(0,0,-.25,length,2.56,.25,plant?'metalRoof':'concreteDark',true);
   const n=Math.ceil(length/2.5);
@@ -73,8 +73,8 @@ function northSkyline(w,highrise){
   for(const west of [true,false]){
     const inner=west?-37:36,outer=west?-62:62,side=west?'w':'e',other=west?'e':'w';
     const low=west?4:5;
-    const doors={[low]:{s:0},6:{[side]:1},8:{s:0},9:{[side]:1},13:{[other]:1,s:0},16:{s:0},19:{[other]:1,s:0}};
-    highrise(inner,-63,west?16:18,14,22,west?'concreteDark':'brickDark',side,-59.5,doors);
+    const doors={[low]:{s:0},11:{n:0},6:{[side]:1},8:{s:0},9:{[side]:1},13:{[other]:1,s:0},16:{s:0},19:{[other]:1,s:0}};
+    highrise(inner,-63,west?16:18,14,22,west?'plasterBlue':'concreteDark',side,-59.5,doors);
     highrise(outer,-63,14,14,10,west?'brickDark':'plasterBlue',side,-59.5,{3:{s:0},6:{[other]:1},8:{s:0},9:{[other]:1}});
     for(const x of [inner,outer]){
       const top=floor(x===inner?22:10)+.3;
@@ -88,10 +88,10 @@ function northSkyline(w,highrise){
     const len=-47.2-front;
     walkway(w,inner,front+len/2,true,len,floor(low));
     w.links.push({type:'walk',a:new THREE.Vector3(inner,floor(low),-57),b:new THREE.Vector3(inner,floor(low)+.3,-46.3),speed:4.7});
-    zip(w,outer,-56.9,inner,-52.5,floor(10)+.3,{end:floor(13),bend:west?3:-3,bow:1.4,speed:19});
+    zip(w,outer,-56.9,inner,-52.5,floor(10)+.3,{end:floor(13),bend:west?3:-3,bow:4.2,speed:19});
   }
   for(const f of [13,19])span(-29+skin,27-skin,f);
-  zip(w,-32,-63,31,-63,floor(22)+.3,{bend:-2.3,bow:2.4,speed:22});
+  zip(w,-34,-63,33,-63,floor(22)+.3,{bend:-2.3,bow:6.5,speed:22});
 }
 export function neonDistrict(w,highrise) {
   const steel='metalRoof';
@@ -139,8 +139,9 @@ export function neonDistrict(w,highrise) {
     ladder(w,x+6.2,z+3.45,'e',5.9);
   }
   for(const [x,z] of [[-61,62],[62,61]]) {
-    w.block(x,z,13,12,11,'concreteDark',{windows:true,windowMat:'windowLit',roofEdge:steel});
-    for(const s of [-1,1])w.box(x+s*6.56,.24,z,.095,11.7,.2,'lampCold',trim);
+    // The market's two former solid shells now have apartments and usable balconies.
+    highrise(x,z,13,12,4,x<0?'brickDark':'concrete',x<0?'w':'e',z+3.7);
+    for(const s of [-1,1])w.box(x+s*6.7,.24,z,.095,12.7,.2,'lampCold',trim);
   }
   for(const [x,z] of [[-45,5],[46,-6],[6,-57],[-6,55],[-48,-53],[50,44],[51,-54],[-51,48]])w.lampPost(x,z,0xffd49a,0,18);
   for(const [x,z] of [[-54,3],[53,-3],[-3,62],[3,-65],[-51,-33],[51,34]])w.car(x,z,x===-54||x===53?Math.PI/2:0,0x354351);

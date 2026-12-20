@@ -321,8 +321,9 @@ test('Neon: north skyline stairs, balconies, links, roof access and bridge thres
   for(const f of [13,19])for(let x=-30;x<=28;x+=.2)clear(x,f*3.3,-62);
   for(const [x,y] of [[-37,13.2],[36,16.5]])for(let z=-57;z<=-47;z+=.2)clear(x,z< -47.45?y:y+.3,z);
   const {nearLink,startRide,advanceRide}=await import('../js/traversal.js');
-  const lifts=w.links.filter(l=>l.vertical&&l.b.y>30);
-  assert.equal(lifts.length,4);
+  const lifts=w.links.filter(l=>l.vertical&&l.b.y>=30);
+  assert.equal(lifts.filter(l=>Math.abs(l.b.z+69.17)<.01).length,4);
+  assert.equal(lifts.length,40);
   for(const link of lifts)for(const reverse of [false,true]){
     const a=reverse?link.b:link.a,b=reverse?link.a:link.b;
     const actor={pos:a.clone(),vel:new T.Vector3()};clear(a.x,a.y,a.z);
@@ -330,5 +331,94 @@ test('Neon: north skyline stairs, balconies, links, roof access and bridge thres
     for(let i=0;i<600&&actor.ride;i++)advanceRide(actor,1/60,{});
     assert.ok(!actor.ride&&actor.pos.distanceTo(b)<.05);
   }
+  w.dispose();
+});
+
+test('Neon 2.0 districts: floors, roofs, connectors, capture points and no mounted guns',async()=>{
+  const g=scene(MAPS.neon),w=g.world;MAPS.neon.build(w,g);w.finalize();
+  assert.equal(w.posts.length,0);assert.equal(w.def.size,240);
+  const {old,newtown,core}=Object.groupBy(w.towers,t=>t.district);
+  assert.ok(old.length>=14&&old.every(t=>t.floors===4||t.floors===5));
+  assert.ok(newtown.length>=10&&newtown.every(t=>t.floors>=9&&t.floors<=11));
+  assert.ok(core.length>Math.max(old.length,newtown.length)&&core.every(t=>t.floors>=15&&t.floors<=22));
+  assert.ok(core.some(t=>t.floors===15)&&core.some(t=>t.floors===22));
+  for(const t of core){
+    const x=(t.x0+t.x1)/2,z=(t.z0+t.z1)/2;
+    for(const [a,b] of [[x,t.z1],[x,t.z0],[t.x0,z],[t.x1,z]])assert.ok(w.solidAt(a,t.H+1.31,b,.1),'unguarded '+[a,b]);
+  }
+  const areas={old:0,newtown:0,core:0};
+  for(let x=-120;x<120;x++)for(let z=-120;z<120;z++)areas[w.districtAt(x+.5,z+.5)]++;
+  assert.ok(areas.core>areas.old && areas.core>areas.newtown);
+  for(const t of w.towers)assert.equal(w.districtAt((t.x0+t.x1)/2,(t.z0+t.z1)/2),t.district);
+  assert.ok(core.some(t=>t.x1>100)&&core.some(t=>t.x0< -100));
+  assert.ok(w.lights.some(l=>l.position.x===0&&l.position.z===-91));
+  console.log('district areas',areas);
+  // Preserve entry order, both directions and the exact vertical tolerance, including band boundaries.
+  const entries=w.links.flatMap(link=>[false,true].map(reverse=>({link,reverse,pos:reverse?link.b:link.a})));
+  let probes=0;
+  for(const {pos} of entries)for(const dy of [0,.89,-.89]){
+    const p=pos.clone();p.y+=dy;
+    const near=e=>Math.abs(e.pos.y-p.y)<.9 && e.pos.distanceToSquared(p)<169;
+    const got=w.routeEntries(p.y).filter(near),want=entries.filter(near);
+    assert.equal(got.length,want.length);
+    assert.ok(got.every((e,i)=>e.link===want[i].link&&e.reverse===want[i].reverse));probes++;
+  }
+  console.log('route entry comparisons',probes);
+  const cross=w.links.filter(l=>l.type==='skyStairs');assert.ok(cross.length>=6);
+  for(const l of cross){
+    assert.ok(Math.abs(Math.abs(l.b.y-l.a.y)-3.3)<.001);
+    for(const p of [l.a,l.b])assert.ok(Math.abs(w.groundHeight(p.x,p.z,p.y,.28)-p.y)<.06);
+  }
+  for(const p of [...w.spawns.A,...w.spawns.B,...w.flagPos]){
+    assert.ok(!w.solidAt(p.x,.9,p.z,.36)&&w.groundHeight(p.x,p.z,.2,.35)<.46,'bad spawn '+p.toArray());
+    for(const to of w.flagPos)assert.ok(w.findPath(p,to)?.length,'unreachable '+p.toArray()+' -> '+to.toArray());
+  }
+
+  const {nearLink,startRide,advanceRide}=await import('../js/traversal.js');
+  const faults=[];
+  const xyz=p=>p.toArray().map(k=>+k.toFixed(2));
+  for(const l of w.links.filter(l=>l.type==='zip')){
+    for(const p of [l.a,l.b]){
+      const h=w.groundHeight(p.x,p.z,p.y,.35,.62);
+      if(Math.abs(h-p.y)>.06)faults.push(['deck',xyz(p),h]);
+    }
+    for(const reverse of [false,true]){
+      const from=reverse?l.b:l.a,to=reverse?l.a:l.b;
+      const actor={pos:from.clone(),vel:new T.Vector3()},entry=nearLink(w,from);
+      if(entry?.link!==l||entry.reverse!==reverse){faults.push(['wrong cable',xyz(from)]);continue;}
+      startRide(actor,entry);
+      for(let i=0;i<650&&actor.ride;i++)advanceRide(actor,1/60,{});
+      if(actor.ride||actor.pos.distanceTo(to)>.01)faults.push(['ride',xyz(from)]);
+    }
+    let blocked=false;
+    for(let i=1;i<l.path.length&&!blocked;i++){
+      const a=l.path[i-1],b=l.path[i],n=Math.ceil(a.distanceTo(b)/.18);
+      for(let j=0;j<=n;j++){
+        const p=a.clone().lerp(b,j/n),q=p.clone();
+        w.collide(q,new T.Vector3(),.35,1.8,.05);
+        if(q.distanceToSquared(p)>.00001){faults.push(['collision',xyz(l.a),xyz(l.b),xyz(p)]);blocked=true;break;}
+      }
+    }
+  }
+  console.log('zip check',w.links.filter(l=>l.type==='zip').length,JSON.stringify(faults));
+  assert.equal(faults.length,0);
+  // Check exact hit distances vs the unindexed world from street to rooftop.
+  let full=0,filtered=0;
+  for(const y of [1.6,18,38,63,74])for(let i=0;i<12;i++){
+    const o=new T.Vector3(-113,y,-103+i*18),d=new T.Vector3(1,(i%3-1)*.17,.09).normalize();
+    w._rayCandidates(o.x,o.z,d.x,d.z,220);full+=w._candCount;
+    const hit=w.raycast(o,d,220);filtered+=w._candCount;
+    const dest=o.clone().addScaledVector(d,182),blocked=w.lineBlocked(o,dest);
+    w._boxIndexOn=false;
+    try{
+      const exact=w.raycast(o,d,220);
+      assert.ok(Math.abs((hit?.t??220)-(exact?.t??220))<1e-5);
+      assert.equal(blocked,w.lineBlocked(o,dest));
+    }finally{w._boxIndexOn=true;}
+  }
+  console.log('ray candidates',full,filtered);
+  assert.ok(filtered<full*.6);
+  assert.ok(w.lights.length<=96);
+  console.log('Neon districts',old.length,newtown.length,core.length,'boxes',w.boxes.length,'routes',cross.length);
   w.dispose();
 });

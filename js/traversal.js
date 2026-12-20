@@ -1,7 +1,7 @@
 // 运动以脚底为准。梯身判定与索道端点分离，角色朝向只影响是否入梯。
 export function nearLink(world, pos, range = 1.65) {
   let chosen = null;
-  for (const link of world.links) {
+  for (const link of world.ziplines || world.links) {
     if (link.type !== 'zip') continue;
     for (const reverse of [false,true]) {
       const p = reverse ? link.b : link.a;
@@ -18,7 +18,7 @@ export function catchLadder(world, actor, keys) {
   const sy=Math.sin(actor.yaw), cy=Math.cos(actor.yaw);
   const dx=x*cy-z*sy, dz=-x*sy-z*cy;
   let best=Infinity, hit=null;
-  for (const link of world.links) {
+  for (const link of world.ladders || world.links) {
     if (link.type!=='ladder') continue;
     const {a,b,nx,nz}=link;
     if (p.y<a.y-0.47 || p.y>b.y+0.48) continue;

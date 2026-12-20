@@ -966,7 +966,12 @@ class Game {
       ctx.moveTo(u,0); ctx.lineTo(u,S); ctx.moveTo(0,u); ctx.lineTo(S,u); ctx.stroke();
       ctx.fillStyle='#c2e3e9'; ctx.fillText(String.fromCharCode(65+i),u+S/16,13);ctx.fillText(i+1,9,u+S/16);
     }
-    for(const l of w.links) if(l.type==='zip') {
+    if(w.districts)for(const l of w.links)if(l.type==='walk'||l.type==='skyStairs'){
+      ctx.strokeStyle=l.type==='skyStairs'?'#ffcb67':'#90bce9';ctx.lineWidth=l.type==='skyStairs'?2.4:1.6;
+      ctx.beginPath();ctx.moveTo(px(l.a.x),pz(l.a.z));ctx.lineTo(px(l.b.x),pz(l.b.z));ctx.stroke();
+    }
+    ctx.lineWidth=1;
+    for(const l of w.ziplines || w.links) if(l.type==='zip') {
       ctx.strokeStyle='#8ce0d2ad';ctx.setLineDash([3,3]);ctx.beginPath();
       for(const v of l.path || [l.a,l.b])ctx.lineTo(px(v.x),pz(v.z));ctx.stroke();
       ctx.setLineDash([]);ctx.fillStyle='#a9f4e4';
@@ -982,6 +987,7 @@ class Game {
       ctx.fillRect(px(x) - tw / 2 - 3, pz(z) - 22, tw + 6, 14);
       ctx.fillStyle = color; ctx.fillText(text, px(x), pz(z) - 11);
     };
+    if(w.districts)for(const d of w.districts)label(d.x,d.z,d.name,d.color);
     if (this.mode && this.mode.flags) for (const f of this.mode.flags) {
       ctx.fillStyle = f.owner === (pl && pl.team) ? '#4fb4ff' : f.owner ? '#ff4a3d' : '#e8e8e8';
       ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center';

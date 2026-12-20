@@ -1,6 +1,7 @@
 import { wetMap } from './rain.js';
 import { localLandmarks } from './localLandmarks.js';
 import { surfaceTier } from './surfaceTiers.js';
+import { cityBox, flushCity } from './cityBatch.js';
 import { setHorizon, updateSkyline } from './horizon.js';
 import { qualityOf } from './quality.js';
 // 世界：几何构建、碰撞、射线、导航网格、光照天空
@@ -121,6 +122,11 @@ export class World {
     const key=[cx,y0,cz,w,h,d,opt.rotY||0].join('/');
     if (opt.visible !== false && !this.staticBoxes.has(key)) {
       this.staticBoxes.add(key);
+      if(this.def.id==='neon' && !opt.rotY && !opt.panel && !this.staticReady){
+        const trim=opt.collide===false && Math.max(w,h,d)<=3.5 && ((w<=.14)+(h<=.14)+(d<=.14)>=2) && /^(metal|steel|darkMetal|wood|concreteDark|container)/.test(matName);
+        cityBox(this,m,cx,y0+h/2,cz,w,h,d,opt.texScale||m.userData.texScale||2,
+          opt.worldUV||/^(brick|plaster|concrete|tiles|sidewalk)/.test(matName),trim);
+      }else{
       const g = opt.panel ? freightShell(w,h,d,opt.panel) : boxGeo(w, h, d, opt.texScale || m.userData.texScale || 2);
       if (opt.rotY) g.rotateY(opt.rotY);
       g.translate(cx, y0 + h / 2, cz);
@@ -142,6 +148,7 @@ export class World {
       g.userData.trim=opt.collide===false && dims[1]<=.14 && dims[2]<=3.5 &&
         /^(metal|steel|darkMetal|wood|concreteDark|container)/.test(matName);
       this.geoLists.get(m).push(g);
+      }
     }
     if (opt.collide !== false) {
       const b=oriented(this,cx,cz,opt.rotY||0,0,0,y0,y0+h,w,d,matName);
@@ -1190,17 +1197,18 @@ export class World {
     const surface = mat(matName), scale = surface.userData.texScale;
     this.box(0,-1,0,s,1,s,matName,{texScale:scale});
     if (matName==='asphaltWet') {
-      const original=surface.roughnessMap,mask=wetMap(s);
-      this.streetMap=surface.roughnessMap=mask;this.streetScale=168;this.streetOffset=.5;
+      const span=this.def.size+8,original=surface.roughnessMap,mask=wetMap(s,span);
+      this.streetMap=surface.roughnessMap=mask;this.streetScale=span;this.streetOffset=.5;
       this.ownedArt.push(mask,{dispose(){if(surface.roughnessMap===mask)surface.roughnessMap=original;}});
     }
   }
   bounds() {
     const h = this.half;
-    this.collider(-h - 1, -1, -h - 1, h + 1, 30, -h);
-    this.collider(-h - 1, -1, h, h + 1, 30, h + 1);
-    this.collider(-h - 1, -1, -h, -h, 30, h);
-    this.collider(h, -1, -h, h + 1, 30, h);
+    const cap=this.def.id==='neon'?140:30;
+    this.collider(-h - 1, -1, -h - 1, h + 1, cap, -h);
+    this.collider(-h - 1, -1, h, h + 1, cap, h + 1);
+    this.collider(-h - 1, -1, -h, -h, cap, h);
+    this.collider(h, -1, -h, h + 1, cap, h);
   }
 
   finalize() {
@@ -1221,11 +1229,24 @@ export class World {
     }
     this.geoLists.clear(); this.staticBoxes.clear();
     this.batchStatic();
+    flushCity(this);
     this.staticReady=true;
     if (this.def.env.blizzard) this.storm = blizzard(this);
     this._boxIndexOn = true;
     this._buildBoxIndex();
     this.buildGrid();
+    // Static routes: keep both directions in insertion order. Include neighbours
+    // within a metre so the caller's .8/.9 m height tests work across bands.
+    this.ziplines=this.links.filter(l=>l.type==='zip');
+    this.ladders=this.links.filter(l=>l.type==='ladder');
+    this.routeBands=new Map();
+    for(const link of this.links)for(const reverse of [false,true]){
+      const pos=reverse?link.b:link.a,entry={link,reverse,pos};
+      for(let i=Math.floor((pos.y-1)/3);i<=Math.floor((pos.y+1)/3);i++){
+        if(!this.routeBands.has(i))this.routeBands.set(i,[]);
+        this.routeBands.get(i).push(entry);
+      }
+    }
     if(this.def.id==='yard'){
       // Every occupied sector gets a turn, regardless of how many cells the outer lanes have.
       const sectors=Array.from({length:25},()=>[]);
@@ -1393,7 +1414,7 @@ export class World {
     return this._cand;
   }
   // 沿 xz 线段做 2D DDA，收集经过格子中的候选盒索引；起点在地图外时返回 null 回退线性扫描
-  _rayCandidates(ox, oz, dx, dz, maxT) {
+  _rayCandidates(ox, oz, dx, dz, maxT, oy, dy) {
     const G = this._ensureBoxIndex();
     if (!G) return null;
     const n = G.n, half = G.half, cell = G.cell, offsets = G.offsets, items = G.items;
@@ -1405,9 +1426,21 @@ export class World {
     const tDeltaX = stepX ? cell / Math.abs(dx) : Infinity, tDeltaZ = stepZ ? cell / Math.abs(dz) : Infinity;
     let tMaxX = stepX > 0 ? (((ix + 1) * cell - half) - ox) / dx : stepX < 0 ? ((ix * cell - half) - ox) / dx : Infinity;
     let tMaxZ = stepZ > 0 ? (((iz + 1) * cell - half) - oz) / dz : stepZ < 0 ? ((iz * cell - half) - oz) / dz : Infinity;
+    // Only floors touched in this cell can intercept the ray. A wide box may
+    // span several cells: do not stamp it until it overlaps the local Y range.
+    const clipY=this.def.id==='neon' && oy!==undefined && Number.isFinite(maxT);
+    let enter=0;
     for (let guard = 0; guard < 2048; guard++) {
       const c = iz * n + ix;
-      for (let k = offsets[c], e = offsets[c + 1]; k < e; k++) this._pushCand(items[k]);
+      if(clipY){
+        const exit=Math.min(maxT,tMaxX,tMaxZ),a=oy+dy*enter,b=oy+dy*exit;
+        const lo=Math.min(a,b)-.001,hi=Math.max(a,b)+.001;
+        for(let k=offsets[c],e=offsets[c+1];k<e;k++){
+          const id=items[k],box=this.boxes[id];
+          if(box.y0<=hi && box.y1>=lo)this._pushCand(id);
+        }
+        enter=exit;
+      }else for(let k=offsets[c],e=offsets[c+1];k<e;k++)this._pushCand(items[k]);
       if (tMaxX < tMaxZ) {
         if (tMaxX > maxT) break;
         ix += stepX; tMaxX += tDeltaX;
@@ -1424,7 +1457,7 @@ export class World {
   raycast(o, d, maxT, ignorePen = false) {
     let best = maxT, hit = null;
     const bx = this.boxes;
-    const cand = this._rayCandidates(o.x, o.z, d.x, d.z, maxT);
+    const cand = this._rayCandidates(o.x, o.z, d.x, d.z, maxT, o.y, d.y);
     if (cand) {
       for (let i = 0; i < this._candCount; i++) {
         const b = bx[cand[i]];
@@ -1450,7 +1483,7 @@ export class World {
     if (L < 0.01) return false;
     const ix = dx / L, iy = dy / L, iz = dz / L;
     const bx = this.boxes;
-    const cand = this._rayCandidates(a.x, a.z, ix, iz, L);
+    const cand = this._rayCandidates(a.x, a.z, ix, iz, L, a.y, iy);
     if (cand) {
       for (let i = 0; i < this._candCount; i++) {
         if (rayCover(a.x, a.y, a.z, ix, iy, iz, bx[cand[i]], L - 0.05) >= 0) return true;
@@ -1616,6 +1649,7 @@ export class World {
   }
 
   // ---------- 导航网格 ----------
+  routeEntries(y) { return this.routeBands.get(Math.floor(y/3)) || []; }
   buildGrid() {
     const cs = this.cs = 1;
     const n = this.gn = Math.ceil(this.def.size / cs);
@@ -1744,6 +1778,8 @@ export class World {
     };
     g[si] = 0; f[si] = 0; hpush(si);
     const ex = e[0], ez = e[1];
+    // Prefer progress over exploring thousands of equivalent detours on the dense city grid.
+    const weight=this.def.id==='neon'?1.12:1;
     const maxIter = n > 250 ? 24000 : 12000;
     let iter = 0, found = false;
     while (hs > 0 && iter++ < maxIter) {
@@ -1763,7 +1799,7 @@ export class World {
         if (ng < g[ni]) {
           g[ni] = ng; par[ni] = c;
           const hx = nx > ex ? nx - ex : ex - nx, hz = nz > ez ? nz - ez : ez - nz;
-          f[ni] = ng + (hx + hz) + (1.414 - 2) * (hx < hz ? hx : hz);
+          f[ni] = ng + weight*((hx + hz) + (1.414 - 2) * (hx < hz ? hx : hz));
           hpush(ni);
         }
       }
@@ -1798,6 +1834,21 @@ export class World {
       const v = Math.min(200, 70 + b.y1 * 12);
       ctx.fillStyle = `rgb(${v},${v},${v * 0.95})`;
       ctx.fillRect((b.x0 + this.half) * k, (b.z0 + this.half) * k, (b.x1 - b.x0) * k, (b.z1 - b.z0) * k);
+    }
+    if(this.districtAt){
+      // Tint the same ground regions used by the district lookup, once per build.
+      const ink={old:'#f08d4127',newtown:'#ffd04a33',core:'#2398ce30'};
+      for(let row=0;row<this.def.size;row++){
+        let left=0;
+        while(left<this.def.size){
+          const district=this.districtAt(left-this.half+.5,row-this.half+.5);
+          let right=left+1;
+          while(right<this.def.size&&this.districtAt(right-this.half+.5,row-this.half+.5)===district)right++;
+          const x=Math.round(left*k),y=Math.round(row*k);
+          ctx.fillStyle=ink[district];ctx.fillRect(x,y,Math.round(right*k)-x,Math.round((row+1)*k)-y);
+          left=right;
+        }
+      }
     }
     this.topDown = cv; this.topK = k;
   }

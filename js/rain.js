@@ -15,8 +15,9 @@ export function poolAt(x,z){
  return T.MathUtils.smoothstep(f,.49,.625);
 }
 // Top face UV is (x,-z)/5 + halfWidth/5. SSR uses the same linear mask.
-export function wetMap(width){
- const n=1024,span=168,bytes=new Uint8Array(n*n*4);
+export function wetMap(width,span=168){
+ // Retain the original texel density over traversable ground, not the distant apron.
+ const n=Math.ceil(span/84)*512,bytes=new Uint8Array(n*n*4);
  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
   const p=poolAt(((i+.5)/n-.5)*span,(.5-(j+.5)/n)*span),k=(j*n+i)*4;
   bytes[k]=Math.round(255*p);bytes[k+1]=Math.round(186-149*p);bytes[k+3]=255;
