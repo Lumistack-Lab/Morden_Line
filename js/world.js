@@ -1253,7 +1253,7 @@ export class World {
     this.storm?.setClarity(enabled, full);
   }
 
-  update(dt, t, camPos) {
+  update(dt, t, camPos, focus=camPos) {
     for (const f of this.animated) f(t, dt);
     // 受损油罐冒黑烟（血量越低越浓），给"还能打"的视觉反馈
     if (this.tanks.length && this.game.effects) {
@@ -1276,17 +1276,17 @@ export class World {
     }
     if (this.sun && camPos) {
       if (this.skyMesh) this.skyMesh.position.copy(camPos);
-      if (this.lightBudget && t>=this.nextLights) { this.nextLights=t+.25; this.selectLights(camPos); }
+      if (this.lightBudget && t>=this.nextLights) { this.nextLights=t+.25; this.selectLights(focus); }
       // 按光源的投影平面锁定阴影纹素，避免旧版每四米跳一次。
       if(!this.sun.castShadow)return;
-      if(this.sun.shadow.autoUpdate || this.shadowTick++%this.shadowInterval===0 || this.sun.target.position.distanceToSquared(camPos)>36) {
+      if(this.sun.shadow.autoUpdate || this.shadowTick++%this.shadowInterval===0 || this.sun.target.position.distanceToSquared(focus)>36) {
       this.sun.shadow.needsUpdate=true;
-      const p=this.shadowFocus.copy(camPos), step=this.shadowStep;
+      const p=this.shadowFocus.copy(focus), step=this.shadowStep;
       const u=p.dot(this.shadowU), v=p.dot(this.shadowV);
       p.addScaledVector(this.shadowU,Math.round(u/step)*step-u);
       p.addScaledVector(this.shadowV,Math.round(v/step)*step-v);
       this.sun.target.position.copy(p);
-      this.sun.position.copy(p).addScaledVector(this.sunDir,150);
+      this.sun.position.copy(p).addScaledVector(this.sunDir,this.directorSunDistance||150);
       }
     }
   }

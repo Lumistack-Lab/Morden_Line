@@ -415,6 +415,10 @@ class Game {
       return true;
     };
     window.addEventListener('keydown', e => {
+      if(this.state==='director'){
+        if(['Escape','Space','KeyH','KeyR'].includes(e.code)){e.preventDefault();if(!e.repeat)this.director.key(e.code);}
+        return;
+      }
       if(e.target?.closest?.('input,select,textarea,[contenteditable]') || this.menu?.screen==='orders')return;
       if(e.code==='Space' && this.dead && !this.ending && this.mode?.respawns?.some(r=>r.e===this.player) &&
           (this.tacOpen || (!this.paused && !this.menu.overlayOpen))){
@@ -555,6 +559,7 @@ class Game {
 
   // ---------- 世界管理 ----------
   clearWorld() {
+    this.director?.dispose();this.director=null;
     resetOrders(this);
     this.wheel.cancel();
     if (this.tacOpen) this.closeTacMap(false);
@@ -1061,7 +1066,9 @@ class Game {
     if(this.qualityPending){this.qualityPending=false;this.applyQuality();}
     const dt = Math.min(0.05, this._pendingFrameDt);
     this._pendingFrameDt = 0;
-    if (this.state === 'play' && !this.editingKit) {
+    if (this.state==='director') {
+      this.director.update(dt);
+    } else if (this.state === 'play' && !this.editingKit) {
       const inp = this.snapshotInput();
       // 记分板：按绑定键按住显示（走 down 判定，键盘或鼠标键都能绑）
       const wantSb = !this.paused && !this.menu.overlayOpen && this.down('scoreboard');

@@ -172,7 +172,7 @@ export class LightField extends ShaderPass {
     }
   }
   prepare(game) {
-    this.enabled=!!(this.ready && game.world && game.state==='play');
+    this.enabled=!!(this.ready && game.world && (game.state==='play'||game.state==='director'));
     if(!this.enabled)return;
     const cam=game.camera,world=game.world,u=this.uniforms;
     cam.updateMatrixWorld();u.invP.value.copy(cam.projectionMatrixInverse);u.proj.value.copy(cam.projectionMatrix);

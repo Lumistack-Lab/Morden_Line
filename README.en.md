@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.5.2
+# Morden Line · Modern Frontline 1.6.0
+
+**1.6.0** · Main menu → Director. Offline camera tracks on seven maps with staged crossfire and runners. Space pauses, R replays, H hides controls, Esc returns.
 
 **1.5.2** · Soft desert and snow fill, subtle Lite textures, filtered freight panels, interactive rain and live tier changes.
 

@@ -1,3 +1,4 @@
+import {directorMenu} from './director.js';
 import {encodeKit,decodeKit} from './kitCode.js';
 import {store} from './storage.js';
 import {workbench} from './workbench.js';
@@ -291,7 +292,7 @@ export class Menu {
     if (this._pickerClose) { this._pickerClose(); return true; }
     const screen = this.screen;
     if (!screen || screen === 'main' || screen === 'loading') return false;
-    if (screen === 'campaign' || screen === 'training' || screen === 'lobby' || screen === 'netHelp') { this.showMain(); return true; }
+    if (screen === 'director' || screen === 'campaign' || screen === 'training' || screen === 'lobby' || screen === 'netHelp') { this.showMain(); return true; }
     if(screen==='orders'){this.closeOrders();return true;}
     if (screen === 'netLobby') {
       if (this._netTimer) clearInterval(this._netTimer);
@@ -370,7 +371,7 @@ export class Menu {
     };
     const r = this.render(`
       <div class="menu-left">
-        <div class="menu-title">现代战线</div>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div class="menu-title">现代战线</div><button data-a="director" class="btn ghost small" data-i18n-skip style="font-size:13px;border-left:2px solid #79e1d3;letter-spacing:1px">▷ ${this.game.settings.language==='en'?'Director':'导演机位'}</button></div>
         <div class="menu-sub">MODERN FRONTLINE</div>
         <div class="mbtn" data-a="campaign"><div class="ico">◈</div><div><div class="mt">战役</div><div class="md">行动代号：午夜清道夫 ${best ? '· 最佳 ' + fmtTime(best) : ''}</div></div></div>
         <div class="mbtn" data-a="mp"><div class="ico">⚔</div><div><div class="mt">多人对战</div><div class="md">团队死斗 · 自由混战 · 占领（对战AI）</div></div></div>
@@ -383,12 +384,13 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.5.2 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.6.0 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r, '[data-a]', el => {
       const a = el.dataset.a;
       if (a === 'campaign') this.showCampaign();
       else if (a === 'mp') this.showLobby();
+      else if (a === 'director') directorMenu(this);
       else if (a === 'range') this.showTraining();
       else if (a === 'net') this.showNetLobby();
       else if (a === 'loadout') this.showLoadouts('main');
