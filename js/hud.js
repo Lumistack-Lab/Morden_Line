@@ -9,6 +9,10 @@ import { t } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const _v = new THREE.Vector3();
+const _cText = (c, k, el, v) => { if (c[k] !== v) { c[k] = v; el.textContent = v; } };
+const _cClass = (c, k, el, cls, on) => { if (c[k] !== on) { c[k] = on; el.classList.toggle(cls, on); } };
+const _cStyle = (c, k, el, p, v) => { if (c[k] !== v) { c[k] = v; el.style[p] = v; } };
+const _cVar = (c, k, el, p, v) => { if (c[k] !== v) { c[k] = v; el.style.setProperty(p, v); } };
 
 export class HUD {
   constructor(game) {
@@ -22,6 +26,8 @@ export class HUD {
     this.announceT = 0;
     this.buildCompass();
     this.fpsStart = null; this.fpsN = 0;
+    this._c = {};
+    this._nameT = 0; this._enemyName = ''; this._mmAcc = 1;
   }
   show(v) { this.el.classList.toggle('hidden', !v); }
   buildCompass() {
@@ -42,6 +48,7 @@ export class HUD {
     $('fade').style.opacity = 0; $('flashOverlay').style.opacity = 0; this.flashT = 0;
     $('announce').style.opacity = 0; $('announce').style.transform = 'translate(-50%, -10px)'; $('scorebar').innerHTML = ''; $('streaks').innerHTML = '';
     this.markerEls = {};
+    this._c = {}; this._nameT = 0; this._enemyName = ''; this._mmAcc = 1;
     this.clearDamageNumbers();
   }
   hitmarker(kill, head) {
@@ -49,6 +56,7 @@ export class HUD {
     h.classList.toggle('kill', !!kill);
     h.style.opacity = 1; this.hitT = kill ? 0.35 : 0.18;
     h.style.transform = `scale(${kill ? 1.3 : 1})`;
+    if (this._c) this._c.hit_op = 1;
   }
   flash(t,hold=0) {
     const remaining=Math.max(0,this.flashT-(this.flashMax??0));
@@ -188,6 +196,7 @@ export class HUD {
   update(dt) {
     const game = this.game, pl = game.player;
     if (!pl) return;
+    const C = this._c || (this._c = {});
     this.flushDamageMerges();
     // Simulation dt is capped; report elapsed wall time instead.
     const fps=this.sampleFPS(performance.now());
@@ -198,48 +207,55 @@ export class HUD {
     const scoped = game.scopeState;
     const thirdView = !!(pl.thirdPerson && !pl.mounted);
     const hideCross = !pl.alive || (!pl.mounted && ((ws.adsT > 0.4 && !thirdView) || pl.sprinting));
-    ch.classList.toggle('station',!!pl.mounted);
-    ch.classList.toggle('overheat',!!pl.mounted?.lock);
-    ch.style.display = hideCross ? 'none' : 'block';
-    ch.style.setProperty('--crosshair-length', (game.settings.crosshairSize ?? 9) + 'px');
-    ch.style.setProperty('--crosshair-gap', (game.settings.crosshairGap ?? 4) + 'px');
-    ch.style.setProperty('--crosshair-thickness', (game.settings.crosshairThickness ?? 2) + 'px');
-    ch.style.setProperty('--crosshair-color', game.settings.crosshairColor || '#ffffff');
+    _cClass(C, 'ch_station', ch, 'station', !!pl.mounted);
+    _cClass(C, 'ch_overheat', ch, 'overheat', !!pl.mounted?.lock);
+    _cStyle(C, 'ch_disp', ch, 'display', hideCross ? 'none' : 'block');
+    _cVar(C, 'ch_len', ch, '--crosshair-length', (game.settings.crosshairSize ?? 9) + 'px');
+    _cVar(C, 'ch_gap', ch, '--crosshair-gap', (game.settings.crosshairGap ?? 4) + 'px');
+    _cVar(C, 'ch_thick', ch, '--crosshair-thickness', (game.settings.crosshairThickness ?? 2) + 'px');
+    _cVar(C, 'ch_col', ch, '--crosshair-color', game.settings.crosshairColor || '#ffffff');
     if (w && !hideCross) {
       const spread = pl.mounted ? 0 : ws.currentSpread();
       const gap = game.settings.crosshairGap ?? 4;
       const length = game.settings.crosshairSize ?? 9;
-      const px = gap + spread * (window.innerHeight / game.camera.fov) * 0.5;
+      const px = Math.round((gap + spread * (window.innerHeight / game.camera.fov) * 0.5) * 10) / 10;
       const cs = ch.children;
-      cs[0].style.top = (-px - length) + 'px'; cs[1].style.top = px + 'px';
-      cs[2].style.left = (-px - length) + 'px'; cs[3].style.left = px + 'px';
+      _cStyle(C, 'ch_t0', cs[0], 'top', (-px - length) + 'px');
+      _cStyle(C, 'ch_t1', cs[1], 'top', px + 'px');
+      _cStyle(C, 'ch_l2', cs[2], 'left', (-px - length) + 'px');
+      _cStyle(C, 'ch_l3', cs[3], 'left', px + 'px');
     }
     const pin=$('pinTimer'),gr=ws.grenade;
-    pin.classList.toggle('hidden',!(gr && pl.alive && ws.state==='cook'));
+    _cClass(C, 'pin_hidden', pin, 'hidden', !(gr && pl.alive && ws.state==='cook'));
     if(gr && ws.state==='cook'){
       const countdown=gr.type==='frag'&&ws.cooking;
-      pin.firstElementChild.textContent=countdown ? (game.throwArc?.hasBlast?'空爆 · 松开投掷':'松开投掷') : gr.type==='frag'?'按住鼠标拔销 · 松开投掷':'左键高抛 · 右键低抛';
-      pin.querySelector('b').textContent=countdown?`${gr.fuse.toFixed(2)} s`:'';
-      pin.lastElementChild.style.transform=`scaleX(${countdown ? gr.fuse/3:1})`;
-      pin.classList.toggle('imminent',!!countdown&&gr.fuse<1);
+      _cText(C, 'pin_txt', pin.firstElementChild, countdown ? (game.throwArc?.hasBlast?'空爆 · 松开投掷':'松开投掷') : gr.type==='frag'?'按住鼠标拔销 · 松开投掷':'左键高抛 · 右键低抛');
+      _cText(C, 'pin_b', pin.querySelector('b'), countdown?`${gr.fuse.toFixed(2)} s`:'');
+      _cStyle(C, 'pin_bar', pin.lastElementChild, 'transform', `scaleX(${countdown ? gr.fuse/3:1})`);
+      _cClass(C, 'pin_imm', pin, 'imminent', !!countdown&&gr.fuse<1);
     }
     // 瞄准镜
     const sc = $('scope');
-    if (scoped) { sc.classList.remove('hidden'); sc.className = scoped; }
-    else sc.classList.add('hidden');
+    if (scoped) {
+      if (C.scopeCls !== scoped || C.scopeHidden) {
+        sc.classList.remove('hidden'); sc.className = scoped;
+        C.scopeCls = scoped; C.scopeHidden = false;
+        delete C.scope_glass; delete C.scope_steady;
+      }
+    } else if (!C.scopeHidden) { sc.classList.add('hidden'); C.scopeHidden = true; }
     const awp=ws.factoryScope&&scoped==='sniper';
-    if(awp)sc.querySelector('.awpPower').textContent=`极夜  /  ${ws.zoomPower.toFixed(1)}×`;
-    sc.classList.toggle('heavyGlass',awp);sc.classList.toggle('unsteady',awp&&ws.currentSpread()>.045);
-    $('hitmarker').classList.toggle('awpConfirmed',game.awpMark>game.time);
+    if(awp)_cText(C,'awpPow',sc.querySelector('.awpPower'),`极夜  /  ${ws.zoomPower.toFixed(1)}×`);
+    _cClass(C, 'scope_glass', sc, 'heavyGlass', !!awp);
+    _cClass(C, 'scope_steady', sc, 'unsteady', !!(awp&&ws.currentSpread()>.045));
+    _cClass(C, 'awp_conf', $('hitmarker'), 'awpConfirmed', game.awpMark>game.time);
     // 命中
-    if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) $('hitmarker').style.opacity = 0; }
+    if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) _cStyle(C, 'hit_op', $('hitmarker'), 'opacity', 0); }
     // 闪光
-    if(this.flashT>0)$('flashOverlay').style.opacity=this.stepFlash(dt);
-    else $('flashOverlay').style.opacity = 0;
+    _cStyle(C, 'flash_op', $('flashOverlay'), 'opacity', this.flashT>0 ? this.stepFlash(dt) : 0);
     // 受伤
     const hpk = pl.hp / pl.maxHp;
-    $('vignette').style.opacity = clamp((1 - hpk) * 1.3, 0, 1);
-    const hf = $('healthFill'); hf.style.width = (hpk * 100) + '%'; hf.classList.toggle('low', hpk < 0.35);
+    _cStyle(C, 'vig_op', $('vignette'), 'opacity', clamp((1 - hpk) * 1.3, 0, 1));
+    const hf = $('healthFill'); _cStyle(C, 'hf_w', hf, 'width', (hpk * 100) + '%'); _cClass(C, 'hf_low', hf, 'low', hpk < 0.35);
     // 伤害方向
     for (let i = this.dmgDirs.length - 1; i >= 0; i--) {
       const d = this.dmgDirs[i];
@@ -252,19 +268,22 @@ export class HUD {
     }
     // 警觉
     this.alertT -= dt;
-    $('alertEdge').style.opacity = this.alertT > 0 ? 1 : 0;
+    _cStyle(C, 'alert_op', $('alertEdge'), 'opacity', this.alertT > 0 ? 1 : 0);
     // 弹药
     if (w) {
-      $('weaponName').textContent=ws.bladeEquipped?'战术刀 · '+finish(ws.skinId).name:w.stats.name+(w.stats.suppressed?' · 消音':'');
-      const m = $('ammoMag'); m.textContent = w.mag; m.classList.toggle('low', w.mag <= Math.ceil(w.stats.mag * 0.25));
-      if(ws.bladeEquipped){m.textContent='35';m.classList.remove('low');}
-      $('ammoRes').textContent=ws.bladeEquipped?'近战':'/ '+w.reserve;
+      let wname=ws.bladeEquipped?'战术刀 · '+finish(ws.skinId).name:w.stats.name+(w.stats.suppressed?' · 消音':'');
+      let mag=w.mag, magLow=w.mag <= Math.ceil(w.stats.mag * 0.25);
+      let res=ws.bladeEquipped?'近战':'/ '+w.reserve;
+      if(ws.bladeEquipped){mag='35';magLow=false;}
       if(pl.mounted){
         const s=pl.mounted;
-        $('weaponName').textContent=s.name;
-        m.textContent=Math.round(s.heat*100)+'%';m.classList.toggle('low',s.lock);
-        $('ammoRes').textContent=s.lock?'过热冷却':'热量';
+        wname=s.name;
+        mag=Math.round(s.heat*100)+'%'; magLow=!!s.lock;
+        res=s.lock?'过热冷却':'热量';
       }
+      _cText(C, 'wname', $('weaponName'), wname);
+      const m=$('ammoMag'); _cText(C, 'mag', m, String(mag)); _cClass(C, 'mag_low', m, 'low', magLow);
+      _cText(C, 'res', $('ammoRes'), res);
       let eq = `<span>[${game.bindLabel('blade')}] 近战刀</span>`;
       if (pl.lethal) eq += `<span>[${game.bindLabel('lethal')}] ${pl.lethal.name}<b>×${pl.lethal.count}</b></span>`;
       if (pl.tactical) eq += `<span>[${game.bindLabel('tactical')}] ${pl.tactical.name}<b>×${pl.tactical.count}</b></span>`;
@@ -285,7 +304,7 @@ export class HUD {
     }
     // 罗盘
     const deg = ((-pl.yaw * 180 / Math.PI) % 360 + 360) % 360;
-    $('compassStrip').style.left = (230 - deg * 4 - 0) + 'px';
+    _cStyle(C, 'compass', $('compassStrip'), 'left', Math.round(230 - deg * 4) + 'px');
     // 字幕
     if (this.subT > 0) { this.subT -= dt; if (this.subT <= 0) $('subtitles').innerHTML = ''; }
     if (this.subT <= 0 && this.subQueue.length) {
@@ -296,23 +315,29 @@ export class HUD {
       if (s.speaker) game.audio.beep(1);
     }
     if (this.announceT > 0) { this.announceT -= dt; if (this.announceT <= 0) { const a = $('announce'); a.style.opacity = 0; a.style.transform = 'translate(-50%, -10px)'; } }
-    // 瞄准敌人名称
+    // 瞄准敌人名称（10Hz 更新即可，避免每帧射线查询）
     const en = $('enemyName');
     let name = '';
     if (pl.alive) {
-      const cam = game.camera;
-      const d = cam.getWorldDirection(_v);
-      let best = 60;
-      const wh = game.world.raycast(cam.position, d, 60);
-      if (wh) best = wh.t;
-      for (const e of game.entities) {
-        if (e === pl || !e.alive || e.team === pl.team || !e.hitTest) continue;
-        const h = e.hitTest(cam.position, d, best);
-        if (h) { name = e.name; best = h.t; }
-      }
-    }
-    en.textContent = name;
-    this.drawMinimap();
+      this._nameT -= dt;
+      if (this._nameT <= 0) {
+        this._nameT = 0.1;
+        const cam = game.camera;
+        const d = cam.getWorldDirection(_v);
+        let best = 60;
+        const wh = game.world.raycast(cam.position, d, 60);
+        if (wh) best = wh.t;
+        for (const e of game.entities) {
+          if (e === pl || !e.alive || e.team === pl.team || !e.hitTest) continue;
+          const h = e.hitTest(cam.position, d, best);
+          if (h) { name = e.name; best = h.t; }
+        }
+        this._enemyName = name;
+      } else name = this._enemyName;
+    } else { this._nameT = 0; this._enemyName = ''; }
+    _cText(C, 'enemyName', en, name);
+    this._mmAcc += dt;
+    if (this._mmAcc >= 0.05) { this._mmAcc = 0; this.drawMinimap(); }
     this.updatePings();
     this.updateMarkers();
   }
@@ -334,6 +359,7 @@ export class HUD {
   }
   updatePings() {
     const game = this.game, list = game.pings || [];
+    if (!list.length && (!this.pingObjs || this.pingObjs.size === 0)) return;
     if (!this.pingObjs) this.pingObjs = new Map();
     const seen = new Set();
     const myTeam = game.player ? game.player.team : null;
@@ -387,6 +413,7 @@ export class HUD {
   setMarkers(list) { this.markerList = list; }
   updateMarkers() {
     const base = this.markerList || [];
+    if (!base.length && !(this.game.pings && this.game.pings.length) && (!this.markerEls || Object.keys(this.markerEls).length === 0)) return;
     // 中键标点：和据点标记走同一套投影，屏幕外自动贴边，隔墙也可见
     const pings = [];
     const me = this.game.player;
@@ -410,15 +437,19 @@ export class HUD {
       seen.add(m.id);
       let el = this.markerEls[m.id];
       if (!el) { el = document.createElement('div'); box.appendChild(el); this.markerEls[m.id] = el; }
-      el.className = 'marker ' + (m.cls || '');
+      const cls = 'marker ' + (m.cls || '');
+      if (el._cls !== cls) { el._cls = cls; el.className = cls; }
       _v.copy(m.pos).project(cam);
       const behind = _v.z > 1;
       let x = (_v.x * 0.5 + 0.5) * W, y = (-_v.y * 0.5 + 0.5) * H;
       if (behind) { x = W - x; y = H - 40; }
       x = clamp(x, 40, W - 40); y = clamp(y, 60, H - 40);
       const dist = Math.round(m.pos.distanceTo(pl.pos));
-      el.style.left = x + 'px'; el.style.top = y + 'px';
-      el.innerHTML = `<div class="dia"><span>${m.label || ''}</span></div>${m.text ? m.text + ' ' : ''}${m.hideDist ? '' : dist + 'm'}`;
+      const left = x + 'px', top = y + 'px';
+      if (el._l !== left) { el._l = left; el.style.left = left; }
+      if (el._t !== top) { el._t = top; el.style.top = top; }
+      const html = `<div class="dia"><span>${m.label || ''}</span></div>${m.text ? m.text + ' ' : ''}${m.hideDist ? '' : dist + 'm'}`;
+      if (el._html !== html) { el._html = html; el.innerHTML = html; }
     }
     for (const id in this.markerEls) if (!seen.has(id)) { this.markerEls[id].remove(); delete this.markerEls[id]; }
   }
