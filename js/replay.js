@@ -89,10 +89,12 @@ function install(d,tape,en){
   }
   const id=angle.value;
   if(player&&(id==='follow'||id==='side')){
+   if(tape.map==='airfield')g.scene.fog.density=w.def.env.fogDensity;
    d.focus.copy(player.position);d.focus.y+=1.1;const ray=new V(id==='side'?4:1,1.1,id==='side'?.25:3.6).applyAxisAngle(new V(0,1,0),player.rotation.y);
    const len=ray.length();ray.normalize();const hit=w.raycast(d.focus,ray,len);c.position.copy(d.focus).addScaledVector(ray,hit?Math.max(.05,hit.t-.18):len);c.fov=60;c.near=.045;
   }else{
    const k=tracks[id]?id:tape.map,n=tracks[k].seconds,f=poseAt(k,n-Math.abs(t%(2*n)-n));c.position.set(...f.eye);d.focus.set(...f.target);c.fov=f.fov;c.near=k==='yard'?.045:.16;
+   if(tape.map==='airfield')g.scene.fog.density=.0026-.00165*Math.min(1,c.position.y/195);
   }
   c.lookAt(d.focus);c.updateProjectionMatrix();c.updateMatrixWorld();g.audio.setListener(c.position,c.rotation.y);w.update(dt,t,c.position,d.focus);g.effects.update(dt,c.position);
   while(j<E.length&&E[j][0]<=t){const e=E[j++],p=new V().fromArray(e,2),v=new V().fromArray(e,5);

@@ -13,7 +13,7 @@ export function directorMenu(menu){
  <aside style="float:right" data-rec-slot></aside>
  <h1>${en?'Director':'导演机位'}</h1>
  <p style="color:#c1ced5;line-height:1.75">${en?'Choreographed scenes · no scoring. Space pause · R replay · H clean frame · Esc return.':'独立演出 · 不计分。空格暂停，R 重播，H 隐藏控制，Esc 返回。'}<br>${en?'Set quality in Settings before entering.':'沿用设置中的画质，拍摄前可在主菜单调整。'}</p>
- <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:9px;margin:22px 0">${Object.entries(tracks).map(([id,t],i)=>`<button class="btn ghost" data-track="${id}" style="text-align:left;white-space:normal;padding:14px;font-size:15px"><small style="color:#8ce5dc">0${i+1} / ${t.seconds}s</small><br>${en?t.en:t.zh}</button>`).join('')}</div>
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:9px;margin:22px 0">${Object.entries(tracks).map(([id,t],i)=>`<button class="btn ghost" data-track="${id}" style="text-align:left;white-space:normal;padding:14px;font-size:15px"><small style="color:#8ce5dc">${String(i+1).padStart(2,'0')} / ${t.seconds}s</small><br>${en?t.en:t.zh}</button>`).join('')}</div>
  <button class="btn small" data-a="back">${en?'Back':'返回主菜单'}</button></div>`,'dim','director');
  capturePicker(menu,page,'director');
  menu.on(page,'[data-a=back]',()=>menu.showMain());
@@ -45,11 +45,11 @@ export class Director {
    const b=document.createElement('button');b.className='btn ghost small';b.textContent=key.replace('Key','')+' '+text;b.style.cssText='padding:4px 8px;font-size:12px;margin:2px';b.onclick=()=>{b.blur();this.key(key);};this.panel.append(b);
   }
   document.getElementById('app').append(this.panel);this.readout=this.panel.querySelector('span');
-  if(id==='airfield'){
-   // The ground ends at +/-380; extend BELOW it, never coplanar. No gameplay colliders.
+  if(w.def.id==='airfield'){
+   // Far ground under the sculpted valley, kept below all playable surfaces.
    const geo=new T.PlaneGeometry(4600,4600),uv=geo.attributes.uv,material=mat('sand');
    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*4600/material.userData.texScale,uv.getY(i)*4600/material.userData.texScale);
-   const apron=new T.Mesh(geo,material);apron.rotation.x=-Math.PI/2;apron.position.y=-1.05;this.group.add(apron);this.apron=geo;
+   const apron=new T.Mesh(geo,material);apron.rotation.x=-Math.PI/2;apron.position.y=-3.5;this.group.add(apron);this.apron=geo;
    if(w.skyRing)w.skyRing.visible=false;
    const sh=w.sun.shadow,c=sh.camera;c.left=c.bottom=-286;c.right=c.top=286;c.near=1;c.far=1240;c.updateProjectionMatrix();
    w.shadowStep=572/sh.mapSize.x;w.directorSunDistance=610;sh.bias=-.00015;sh.normalBias=.10;
@@ -61,6 +61,11 @@ export class Director {
   if(w.def.id==='neon'){w.hemi.intensity=1.84;g.renderer.toneMappingExposure=1.42;}
   if(id==='yard'){w.hemi.intensity=.87;g.renderer.toneMappingExposure=.92;}
   if(replay)return;
+  if(id==='liftoff'){
+   for(const [i,[x,z,X,Z]] of [[49,73,34,71],[51,71,39,69],[46,80,28,80],[20,48,58,48],[-13,12,29,12]].entries()){
+    const a=this.actor('street',x,0,z,0,i*2),b=this.actor('street',X,0,Z,1,i*2+1);a.other=b;b.other=a;
+   }
+  }
   if(w.def.id==='neon')this.city();
   if(id==='yard')for(let i=0;i<2;i++)this.actor('runner',0,0,4.62+i*.32,0,i);
   this.replay();
@@ -127,7 +132,11 @@ export class Director {
   const f=poseAt(this.id,t);cam.position.set(...f.eye);this.focus.set(...f.target);cam.lookAt(this.focus);cam.fov=f.fov;cam.updateProjectionMatrix();cam.updateMatrixWorld();
   if(this.id==='airfield')g.scene.fog.density=.00084+.00072*t/this.track.seconds;
   g.audio.setListener(cam.position,cam.rotation.y);
-  if(this.id==='airfield')this.focus.set(0,0,0);
+  if(this.id==='liftoff'){
+   g.scene.fog.density=.0022-.00118*Math.min(1,cam.position.y/175);
+   cam.near=Math.min(.75,.09+cam.position.y*.004);cam.updateProjectionMatrix();
+  }
+  if(w.def.id==='airfield')this.focus.set(0,0,0);
   w.update(dt,t,cam.position,this.focus);
   // Gust animation updates density inside world.update. Keep the snow and scale its veil last.
   if(this.id==='frost')g.scene.fog.density*=.40;

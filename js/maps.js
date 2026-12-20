@@ -1,3 +1,4 @@
+import {airport} from './airport.js';
 import { neonDistrict, refinery } from './districts.js';
 import { freightYard } from './freightYard.js';
 // 地图定义
@@ -198,9 +199,9 @@ export const MAPS = {
   // 400×400，面积约为寒霜炼厂（120×120）的 11 倍；三条进攻轴线：跑道 / 航站楼 / 货运区
   airfield: {
     id: 'airfield', name: '边境机场', size: 400, seed: 61, surface: 'sand', styles: ['ally', 'enemy'],
-    env: { sky: 'day', sunDir: [-0.7, 0.28, 0.3], sunColor: 0xffd6a8, sun: 2.6, hemi: 0.75, sky2: 0x9fb8d8, ground: 0x7a6a52, fog: 0xc8b8a4, fogDensity: 0.0026, turbidity: 7, rayleigh: 2.4, mie: 0.004, exposure: 0.82, mountains: 'sand', envIntensity: 0.50, weather: 'dust', ambient: 'wind' },
+    env: { sky: 'day', sunDir: [-0.7, 0.28, 0.3], sunColor: 0xffd6a8, sun: 2.6, hemi: 0.75, sky2: 0x9fb8d8, ground: 0x7a6a52, fog: 0xc8b8a4, fogDensity: 0.0026, turbidity: 7, rayleigh: 2.4, mie: 0.004, exposure: 0.82, mountains: null, envIntensity: 0.50, weather: 'dust', ambient: 'wind' },
     build(w) {
-      w.ground('sand');
+      w.ground('sand',840);
       w.bounds();
       const r = mulberry32(61);
 
@@ -449,16 +450,7 @@ export const MAPS = {
       lift(w,93.5,-86,'w',10.35);
       lift(w,58.2,124,'e',8.3);
 
-      // ---------- 停机坪上的运输机 ----------
-      w.mesh(new THREE.CylinderGeometry(1.9, 1.5, 30, 16), 'containerGray', 30, 3.1, 66).rotation.z = Math.PI / 2;
-      w.mesh(new THREE.BoxGeometry(7, 0.4, 30), 'containerGray', 30, 2.2, 66);
-      w.mesh(new THREE.BoxGeometry(4, 5, 0.4), 'containerGray', 16, 5, 66).rotation.z = 0.45;
-      for (const dx of [24, 36]) {
-        w.mesh(new THREE.CylinderGeometry(0.9, 0.9, 3.4, 10), 'darkMetal', dx, 1.9, 58).rotation.x = Math.PI / 2;
-        w.mesh(new THREE.CylinderGeometry(0.9, 0.9, 3.4, 10), 'darkMetal', dx, 1.9, 74).rotation.x = Math.PI / 2;
-      }
-      w.collider(15, 0, 63.5, 45, 4.8, 68.5);
-      w.collider(26, 1.8, 51, 34, 2.7, 81);
+      airport(w);
 
       // ---------- 出生区营地 ----------
       for (const sx of [-1, 1]) {
