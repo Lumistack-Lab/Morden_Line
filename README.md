@@ -1,4 +1,9 @@
-# Morden Line · Modern Frontline 1.2.9
+# Morden Line · Modern Frontline 1.2.10
+
+## 1.2.10 · KoiRain
+
+- 合并 Jimmy-hahaha 的 PR #1 中的 QBZ-95-1、QBB-95-1、QBU-88 模型改进。瞄准、变倍与热键沿用主线，保留 AWP 镜体与开火不退镜。
+- 本地开局、自由混战联机建房和房主开局超过 30 个 AI 时，改用游戏内提示。可返回调整或继续，不修改已填人数。
 
 ## 1.2.9 · KoiRain
 
@@ -85,7 +90,7 @@ The launcher runs the bundled `server.mjs` directly. You do not need to run `npm
 
 一款运行在现代 Chromium 浏览器中的第一人称射击游戏。项目使用 Three.js 构建，贴图、枪械与士兵模型、地图场景、粒子效果和 Web Audio 音效均由代码在运行时生成，不依赖外部美术或音频素材包。
 
-本仓库名称为 **Morden Line**，当前 `main` 分支发布的是 **Modern Frontline 1.2.9** 源码与文档；游戏界面仍显示原项目名称“现代战线 / MODERN FRONTLINE”。
+本仓库名称为 **Morden Line**，当前 `main` 分支发布的是 **Modern Frontline 1.2.10** 源码与文档；游戏界面仍显示原项目名称“现代战线 / MODERN FRONTLINE”。
 
 本仓库基于 **OPUS 5.5-COD 单机版快照**继续演进：保留原有七阶段战役和核心多人玩法，同时重做了武器库、装备与技能、投掷物、AI、地图、渲染管线，并加入局域网联机、射击训练场、自定义键位和热更新等系统。1.2.8 在现有仓库历史上继续开发；使用版本标签查阅对应源码。
 
@@ -101,7 +106,7 @@ The launcher runs the bundled `server.mjs` directly. You do not need to run `npm
 
 ## 相对 OPUS 5.5-COD 的主要变化
 
-| 维度 | OPUS 5.5-COD 快照 | Modern Frontline 1.2.9 |
+| 维度 | OPUS 5.5-COD 快照 | Modern Frontline 1.2.10 |
 | --- | --- | --- |
 | 运行方式 | 静态网页，需要另起 HTTP 服务器 | 静态网页与零依赖 `server.mjs`；便携包可另行发布 |
 | 交互 | 基础菜单 | 装备工作台、双层部署、本地演练面板 |

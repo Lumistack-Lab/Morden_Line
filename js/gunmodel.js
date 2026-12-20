@@ -253,6 +253,10 @@ function buildGunInner(weaponId, view, camo, opts) {
   if (parts.kit?.shape === 'integral') barrel *= .65;
   const zRear = 0.07, zFront = zRear - recv;
   const recvH = M.stock === 'scar' ? 0.075 : 0.065;
+  // 95/88 无托枪族：沿用真实布局的抛壳窗位置、提把和一体式枪托细节。
+  const qbzBull = ['qbz95','qbb95','qbu88'].includes(weaponId);
+  const qbzCarry = is95;
+  const portZ = qbzBull ? zRear - recv * 0.56 : -0.03;
   // 机匣
   add(bgeo(0.052, recvH, recv), body, 0, 0.03, (zRear + zFront) / 2);
   add(bgeo(0.046, 0.04, recv * 0.8), metal, 0, -0.012, (zRear + zFront) / 2 + 0.02);
@@ -260,11 +264,11 @@ function buildGunInner(weaponId, view, camo, opts) {
   add(bgeo(0.024, 0.012, recv), metal, 0, railY + 0.006, (zRear + zFront) / 2);
   const cz = (zRear + zFront) / 2;
   if (!low) {
-    for (let i = 0; i < Math.floor(recv / 0.02); i++) add(bgeo(0.026, 0.004, 0.008), metal, 0, railY + 0.014, zRear - 0.01 - i * 0.02);
+    if (!qbzCarry) for (let i = 0; i < Math.floor(recv / 0.02); i++) add(bgeo(0.026, 0.004, 0.008), metal, 0, railY + 0.014, zRear - 0.01 - i * 0.02);
     // 抛壳窗：外框 + 深色内衬 + 半开的挡板
-    add(bgeo(0.004, 0.03, 0.068), metal, 0.0265, 0.035, -0.03);
-    add(bgeo(0.002, 0.022, 0.056), dark, 0.0286, 0.035, -0.03);
-    add(bgeo(0.002, 0.02, 0.05), steel, 0.0305, 0.033, -0.03, 0, 0, 0.12);
+    add(bgeo(0.004, 0.03, 0.068), metal, 0.0265, 0.035, portZ);
+    add(bgeo(0.002, 0.022, 0.056), dark, 0.0286, 0.035, portZ);
+    add(bgeo(0.002, 0.02, 0.05), steel, 0.0305, 0.033, portZ, 0, 0, 0.12);
     // 上下机匣分界缝
     add(bgeo(0.054, 0.003, recv * 0.94), dark, 0, 0.002, cz);
     // 冲压机匣侧面的加强凹槽
@@ -285,16 +289,19 @@ function buildGunInner(weaponId, view, camo, opts) {
   // 护木
   const hz0 = zFront, hz1 = zFront - hand;
   const handH = M.color === 'wood' ? 0.05 : 0.06;
-  if(is95){
-    shell('95-hand',[[hz0+.034,.061],[hz1+.022,.061],[hz1,.044],[hz1,.012],[hz1+.034,-.008],[hz0+.02,-.014]],.057,furn);
-    for(const side of [-1,1]){
-      for(let i=0;i<7;i++)det(bgeo(.003,.013,.014),dark,side*.031,.041,hz0-.026-i*hand*.115,.22);
-      for(let i=0;i<8;i++)det(bgeo(.004,.021,.005),body,side*.031,.007,hz0-.018-i*hand*.105,-.16);
-    }
-    add(bgeo(.054,.048,.013),metal,0,.03,hz1);
-  }else add(bgeo(0.056, handH, hand), furn, 0, 0.03, (hz0 + hz1) / 2);
-  if (!low && !is95) {
-    if (M.color !== 'wood') {
+  add(bgeo(0.056, handH, hand), furn, 0, 0.03, (hz0 + hz1) / 2);
+  if (!low) {
+    if (qbzBull) {
+      // 95 族圆角护木：用多边形护木套筒取代方盒轮廓，再叠加防滑棱/长槽。
+      add(cgeo(0.032, 0.032, hand, 14), furn, 0, 0.031, (hz0 + hz1) / 2);
+      add(bgeo(0.06, 0.012, hand * 0.82), furn, 0, 0.058, (hz0 + hz1) / 2);
+      if (weaponId === 'qbu88') {
+        // 88 式护木沿枪管方向开长槽，并在靠机匣处留圆形背带座。
+        for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) add(bgeo(0.0022, 0.007, hand * 0.78), dark, sx * 0.0326, 0.014 + i * 0.014, (hz0 + hz1) / 2);
+      } else {
+        for (const sx of [-1, 1]) for (let i = 0; i < 7; i++) add(bgeo(0.0022, 0.038, 0.0045), furn, sx * 0.0326, 0.03, hz0 - 0.02 - i * (hand / 8));
+      }
+    } else if (M.color !== 'wood') {
       for (let i = 0; i < 4; i++) add(bgeo(0.058, 0.006, 0.03), metal, 0, 0.03 + (i % 2 ? -0.012 : 0.012), hz0 - 0.03 - i * (hand / 4.5));
       // M-LOK 槽：两侧与底部各开一组，用深色内衬表现
       for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) add(bgeo(0.002, 0.01, 0.026), dark, sx * 0.0285, 0.024, hz0 - 0.035 - i * (hand / 5));
@@ -309,10 +316,30 @@ function buildGunInner(weaponId, view, camo, opts) {
     // 护木底部导轨
     add(bgeo(0.026, 0.008, hand * 0.8), metal, 0, 0.03 - handH / 2 - 0.004, (hz0 + hz1) / 2);
   }
-  if (M.color !== 'wood') add(bgeo(0.022, 0.01, hand), metal, 0, 0.03 + handH / 2 + 0.005, (hz0 + hz1) / 2);
+  if (M.color !== 'wood' && !qbzBull) add(bgeo(0.022, 0.01, hand), metal, 0, 0.03 + handH / 2 + 0.005, (hz0 + hz1) / 2);
   info.leftHand.set(0, -0.005, hz0 - hand * 0.55);
+  if (weaponId === 'qbu88') {
+    // 88 式护木靠机匣处的圆形背带座：外圈凸缘 + 深色内凹。
+    const ringZ = hz0 - 0.035;
+    add(new THREE.TorusGeometry(0.017, 0.0045, 8, 20), metal, -0.0335, 0.048, ringZ, 0, -Math.PI / 2, 0);
+    add(new THREE.CircleGeometry(0.013, 20), dark, -0.032, 0.048, ringZ, 0, -Math.PI / 2, 0);
+  }
+  if (weaponId === 'qbb95' && !parts.under) {
+    // 95 班机的一体式脚架，按图展开：两腿向下、略向外撇，带脚掌。
+    const pz = hz1 + 0.06;
+    add(bgeo(0.038, 0.022, 0.05), dark, 0, -0.012, pz);
+    for (const sx of [-1, 1]) {
+      const pivot = new THREE.Vector3(sx * 0.018, -0.022, pz);
+      const foot = new THREE.Vector3(sx * 0.085, -0.27, pz + 0.015);
+      const dir = foot.clone().sub(pivot), len = dir.length();
+      const leg = add(cgeo(0.0055, 0.0055, len, 8), metal, (pivot.x + foot.x) / 2, (pivot.y + foot.y) / 2, (pivot.z + foot.z) / 2);
+      leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
+      add(bgeo(0.022, 0.012, 0.04), dark, sx * 0.018, -0.02, pz);
+      add(bgeo(0.028, 0.008, 0.028), steel, foot.x, foot.y, foot.z);
+    }
+  }
   // 用家族轮廓区分握持、通风罩、供弹和肩托。饰件只进渲染图层。
-  if (def.type==='lmg' || ['m82','m200'].includes(weaponId)) {
+  if ((def.type==='lmg' && weaponId!=='qbb95') || ['m82','m200'].includes(weaponId)) {
     add(bgeo(.068,.057,recv*.55),furn,0,.033,cz-.022);
     for (const side of [-1,1]) {
       add(cgeo(.009,.008,.21,10),metal,side*.031,-.018,hz1+.075,-.13,side*.08);
@@ -394,6 +421,12 @@ function buildGunInner(weaponId, view, camo, opts) {
     add(cgeo(0.014, 0.018, 0.07, SEG), metal, 0, 0.035, muzzleZ - 0.035);
     for (let i = 0; i < 4; i++) det(bgeo(0.003, 0.008, 0.014), dark, 0.017 - i * 0.0008, 0.035, muzzleZ - 0.018 - i * 0.013, 0, 0.5, 0);
     muzzleZ -= 0.07;
+  } else if (qbzBull) {
+    // 95 族原装鸟笼消焰器：纵向开槽和加强底环。
+    add(cgeo(0.0145, 0.0145, 0.078, SEG), metal, 0, 0.035, muzzleZ - 0.039);
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) det(bgeo(0.004, 0.01, 0.012), dark, sx * 0.0125, 0.035, muzzleZ - 0.022 - i * 0.02);
+    det(cgeo(0.0125, 0.0125, 0.002, SEG), dark, 0, 0.035, muzzleZ - 0.079);
+    muzzleZ -= 0.08;
   } else {
     add(cgeo(0.013, 0.013, 0.04, SEG), metal, 0, 0.035, muzzleZ - 0.02);
     det(cgeo(0.0125, 0.0125, 0.003, SEG), steel, 0, 0.035, muzzleZ - 0.038);
@@ -402,9 +435,9 @@ function buildGunInner(weaponId, view, camo, opts) {
   info.muzzle.position.set(0, 0.035, muzzleZ);
   // 机械瞄具
   const optic = att.optic;
-  const opticLift = topMag ? 0.05 : 0; // P90 的顶置弹匣把瞄具整体抬高
+  const opticLift = (topMag ? 0.05 : 0) + (qbzCarry && optic ? 0.052 : 0); // P90 顶匣 / 95 提把顶梁把瞄具整体抬高
   const sightY = railY + 0.035 + opticLift;
-  if (!optic && !is95) {
+  if (!optic && !qbzCarry) {
     const fy = railY + 0.006 + opticLift, py = railY + 0.02 + opticLift;
     add(bgeo(0.02, 0.012, 0.012), metal, 0, fy, hz1 + 0.02);                 // 准星座
     add(bgeo(0.004, 0.035, 0.006), steel, 0, py, hz1 + 0.02);                // 准星柱
@@ -417,29 +450,41 @@ function buildGunInner(weaponId, view, camo, opts) {
     calibrateIron(root, info, py + 0.018, zRear - 0.02, py + 0.0175, hz1 + 0.02, zRear + 0.13);
   }
   // 提把：95 式 / 95 班机的标志性造型
-  if(is95){
-    const front=hz1+.064,back=.015,roof=optic?.077:.114;
-    shell('95-bridge',[[front-.031,.06],[front+.01,roof],[back-.033,roof],[back,.06],[back-.032,.06],[back-.05,roof-.014],[front+.03,roof-.014],[front+.004,.06]],.032,furn);
-    if(!optic){
-      add(bgeo(.021,.011,.1),dark,0,.076,-.16);
-      add(cgeo(.008,.008,.028,12),steel,0,.087,-.17,0,Math.PI/2);
-      for(const s of [-1,1]){
-        add(bgeo(.005,.026,.021),metal,s*.013,roof+.01,back-.047);
-        add(bgeo(.005,.027,.011),dark,s*.012,roof+.01,front+.016);
+  const oz = zRear - recv * 0.45;
+  if (M.carry) {
+    // 95/QBB 是机匣上方的镂空提把，准星座在护木前端；其余无托枪沿用原提把。
+    const cy = railY + (qbzCarry ? 0.05 : 0.032);
+    const cf = qbzCarry ? zFront + 0.012 : hz1 + 0.02;
+    const cb = qbzCarry ? zRear - recv * 0.08 : zFront + recv * 0.3;
+    const qbzFrontZ = hz1 + 0.025;
+    const qbzPostTop = cy + 0.018;
+    if (qbzCarry) {
+      // 95 前端准星座：高基座、两侧护耳和准星柱。
+      const baseTop = 0.047, postH = qbzPostTop - baseTop;
+      add(bgeo(0.024, 0.03, 0.028), metal, 0, 0.032, qbzFrontZ);
+      add(bgeo(0.012, postH, 0.016), metal, 0, (qbzPostTop + baseTop) / 2, qbzFrontZ);
+      for (const sx of [-1, 1]) add(bgeo(0.005, postH, 0.022), metal, sx * 0.013, (qbzPostTop + baseTop) / 2, qbzFrontZ);
+      add(bgeo(0.004, 0.012, 0.006), steel, 0, qbzPostTop - 0.006, qbzFrontZ);
+    }
+    if (qbzCarry) {
+      // 95/QBB：提把始终保留；装瞄具时底座落在提把顶梁上方。
+      const postH = cy - railY + 0.012;
+      add(bgeo(0.022, 0.014, cb - cf), metal, 0, cy, (cf + cb) / 2).name='95-bridge';
+      add(bgeo(0.014, postH, 0.018), metal, 0, railY + (cy - railY) / 2, cf - 0.006, 0.35);
+      add(bgeo(0.016, postH, 0.02), metal, 0, railY + (cy - railY) / 2, cb);
+      add(bgeo(0.012, 0.008, 0.055), steel, 0, cy - 0.011, cf + (cb - cf) * 0.27);
+      det(bgeo(0.005, 0.005, 0.03), dark, 0, cy - 0.013, cf + (cb - cf) * 0.22);
+      if (!optic) {
+        add(bgeo(0.022, 0.012, 0.02), metal, 0, cy + 0.012, cb - 0.012);
+        det(bgeo(0.006, 0.005, 0.008), dark, 0, cy + 0.016, cb - 0.012);
+        calibrateIron(root, info, qbzPostTop, cb - 0.012, qbzPostTop, qbzFrontZ, zRear + 0.12);
+      } else {
+        // 提把顶梁上的短导轨。
+        add(bgeo(0.026, 0.007, 0.13), metal, 0, cy + 0.0105, oz);
+        for (let i = 0; i < 6; i++) det(bgeo(0.028, 0.003, 0.012), metal, 0, cy + 0.0155, oz + 0.0525 - i * 0.021);
       }
-      add(bgeo(.003,.017,.005),steel,0,roof+.009,front+.016);
-      calibrateIron(root,info,roof+.018,back-.047,roof+.018,front+.016,zRear+.12);
-    }
-    if(weaponId==='qbb95')for(const s of [-1,1]){
-      add(cgeo(.006,.006,.176,10),dark,s*.039,-.033,hz1-.014,-.38,s*.08);
-      add(bgeo(.02,.01,.026),metal,s*.046,-.065,hz1+.067);
-    }
-  }else if (M.carry) {
-    const cy = railY + 0.032;
-    const cf = hz1 + 0.02;                       // 提把前端（护木前部上方）
-    const cb = zFront + recv * 0.3;              // 提把后端（机匣前段，给瞄具留位置）
-    if (optic) {
-      // 装了瞄具时提把让位：只保留两侧矮安装座，避免横梁挡住瞄准线
+    } else if (optic) {
+      // 其余无托枪装瞄具时提把让位，只保留两侧矮安装座。
       add(bgeo(0.007, 0.016, cb - cf), metal, -0.026, railY + 0.012, (cf + cb) / 2);
       add(bgeo(0.007, 0.016, cb - cf), metal, 0.026, railY + 0.012, (cf + cb) / 2);
       add(bgeo(0.024, 0.018, 0.014), metal, 0, railY + 0.016, zRear - 0.025);
@@ -456,7 +501,6 @@ function buildGunInner(weaponId, view, camo, opts) {
   }
   // 瞄具
   info.optic = optic || 'iron';
-  const oz = zRear - recv * 0.45;
   if (optic === 'reddot') {
     // 与手枪红点同款：开放式框架 + 小镜片（镜筒会在 ADS 时形成一圈黑边）
     const ry = sightY + 0.002;
@@ -562,7 +606,15 @@ function buildGunInner(weaponId, view, camo, opts) {
       add(bgeo(0.03, 0.008, 0.044), dark, 0, -0.048, 0, 0, 0, 0, gg);
     }
   }
-  add(bgeo(0.006, 0.006, 0.07), metal, 0, -0.032, bullpup ? -0.055 : -0.005); // 扳机护圈
+  if (qbzBull) {
+    // 95/88 扳机护圈只在握把前方围住扳机，不延伸到弹匣井。
+    const guardLen = 0.11, guardZ = -0.065;
+    for (const sx of [-1, 1]) {
+      add(bgeo(0.004, 0.007, guardLen), furn, sx * 0.025, -0.052, guardZ);
+      add(bgeo(0.004, 0.04, 0.012), furn, sx * 0.025, -0.032, guardZ - guardLen / 2);
+    }
+    add(bgeo(0.006, 0.006, guardLen), furn, 0, -0.052, guardZ);
+  } else add(bgeo(0.006, 0.006, 0.07), metal, 0, -0.032, bullpup ? -0.055 : -0.005); // 扳机护圈
   det(bgeo(0.006, 0.022, 0.008), steel, 0, -0.026, bullpup ? -0.045 : 0.005, 0.28); // 扳机
   // 弹匣
   const magG = new THREE.Group();
@@ -593,12 +645,22 @@ function buildGunInner(weaponId, view, camo, opts) {
     det(bgeo(0.03, 0.014, 0.07), dark, 0, -L + 0.004, 0, tilt, 0, 0, magG);              // 底板
     det(bgeo(0.004, L * 0.55, 0.018), steel, 0.0135, -L * 0.52, 0, tilt, 0, 0, magG);    // 侧面加强筋
     det(bgeo(0.004, 0.008, 0.02), dark, 0.0145, -L * 0.18, 0, tilt, 0, 0, magG);         // 观察孔
-  } else if (is95 && M.mag==='curved') {
-    const L=.153*ext;
-    shell('95-feed',[[.032,.004],[-.031,.004],[-.027,-L*.46],[-.041,-L*.9],[.018,-L],[.036,-L*.53]],.029,mm,magG);
-    for(const side of [-1,1])for(let i=0;i<3;i++)det(bgeo(.003,L*.69,.005),dark,.017*side,-L*.49,-.019+i*.018,.08,0,0,magG);
-    add(bgeo(.035,.011,.065),dark,0,-L*.955,-.011,.24,0,0,magG);
-    if(att.mag==='fast')add(bgeo(.03,L,.06),mm,.036,-L*.5,0,.06,0,0,magG);
+  } else if (weaponId === 'qbz95') {
+    // 95-1 聚合物弯弹匣：连续的弧形匣体，避免分段矩形之间出现断口。
+    const R = 0.4, maxA = att.mag === 'ext' ? 0.62 : 0.5, n = att.mag === 'ext' ? 14 : 12;
+    const stepH = R * maxA / n;
+    for (let i = 0; i < n; i++) {
+      const phi = maxA * (i + 0.5) / n;
+      const y = -R * Math.sin(phi), z = -R * (1 - Math.cos(phi));
+      add(bgeo(0.026, stepH * 1.6, 0.062), mm, 0, y, z, phi, 0, 0, magG);
+      for (const sx of [-1, 1]) {
+        det(bgeo(0.002, stepH * 1.35, 0.006), dark, sx * 0.0134, y, z - 0.018, phi, 0, 0, magG);
+        det(bgeo(0.002, stepH * 1.35, 0.006), dark, sx * 0.0134, y, z + 0.018, phi, 0, 0, magG);
+        if (i % 2 === 0) det(bgeo(0.002, 0.006, 0.058), dark, sx * 0.0134, y, z, phi, 0, 0, magG);
+      }
+    }
+    const yB = -R * Math.sin(maxA), zB = -R * (1 - Math.cos(maxA));
+    add(bgeo(0.03, 0.012, 0.066), dark, 0, yB, zB, maxA, 0, 0, magG);
   } else if (M.mag === 'curved' || M.mag === 'curved_small') {
     const n = Math.round((M.mag === 'curved_small' ? 4 : 5) * ext);
     const seg = 0.04;
@@ -613,8 +675,12 @@ function buildGunInner(weaponId, view, camo, opts) {
     det(bgeo(0.0035, n * seg * 0.8, 0.014), steel, 0.0138, -n * seg * 0.45, -n * n * 0.0015, n * 0.05, 0, 0, magG);
   } else if (M.mag === 'drum') {
     // 95 班机的圆形弹鼓
-    add(cgeo(0.085, 0.085, 0.065, 20), mat('gunGreen'), 0, -0.09, 0, 0, Math.PI / 2, 0, magG);
+    add(cgeo(0.085, 0.085, 0.065, 20), weaponId === 'qbb95' ? mat('gunPoly') : mat('gunGreen'), 0, -0.09, 0, 0, Math.PI / 2, 0, magG);
     add(cgeo(0.03, 0.03, 0.075, 16), mm, 0, -0.02, 0, 0, Math.PI / 2, 0, magG);
+    if (weaponId === 'qbb95') for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3;
+      det(cgeo(0.006, 0.006, 0.07, 8), dark, 0, -0.09 + Math.sin(a) * 0.062, Math.cos(a) * 0.062, 0, Math.PI / 2, 0, magG);
+    }
   } else if (M.mag === 'belt') {
     // M249 弹链箱 + 供弹链
     add(bgeo(0.095, 0.11, 0.135), mat('gunGreen'), -0.05, -0.075, 0, 0, 0, 0, magG);
@@ -624,9 +690,24 @@ function buildGunInner(weaponId, view, camo, opts) {
     add(bgeo(0.1, 0.11, 0.12), mat('gunGreen'), -0.03, -0.07, 0, 0, 0, 0, magG);
     add(bgeo(0.03, 0.02, 0.1), mm, 0.02, 0.03, 0, 0, 0, 0, magG);
   } else if (M.mag === 'box5' || M.mag === 'box10') {
-    const L = (M.mag === 'box10' ? 0.07 : 0.06) * ext;
-    add(bgeo(0.03, L, 0.08), mm, 0, -L / 2, 0, 0, 0, 0, magG);
-    if (att.mag === 'fast') add(bgeo(0.03, L, 0.08), mm, 0.035, -L / 2, 0, 0, 0, 0, magG);
+    if (weaponId === 'qbu88') {
+      // 88 式 10 发弯弹匣：短一些的弧形匣体、侧壁压筋与底板。
+      const R = 0.35, maxA = 0.42, n = 9, stepH = R * maxA / n;
+      for (let i = 0; i < n; i++) {
+        const phi = maxA * (i + 0.5) / n;
+        const y = -R * Math.sin(phi), z = -R * (1 - Math.cos(phi));
+        add(bgeo(0.028, stepH * 1.6, 0.068), mm, 0, y, z, phi, 0, 0, magG);
+        for (const sx of [-1, 1]) {
+          if (i % 2 === 0) det(bgeo(0.002, stepH * 1.35, 0.007), dark, sx * 0.0144, y, z - 0.018, phi, 0, 0, magG);
+          det(bgeo(0.002, 0.006, 0.062), dark, sx * 0.0144, y, z, phi, 0, 0, magG);
+        }
+      }
+      add(bgeo(0.031, 0.012, 0.072), dark, 0, -R * Math.sin(maxA), -R * (1 - Math.cos(maxA)), maxA, 0, 0, magG);
+    } else {
+      const L = (M.mag === 'box10' ? 0.07 : 0.06) * ext;
+      add(bgeo(0.03, L, 0.08), mm, 0, -L / 2, 0, 0, 0, 0, magG);
+      if (att.mag === 'fast') add(bgeo(0.03, L, 0.08), mm, 0.035, -L / 2, 0, 0, 0, 0, magG);
+    }
   } else if (M.mag === 'tube' || M.mag==='twin') {
     magG.position.set(0, -0.02, -0.03);
     add(bgeo(0.02, 0.012, 0.03), mat('brass'), 0, 0, 0, 0, 0, 0, magG);
@@ -634,21 +715,37 @@ function buildGunInner(weaponId, view, camo, opts) {
   // 枪托
   const st = att.stock || null;
   const sz = zRear;
-  if(is95){
-    shell('95-shell',[[.012,.059],[.096,.071],[.219,.067],[.237,.05],[.237,-.047],[.212,-.045],[.181,-.017],[.102,-.017],[.062,-.03],[.01,-.013]],.054,furn);
-    add(bgeo(.059,.111,.014),mat('rubber'),0,.009,.242,-.045);
-    add(bgeo(.047,.009,.152),body,0,.073,.139);
-    for(const s of [-1,1]){
-      add(bgeo(.004,.019,.071),dark,.03*s,.038,.117);
-      det(bgeo(.005,.009,.05),steel,.031*s,.035,.123);
-      for(const z of [.033,.19,.218])det(cgeo(.004,.004,.006,12),metal,.03*s,.01,z,0,Math.PI/2);
-      for(let i=0;i<6;i++)det(bgeo(.003,.004,.017),dark,.03*s,-.024+i*.012,.224);
+  if (bullpup) {
+    if (weaponId === 'qbu88') {
+      // 88 式拇指孔枪托：握把与后托之间留出大型通孔，弹匣夹在中间。
+      add(bgeo(0.05, 0.075, 0.14), furn, 0, 0.025, sz + 0.17);             // 后托主体
+      add(bgeo(0.054, 0.1, 0.02), mat('rubber'), 0, 0.012, sz + 0.24);      // 托底板
+      add(bgeo(0.046, 0.018, 0.24), furn, 0, railY + 0.009, sz + 0.11);     // 上托桥
+      add(bgeo(0.044, 0.016, 0.10), furn, 0, railY + 0.022, sz + 0.16);     // 贴腮垫
+      add(bgeo(0.046, 0.02, 0.12), furn, 0, -0.024, sz - 0.02);             // 拇指孔下缘
+      for (const sx of [-1, 1]) add(bgeo(0.004, 0.045, 0.014), furn, sx * 0.025, -0.028, sz + 0.105); // 拇指孔后缘
+      for (let i = 0; i < 4; i++) det(bgeo(0.04, 0.005, 0.004), dark, 0, 0.004 + i * 0.017, sz + 0.251);
+      for (const sx of [-1, 1]) det(bgeo(0.002, 0.018, 0.08), dark, sx * 0.0258, 0.032, sz + 0.17);
+      det(cgeo(0.005, 0.005, 0.005, 8), steel, -0.027, 0.012, sz + 0.262, 0, 0, Math.PI / 2);
+    } else {
+      // 无托布局：机匣直接延伸成一体式枪托
+      if (qbzCarry) {
+        shell('95-shell',[[.07,.062],[.217,.062],[.235,.046],[.235,-.013],[.07,-.013]],.05,furn);
+      } else add(bgeo(0.05, 0.075, 0.165), furn, 0, 0.025, sz + 0.0825);
+      add(bgeo(0.054, 0.1, 0.02), mat('rubber'), 0, 0.012, sz + 0.17);
+      add(bgeo(0.03, 0.014, 0.08), furn, 0, railY + 0.012, sz + 0.05); // 贴腮板
+      if (qbzCarry) add(bgeo(0.032, 0.016, 0.085), furn, 0, railY + 0.014, sz - 0.005); // 提把后端到托腮的过渡
+      if (qbzBull) {
+        // 95：加高一体托腮、托底板防滑筋、侧面减重槽和托底背带环。
+        add(bgeo(0.046, 0.034, 0.145), furn, 0, 0.0795, sz + 0.1025);
+        add(bgeo(0.046, 0.034, 0.02), mat('rubber'), 0, 0.0795, sz + 0.17);
+        for (let i = 0; i < 4; i++) det(bgeo(0.04, 0.005, 0.004), dark, 0, 0.004 + i * 0.017, sz + 0.181);
+        for (const sx of [-1, 1]) det(bgeo(0.002, 0.014, 0.15), dark, sx * 0.0258, 0.034, sz + 0.1);
+        det(bgeo(0.002, 0.01, 0.055), steel, -0.0265, 0.036, sz + 0.035);
+        det(cgeo(0.006, 0.006, 0.004, 10), steel, -0.0268, 0.04, sz + 0.02, 0, Math.PI / 2, 0);
+        det(cgeo(0.005, 0.005, 0.005, 8), steel, -0.027, 0.012, sz + 0.192, 0, 0, Math.PI / 2);
+      }
     }
-  }else if (bullpup) {
-    // 无托布局：机匣直接延伸成一体式枪托
-    add(bgeo(0.05, 0.075, 0.15), furn, 0, 0.025, sz + 0.085);
-    add(bgeo(0.054, 0.1, 0.02), mat('rubber'), 0, 0.012, sz + 0.17);
-    add(bgeo(0.03, 0.014, 0.08), furn, 0, railY + 0.012, sz + 0.05); // 贴腮板
   } else if (st === 'none') {
     add(bgeo(0.03, 0.04, 0.03), metal, 0, 0.03, sz + 0.015);
   } else {

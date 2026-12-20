@@ -238,7 +238,28 @@ export class Menu {
   }
 
   // ---------------- 工具 ----------------
+  confirmAi(count, action) {
+    if(this._dismissAi)return Promise.resolve(false);
+    const dialog=document.createElement('dialog');
+    dialog.id='aiLimit';dialog.setAttribute('aria-labelledby','aiLimitTitle');
+    dialog.innerHTML=`<h2 id="aiLimitTitle">AI 人数较多</h2>
+      <p>已设置 <strong>${Number(count)}</strong> 个 AI，超过 30 个可能导致卡顿。</p>
+      <div><button type="button" class="btn ghost" data-cancel autofocus>返回调整</button>
+      <button type="button" class="btn" data-continue>仍要${action}</button></div>`;
+    this.el.append(dialog);
+    return new Promise(resolve=>{
+      const finish=ok=>{
+        this._dismissAi=null;dialog.close();dialog.remove();resolve(ok);
+      };
+      this._dismissAi=()=>finish(false);
+      dialog.oncancel=e=>{e.preventDefault();finish(false);};
+      dialog.querySelector('[data-cancel]').onclick=this._dismissAi;
+      dialog.querySelector('[data-continue]').onclick=()=>finish(true);
+      dialog.showModal();
+    });
+  }
   render(html, cls = 'dim', screen = '') {
+    this._dismissAi?.();
     this._releaseCapture && this._releaseCapture();   // 换页时结束正在监听的改键
     this._pickerClose = null;
     this.screen = screen;
@@ -249,6 +270,7 @@ export class Menu {
   }
   on(root, sel, fn) { root.querySelectorAll(sel).forEach((el, i) => el.addEventListener('click', e => fn(el, e, i))); }
   hide() {
+    this._dismissAi?.();
     this._releaseCapture && this._releaseCapture();
     this._releaseCapture = null;
     this.el.innerHTML = '';
@@ -262,6 +284,7 @@ export class Menu {
     action.addEventListener('click',e=>{e.stopImmediatePropagation();this.back();},true);
   }
   back() {
+    if(this._dismissAi){this._dismissAi();return true;}
     if (this._pickerClose) { this._pickerClose(); return true; }
     const screen = this.screen;
     if (!screen || screen === 'main' || screen === 'loading') return false;
@@ -357,7 +380,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.2.9 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.2.10 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r, '[data-a]', el => {
       const a = el.dataset.a;
@@ -489,9 +512,9 @@ export class Menu {
       });
     });
     this.on(r, '[data-a=loadout]', () => this.showLoadouts('lobby'));
-    this.on(r, '[data-a=go]', () => {
+    this.on(r, '[data-a=go]', async () => {
       const aiTotal = (L.mode === 'ffa' ? 0 : L.allies) + L.enemies;
-      if (aiTotal > 30 && !window.confirm('AI \u6570\u91cf\u4e3a ' + aiTotal + ' \uff0c\u8d85\u8fc7 30 \u4e2a\uff0c\u53ef\u80fd\u5bfc\u81f4\u5361\u987f\u3002\u4ecd\u8981\u5f00\u59cb\u5417\uff1f')) return;
+      if (aiTotal > 30 && !(await this.confirmAi(aiTotal, '开始'))) return;
       const scoreLimit = L.mode === 'dom' ? 200 : L.mode === 'ffa' ? 25 : 50;
       this.showLoadingOverlay('正在匹配对局…');
       setTimeout(() => this.game.startGame('mp', { mode: L.mode, map: L.map, diff: L.diff, allies: L.mode === 'ffa' ? 0 : L.allies, enemies: L.enemies, scoreLimit, timeLimit: L.time }), 600);
@@ -695,8 +718,8 @@ export class Menu {
         };
         inp.addEventListener('change', apply);
       });
-      r.querySelector('#netCreate').addEventListener('click', () => {
-        if (S.mode === 'ffa' && S.ai > 30 && !window.confirm('AI \u6570\u91cf\u4e3a ' + S.ai + ' \uff0c\u8d85\u8fc7 30 \u4e2a\uff0c\u53ef\u80fd\u5bfc\u81f4\u5361\u987f\u3002\u4ecd\u8981\u521b\u5efa\u5417\uff1f')) return;
+      r.querySelector('#netCreate').addEventListener('click', async () => {
+        if (S.mode === 'ffa' && S.ai > 30 && !(await this.confirmAi(S.ai, '创建'))) return;
         const nameEl = r.querySelector('#netRName');
         const name = (nameEl.value || '').trim() || ((net.name || '指挥官') + ' 的房间');
         const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
@@ -785,9 +808,9 @@ export class Menu {
         inp.addEventListener('change', apply);
       });
     }
-    this.on(r, '[data-a=start]', () => {
+    this.on(r, '[data-a=start]', async () => {
       if (!host || !net.room.players.length) return;
-      if (S.mode === 'ffa' && S.ai > 30 && !window.confirm('AI \u6570\u91cf\u4e3a ' + S.ai + ' \uff0c\u8d85\u8fc7 30 \u4e2a\uff0c\u53ef\u80fd\u5bfc\u81f4\u5361\u987f\u3002\u4ecd\u8981\u5f00\u59cb\u5417\uff1f')) return;
+      if (S.mode === 'ffa' && S.ai > 30 && !(await this.confirmAi(S.ai, '开始'))) return;
       const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
       const cfg = buildNetCfg(net.room, { mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1 });
       net.start(cfg);

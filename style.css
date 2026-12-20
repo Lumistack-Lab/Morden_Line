@@ -565,3 +565,10 @@ html.quiet :is(#popups,#announce,#killfeed,#supportFeed,#dmgDirs,#dmgNums,#alert
 #scope.heavyGlass .awpGrid{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:87vmin;height:87vmin;filter:drop-shadow(0 0 .45px #fff9)}
 #scope.heavyGlass.unsteady .awpGrid{filter:blur(.65px)}
 #scope.heavyGlass .awpPower{display:block;position:absolute;top:calc(50% + 46vmin);left:50%;transform:translateX(-50%);color:#b3c8c8;font:600 1.45vmin monospace;letter-spacing:.24em}
+
+#aiLimit { margin:auto; padding:28px; width:min(440px,90vw); color:#f6f7f9; background:#12191f; border:1px solid #48535a; border-top:3px solid var(--acc); pointer-events:auto; }
+#aiLimit::backdrop { background:rgba(3,7,11,.76); }
+#aiLimit h2 { font-size:21px; letter-spacing:2px; }
+#aiLimit p { margin:16px 0 24px; line-height:1.7; color:#c5cdd2; }
+#aiLimit strong { color:var(--acc); }
+#aiLimit > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:12px; }

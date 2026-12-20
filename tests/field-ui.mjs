@@ -29,6 +29,15 @@ try{
  assert.deepEqual(legacy.profile.classes[0].patt,{optic:'holo',under:'vgrip',muzzle:'comp',laser:'tac',barrel:'long'});
  assert.equal(legacy.binds.reload,'KeyP');assert.equal(legacy.binds.ping,'KeyT');assert.equal(legacy.binds.device,'');
  assert.equal(legacy.binds.blade,'Digit3');assert.equal(legacy.binds.throwSlot,'Digit7');
+ await page.evaluate(()=>{game.menu.lobby.enemies=31;game.menu.showLobby();window.confirm=()=>{window.nativePrompt=true;return false;};});
+ await page.locator('[data-a=go]').click();
+ assert.equal(await page.evaluate(()=>!!window.nativePrompt),false);
+ const warning=page.locator('#aiLimit');assert.match(await warning.innerText({timeout:2500}),/36/);
+ await page.keyboard.press('Escape');assert.equal(await warning.count(),0);
+ assert.equal(await page.evaluate(()=>game.menu.screen),'lobby');
+ await page.locator('[data-a=go]').click();await warning.locator('[data-cancel]').click();
+ assert.equal(await page.evaluate(()=>game.menu.lobby.enemies),31);
+ await page.evaluate(()=>{delete window.confirm;game.menu.lobby.enemies=6;});
  const before=await page.evaluate(()=>{game.menu.showLobby();const box=document.querySelector('input[data-k=time]');box.value='';box.dispatchEvent(new Event('input'));const blank=box.value;box.value='721';box.dispatchEvent(new Event('change'));const mins=game.menu.lobby.time;game.menu.showLoadouts('lobby'); const r=document.querySelector('[data-a=back]').getBoundingClientRect();return {blank,mins,back:[r.x,r.y,r.bottom],screen:game.menu.screen};});
  console.log(before);assert.equal(before.blank,'');assert.equal(before.mins,721);
  await page.locator('[data-a=back]').click({timeout:3500});assert.equal(await page.evaluate(()=>game.menu.screen),'lobby');await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>game.menu.screen),'main');
