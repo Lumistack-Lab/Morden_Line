@@ -1,0 +1,125 @@
+# Morden Line · Modern Frontline 1.2.16
+
+English | [简体中文](README.md)
+
+A first-person shooter for modern Chromium browsers, built with Three.js. Textures, weapon and soldier models, maps, particle effects and Web Audio sound are generated procedurally at runtime, with no external art or audio asset packs.
+
+The repository is named **Morden Line**; the game is titled 现代战线 (Modern Frontline) in Chinese and Modern Frontline in English. The project builds on the **OPUS 5.5-COD single-player snapshot**: it keeps the seven-stage campaign and core multiplayer modes, reworks the armory, equipment, throwables, AI, maps and rendering pipeline, and adds LAN multiplayer, a shooting range, rebindable keys and hot updates.
+
+> Release notes live in the Git tag message of each version. See [Tags](https://github.com/Lumistack-Lab/Morden_Line/tags) for historical versions, source and changelogs.
+
+## Features
+
+- **Runs in the browser**: no desktop client required. A recent Chrome or Edge with a dedicated GPU is recommended.
+- **Chinese / English UI**: switch between 中文 and English in **Settings → Language**; the first launch follows the browser language.
+- **Single-player**: seven-stage night-infiltration campaign (stealth, checkpoints, three difficulties, squad support and best-time records) and a standalone shooting range.
+- **Multiplayer**: Team Deathmatch, Domination and Free-for-All; player count and match duration can be set freely.
+- **Gunsmith**: 9 weapon classes, 108 weapons, 200 attachments (up to five per weapon), 7 camos and 5 knife styles × 6 finishes, with trial fitting, weight and slot rules.
+- **Tactical systems**: helmets and body armor, 15 perks, 8 killstreaks, lethal and tactical equipment, two-layer deployment, night vision, thermal optics and custom keybinds.
+- **Maps and destruction**: five multiplayer maps — Dune Town, Frost Refinery, Neon City, Freight Yard and Border Airport; vehicles, oil drums and fuel tanks take progressive damage and chain-detonate.
+- **LAN multiplayer**: a zero-dependency Node.js room server for up to 16 humans, with chat, voice, host migration and hot-update notices.
+- **Graphics presets**: seven presets that actually change pixel budgets, textures, shadows, lights, weather particles, AO, reflections and AI detail.
+
+## Quick Start
+
+Game modules must be served over HTTP; opening `index.html` directly will not work.
+
+On Windows, double-click `launch.cmd`. If Node.js 18+ is missing, the launcher prompts and downloads the official LTS runtime into `runtime/node/`, then starts the server and opens the browser. Keep the command window open while playing.
+
+You can also start it manually (`server.mjs` uses only Node.js built-ins, so `npm install` is not required first):
+
+```bash
+node server.mjs        # http://localhost:8080 by default
+node server.mjs 8888   # use a specific port
+npm start
+```
+
+The UI language follows the browser language on first launch; change it in **Settings → Language**.
+
+### LAN Multiplayer
+
+1. The host runs `node server.mjs` in the repository root. The terminal prints local and LAN addresses.
+2. Other players on the same LAN open `http://<host-ip>:<port>`, or enter the address in the game.
+3. Go to "LAN / Cross-LAN Multiplayer", create a room on one machine, let the others join and wait for the host to start.
+
+Up to 16 human players. Multiplayer AI is simulated only by the host in Free-for-All mode. The microphone works on `localhost` or HTTPS pages; plain HTTP LAN pages will not request permission. For internet play, expose the game port yourself through a TCP tunnel or reverse proxy, preferably with HTTPS and `wss://`.
+
+## Default Controls
+
+Rebind or unbind keys in **Settings → Custom Keybinds**. In the shooting range, single-player bot matches or a live campaign, press `/` to open local sandbox commands (creative, spectator, flight, god mode, summoning, resupply and more); type `/help` for the full list.
+
+| Action | Key |
+| --- | --- |
+| Move / Sprint | WASD / Left Shift |
+| Jump, vault, leave ladder or zipline | Space |
+| Crouch / Slide | Caps Lock |
+| Prone / Stand up | Z |
+| Fire / Aim | Left mouse / Right mouse |
+| Reload / Switch weapon | R / Mouse wheel |
+| Optic mode / Weapon light / Exclusive kit | B / L / T |
+| Melee / Equip knife / Cycle throwable | V or Side button 1 / 3 / 7 |
+| Lethal / Tactical equipment | E / Q |
+| Support wheel / Quick support | G / 6, 4, 5 |
+| Interact, pick up, resupply, ladders and ziplines | F |
+| Place ping / Tactical map / Scoreboard | Middle mouse / M / Tab |
+| Night vision (campaign, Neon City) | N |
+| Change loadout while dead | C |
+| Multiplayer chat and voice | Enter |
+
+After taking out a throwable, left mouse throws high, right mouse throws low, and pressing both throws hard.
+
+## Project Structure
+
+```text
+index.html / style.css         page shell, HUD and UI styles
+server.mjs                     static files, room relay, heartbeat and version probe
+lib/                           local Three.js r169 and addons
+js/main.js                     render pipeline, main loop and global state
+js/menu.js / hud.js            menus, settings, tactical map and HUD
+js/armory.js / data.js         weapons, attachments, perks, equipment, rewards and modes
+js/workbench.js / parts*.js    gunsmith workbench, attachments and exclusive kits
+js/weapons.js / gunmodel.js    weapon state machine, throwables, ballistics and procedural gun models
+js/player.js / soldier.js / ai.js
+                               player/AI motion, models, perception, pathfinding and difficulty
+js/combat.js / effects.js      damage, explosions, throw physics, particles and weather
+js/world.js / maps.js / mapKit.js
+                               scenes, collision, navigation mesh, maps and shared facilities
+js/training.js                 shooting range
+js/net.js / netmatch.js / netplayer.js / comms.js
+                               room connection, sync, remote players, chat and voice
+js/quality.js / lightField.js / materials.js
+                               graphics presets, world light field, materials and post-processing
+js/audio.js                    procedural Web Audio sound and ambient loops
+tests/                         rules, models, browser UI and two-client multiplayer checks
+```
+
+The Git source repo does not commit Node.js binaries, `runtime/` or `node_modules/`.
+
+## Windows Builds and Packaging
+
+**Installer**: install the MSI and launch Modern Frontline from the Start menu. **Portable**: extract the ZIP and double-click `launch.cmd`. Both bundle the runtime, so no online Node.js install or `npm install` is needed. The game opens in the browser; keep the command window running. When upgrading, use the same browser, host name and port, and stop the old server before starting the new one to avoid switching to empty site storage.
+
+Source and Pages builds do not include the runtime. To build an offline package, place the `node.exe` and `LICENSE` of the same official Windows x64 release in `runtime/node/`, then run this from the project root with Python 3.11+, the WiX 5 CLI and a compatible .NET runtime:
+
+```bash
+python packaging/windows.py --wix "<wix.dll path>" --scratch "<temp dir>" --out "<empty output dir>"
+```
+
+The script verifies that the MSI's embedded CAB and the portable files match the source file by file before writing output, and it never overwrites an existing version. Offline packages belong in GitHub Release assets, not in source commits. When the runtime is missing, `launch.cmd` downloads the official Node.js LTS Windows x64 build and verifies its SHA-256; the download is kept locally in `runtime/node/`.
+
+## Verification and Limitations
+
+- **Local checks**: with Node 22+, run `npm ci` and `npm test`; `npm run test:ui` drives the UI in an isolated browser; `npm run test:rooms` starts a loopback-only two-client multiplayer check; `npm run test:art` checks daytime shadows and rainy-night reflections. Windows uses Edge by default; other systems need Playwright Chromium first.
+- Rendering, pointer lock, sound, LAN multi-client sync and 16-player stress should still be manually checked on the target browser and GPU.
+- Multiplayer targets a trusted LAN: clients are authoritative for their own position and health, the server does not validate gameplay, and there are no accounts, anti-cheat, room passwords, TLS or persistent stats. Do not expose bare `server.mjs` as a public competitive service.
+- Voice forwards raw 16 kHz PCM frames over WebSocket; the link is encrypted only when using `wss://`.
+- Settings, loadouts and records are stored in the browser's local storage for the current site origin; clearing site data or changing the domain loses them.
+- Lighting uses a WebGL depth buffer and screen-space sampling, not hardware ray tracing.
+
+## License and Credits
+
+- Project code is MIT licensed; see the root `LICENSE`. `package.json` also declares `MIT`.
+- Local Three.js r169 is a third-party component; its license text is in `lib/Three-LICENSE.txt`. If you ship a Node.js binary, include the corresponding Node.js license text as well.
+- The project builds on the OPUS 5.5-COD original snapshot; rights to the snapshot's original content remain with its authors. The MIT license covers additions and modifications made by this project.
+- Credits: Three.js, Node.js, and the OPUS 5.5-COD original snapshot for the base campaign, multiplayer modes, weapon framework and procedural art direction.
+- Gameplay video referenced by the original snapshot README: [Bilibili BV1poaP6YEKy](https://www.bilibili.com/video/BV1poaP6YEKy).

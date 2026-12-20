@@ -1,0 +1,136 @@
+900	Lone Wolf
+901	Nightingale
+902	Iron Fist
+903	Mustang
+904	Vulture
+905	Hunter
+906	Grizzly
+907	Bayonet
+908	Storm
+909	Hacksaw
+910	Jackdaw
+911	Mammoth
+912	Salamander
+913	Stinger
+914	Sandstorm
+915	White Shark
+916	Later
+917	NE
+918	SE
+919	SW
+920	NW
+921	Ready
+922	Buckshot
+923	Forward
+924	Back
+925	Strafe Left
+926	Strafe Right
+927	Fire
+928	Combat
+929	Aim
+930	Scroll Wheel
+931	Interface
+932	Space
+933	Enter
+934	Backspace
+935	Bolt-Action
+936	Pump-Action
+937	Bison
+938	All
+939	ADS
+940	rds
+941	Explosion
+942	Enemy
+943	Indoor
+944	Surface
+945	Jump Off
+946	Still
+947	Settings
+948	Knife
+949	Location
+950	Time
+951	Squad
+952	Back
+953	Distance
+954	Slow
+955	Fast
+956	Map
+957	Edit
+958	Off
+959	On
+960	Start
+961	Local
+962	Match
+963	Join
+964	Create
+965	Host
+966	Member
+967	Gunsmith
+968	Helmet
+969	Set
+970	Press
+971	Confirm
+972	Chinese
+973	Preview
+974	Cancel
+975	First Blood
+976	Double Kill
+977	Triple Kill
+978	Quad Kill
+979	Rampage
+980	Snow
+981	Lost
+982	Total
+983	No.
+984	Deaths
+985	Assists
+986	Victory
+987	Draw
+988	Defeat
+989	Player
+990	Normal
+991	Creative
+992	Spectator
+993	Survival
+994	Ally
+995	Enemy
+996	Remove
+997	Enable
+998	God Mode
+999	Infinite Health
+1000	Command
+1001	Execute
+1002	Fly
+1003	Resupply
+1004	Very Low
+1005	Smooth
+1006	Ultra
+1007	Extreme
+1008	Value
+1009	Echo
+1010	General
+1011	Loot
+1012	Attack
+1013	Defend
+1014	Camo
+1015	Burst
+1016	Rotate
+1017	Reset
+1018	Undo
+1019	Capacity
+1020	Reload
+1021	/rd
+1022	Mode
+1023	Stock
+1024	Stop
+1025	You
+1026	E
+1027	S
+1028	W
+1029	Off
+1030	AI
+1031	None
+1032	pts
+1033	Low
+1034	Medium
+1035	High

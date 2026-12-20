@@ -28,6 +28,7 @@ import { MPMatch } from './mp.js';
 import { NetMatch } from './netmatch.js';
 import { Net } from './net.js';
 import { startHotUpdate } from './hotupdate.js';
+import { setLang, t } from './i18n.js';
 import { ThrowArc } from './trajectory.js';
 import { DEFAULT_BINDS, BIND_EXTRA, sanitizeBinds, bindLabel } from './keybinds.js';
 import { Campaign } from './campaign.js';
@@ -179,8 +180,11 @@ class ClearLensPass extends Pass {
 
 class Game {
   constructor() {
-    const storedSettings = readJSON('mf_settings', {});
-    this.settings = Object.assign({ sens: 1.0, toggleAim: false, quiet:false, adsSens: 0.9, fov: 78, quality: 'high', volume: 0.8, voice: true, invertY: false, showFps: true, damageNumbers: true, renderScale: 1, frameLimit: 0, buttonScale: 1, weaponNamesFull: false, crosshairSize: 9, crosshairGap: 4, crosshairThickness: 2, crosshairColor: '#ffffff', binds: { ...DEFAULT_BINDS } }, storedSettings && typeof storedSettings === 'object' ? storedSettings : {});
+    const storedSettings = readJSON('mf_settings', null);
+    const hasStoredSettings = !!storedSettings && typeof storedSettings === 'object';
+    const browserLang = hasStoredSettings ? 'zh' : (/^zh\b/i.test(navigator.language || '') ? 'zh' : 'en');
+    this.settings = Object.assign({ sens: 1.0, toggleAim: false, quiet:false, adsSens: 0.9, fov: 78, quality: 'high', volume: 0.8, voice: true, invertY: false, showFps: true, damageNumbers: true, renderScale: 1, frameLimit: 0, buttonScale: 1, weaponNamesFull: false, crosshairSize: 9, crosshairGap: 4, crosshairThickness: 2, crosshairColor: '#ffffff', language: browserLang, binds: { ...DEFAULT_BINDS } }, storedSettings && typeof storedSettings === 'object' ? storedSettings : {});
+    setLang(this.settings.language === 'en' ? 'en' : 'zh');
     this.settings.renderScale = Math.max(0.5, Math.min(1, Number(this.settings.renderScale) || 1));
     this.settings.buttonScale = Math.max(0.75, Math.min(1.25, Number(this.settings.buttonScale) || 1));
     this.settings.frameLimit = [0, 30, 60, 90, 120, 144, 165, 240].includes(Number(this.settings.frameLimit)) ? Number(this.settings.frameLimit) : 0;
@@ -926,6 +930,7 @@ class Game {
     const pl = this.player;
     const label = (x, z, text, color) => {
       if (!text) return;
+      text = t(text);
       ctx.font = 'bold 11px system-ui,sans-serif'; ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(0,0,0,.55)'; const tw = ctx.measureText(text).width;
       ctx.fillRect(px(x) - tw / 2 - 3, pz(z) - 22, tw + 6, 14);
@@ -935,7 +940,7 @@ class Game {
       ctx.fillStyle = f.owner === (pl && pl.team) ? '#4fb4ff' : f.owner ? '#ff4a3d' : '#e8e8e8';
       ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center';
       ctx.beginPath(); ctx.arc(px(f.pos.x), pz(f.pos.z), 8, 0, 7); ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillText(f.name, px(f.pos.x), pz(f.pos.z) + 4);
+      ctx.fillText(t(f.name), px(f.pos.x), pz(f.pos.z) + 4);
     }
     for (const p of this.pings) {
       const enemy = p.kind === 'enemy', loot = p.kind === 'loot', spawn = p.kind === 'spawn';

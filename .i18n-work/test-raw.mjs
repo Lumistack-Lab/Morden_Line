@@ -1,0 +1,12 @@
+import fs from 'node:fs';
+const cache=JSON.parse(fs.readFileSync('.i18n-work/translations.json','utf8'));
+const keys=JSON.parse(fs.readFileSync('.i18n-work/exact_norm.json','utf8')).filter(k=>!(k in cache.exact)).slice(0,50);
+const sys='You are a professional game localization translator. Translate each Simplified Chinese game UI string into concise, natural English (US) for a modern first-person shooter. Translate whole strings. Keep numbers, symbols, key names (WASD, Esc, Tab, M, N, B, L, T, F, G, E, Q, R, V, Z, FPS, AI), command names like /gamemode, weapon/model codes, and units exactly as-is. Return ONLY a JSON array of English strings, exactly one per input item, in the same order. Use double quotes and escape any quotes inside strings. No ids, explanations, or markdown.';
+const body={model:'local',temperature:0,max_tokens:Math.min(4096,400+keys.reduce((n,z)=>n+z.length,0)*2),chat_template_kwargs:{enable_thinking:false},messages:[{role:'system',content:sys},{role:'user',content:JSON.stringify(keys)}]};
+const r=await fetch('http://127.0.0.1:8088/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(600000)});
+const d=await r.json();
+const content=d.choices[0].message.content;
+fs.writeFileSync('.i18n-work/raw50.txt',content);
+console.log('len',content.length,'usage',d.usage);
+console.log('HEAD:\n',content.slice(0,600));
+console.log('TAIL:\n',content.slice(-600));
