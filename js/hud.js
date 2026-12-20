@@ -5,6 +5,7 @@ import { pingInfo } from './wheel.js';
 import * as THREE from 'three';
 import { KILLSTREAKS } from './data.js';
 import { fmtTime, clamp } from './util.js';
+import { t } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const _v = new THREE.Vector3();
@@ -461,7 +462,7 @@ export class HUD {
       ctx.fillStyle = f.owner === pl.team ? '#4fb4ff' : f.owner ? '#ff4a3d' : '#fff';
       ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillText(f.name, 0, 1);
+      ctx.fillText(t(f.name), 0, 1);
       ctx.restore();
     }
     if (mode && mode.minimapMarkers) for (const m of mode.minimapMarkers()) dot(m.x, m.z, m.color || '#ffb400', 5);
@@ -470,7 +471,7 @@ export class HUD {
       const px = (p.pos.x - pl.pos.x) * scale, pz = (p.pos.z - pl.pos.z) * scale;
       ctx.save(); ctx.translate(px, pz); ctx.rotate(-pl.yaw);
       ctx.fillStyle = pingInfo(p.kind)[3]; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(pingInfo(p.kind)[2],0,5);
+      ctx.fillText(t(pingInfo(p.kind)[2]),0,5);
       ctx.restore();
     }
     const uav = mode && mode.uavActive && mode.uavActive(pl.team);

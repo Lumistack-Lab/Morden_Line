@@ -6,6 +6,7 @@ import { bladeDrawer, finish } from './blade.js';
 import {selectSpeaker} from './audio.js';
 import { openLocker } from './locker.js';
 import { PRESETS, qualityLabel } from './quality.js';
+import { setLang } from './i18n.js';
 // 菜单系统：主菜单、战役简报、多人大厅、配装、枪匠、设置、暂停、结算
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -990,6 +991,7 @@ export class Menu {
     const r = this.render(`
       <div class="settings">
         <div class="hdr" style="margin-bottom:20px">设置<small>画面 · 操作 · 音频</small></div>
+        <div class="set-row"><span>语言</span><div class="seg" data-lang data-i18n-skip><div data-v="zh" class="${S.language==='en'?'':'sel'}">中文</div><div data-v="en" class="${S.language==='en'?'sel':''}">English</div></div></div>
         <div class="set-row"><span>全屏模式</span><button class="btn ghost small" data-a="fullscreen">${document.fullscreenElement?'退出全屏':'进入全屏'}</button></div>
         <div class="qualityNote" data-full-note>请允许浏览器锁定 Esc，用于暂停和返回。长按 Esc 仍可紧急退出。</div>
         ${tog('quiet','免打扰模式')}
@@ -1074,6 +1076,12 @@ export class Menu {
       S.quality = d.dataset.v; r.querySelectorAll('.seg[data-q] div').forEach(x => x.classList.toggle('sel', x === d));
       r.querySelector('.qualityNote').textContent=qualityLabel(S.quality);
       this.game.saveSettings(); this.game.applyQuality();
+    }));
+    r.querySelectorAll('.seg[data-lang] div').forEach(d => d.addEventListener('click', () => {
+      S.language = d.dataset.v;
+      r.querySelectorAll('.seg[data-lang] div').forEach(x => x.classList.toggle('sel', x === d));
+      setLang(S.language);
+      this.game.saveSettings();
     }));
     this.on(r, '[data-a=keybinds]', () => this.showKeybinds(from));
     this.on(r, '[data-a=resetp]', async () => { if (confirm('确定要重置所有配装与经验值吗？')) { store.removeItem('mf_profile'); if(await store.flush())location.reload(); } });

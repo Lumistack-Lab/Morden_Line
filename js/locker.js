@@ -1,6 +1,7 @@
 import {filteredKit} from './workbench.js';
 // 武器库：预览不写入配装。右侧使用现有枪匠三维场景。
 import { WEAPONS, PRIMARY_ORDER, SECONDARY_ORDER, computeStats, statBars, findAttachment, attachmentAllowed } from './data.js';
+import { t } from './i18n.js';
 const modes={auto:'全自动',burst:'三发点射',bolt:'栓动',pump:'泵动',semi:'半自动'};
 const aliases={m4:'M4',ak:'AK',mp5:'MP5',bison:'野牛',g3:'G3',awp:'AWP · 极夜',m16:'M16',m1911:'1911',g18:'Glock 18'};
 const shownName=(id,full)=>full?WEAPONS[id].name:(aliases[id]||WEAPONS[id].name);
@@ -41,7 +42,7 @@ export function openLocker(menu,ci,slot) {
   }
   function refresh() {
     const q=search.value.trim().toLowerCase();
-    const ids=options.filter(id=>{const w=WEAPONS[id];return (filter==='全部'||filter===category(id)) && [w.name,shownName(id,false),w.role,w.ref,id,w.cls].join(' ').toLowerCase().includes(q);});
+    const ids=options.filter(id=>{const w=WEAPONS[id];return (filter==='全部'||filter===category(id)) && [w.name,t(w.name),shownName(id,false),t(shownName(id,false)),w.role,t(w.role),w.ref,id,w.cls,t(w.cls)].join(' ').toLowerCase().includes(q);});
     const order=sort.value,rank=w=>order==='range'?w.range[1]:order==='ads'?-w.ads:w[order];
     if(order!=='default')ids.sort((a,b)=>rank(WEAPONS[b])-rank(WEAPONS[a]));
     list.innerHTML=ids.map(id=>{const w=WEAPONS[id];return `<button data-id="${id}"><small>${w.ref}</small><span>${escapeText(shownName(id,menu.game.settings.weaponNamesFull))}${id===old?'　✓':''}</span><small>${w.mag} 发</small></button>`;}).join('') || '<p>没有匹配的型号</p>';

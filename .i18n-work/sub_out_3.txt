@@ -1,0 +1,180 @@
+540	White Phosphorus Deployed
+541	White Phosphorus Incoming
+542	Interface mismatch
+543	Gunsmith　/
+544	Hold to view original
+545	● Selected
+546	Assault Rifle
+547	Battle Rifle
+548	$1，点
+549	Militant
+550	Tower Guard
+551	Bodyguard
+552	Current Objective
+553	Gather Intel
+554	Reinforcements
+555	Target Compound
+556	Use
+557	You Died
+558	Mission Complete
+559	Mission Briefing
+560	Environmental Explosion
+561	Frag Grenade
+562	Sticky Bomb
+563	Artillery Barrage
+564	Guided Missile
+565	Cancel Request
+566	Exclusive Kit
+567	Tactical Stock
+568	Vertical Grip
+569	Angled Grip
+570	Tactical Bipod
+571	Extended Magazine
+572	Textured Grip
+573	Urban Digital
+574	Unknown weapon
+575	Ammo type mismatch
+576	Double Time
+577	Demolition Expert
+578	Snowfield Vision
+579	Hardline
+580	Overkill
+581	High Alert
+582	Tactician
+583	Sentry Gun
+584	Smoke Screen
+585	Aurora Filter
+586	No Helmet
+587	Fastest Movement
+588	Standard Helmet
+589	Night Vision Helmet
+590	Comms Antenna
+591	Heavy Helmet
+592	Abdominal Plate
+593	Breacher
+594	Fire Support
+595	Shotgunner
+596	Frost Refinery
+597	Neon City
+598	Border Airport
+599	Free-for-All
+600	Echo Records
+601	East Ring Station
+602	Late Night Diner
+603	South Harbor Theater
+604	Electronics Store
+605	Star River Inn
+606	Update Now
+607	] Points
+608	Release to Throw
+609	Overheat Cooldown
+610	Thermal Priority
+611	Two-Shot Window
+612	Switch Secondary Optic
+613	Toggle Weapon Light
+614	Switch Weapon
+615	Mark Location
+616	Left Mouse Button
+617	Middle Mouse Button
+618	Right Mouse Button
+619	Numpad
+620	3-Round Burst
+621	Search Weapons
+622	Sort Weapons
+623	‹ Loadout
+624	Default Order
+625	Fire Rate First
+626	ADS First
+627	Capacity First
+628	Range First
+629	Full Model Names
+630	Shell Reload
+631	Single Use
+632	Blast Radius
+633	Falloff Range
+634	Exit Fullscreen
+635	Enter Fullscreen
+636	Vehicle Explosion
+637	Truck Explosion
+638	Barrel Explosion
+639	Dropped Weapon
+640	Indoor Deploy
+641	Surface Deploy
+642	+Ammo
+643	ADS Time
+644	Effective Range
+645	Movement Speed
+646	Magazine Capacity
+647	Reload Time
+648	Hip-Fire Spread
+649	Set
+650	Back to Adjust
+651	Multiplayer
+652	Loadout
+653	Night Vision
+654	Throwables
+655	Operation Codename
+656	You will join
+657	Best Time
+658	Start Mission
+659	10
+660	Edit Loadout
+661	Start Training
+662	Game Mode
+663	Victory Condition
+664	Current Loadout
+665	Start Match
+666	Time Limit
+667	Multiplayer Lobby
+668	Your Nickname
+669	Save Nickname
+670	Connected:
+671	Create Room
+672	Match Time
+673	's Room
+674	Multiplayer Room
+675	Leave Room
+676	Match Settings
+677	Change Weapon
+678	Loadout Name
+679	Head Protection
+680	Torso Protection
+681	Select Helmet
+682	Select Perks
+683	Strategic Support
+684	Announcer Voice
+685	Fullscreen Mode
+686	Key Bindings
+687	Graphics Quality
+688	Crosshair Color
+689	Frame Rate Limit
+690	Aim Mode
+691	Hold to Aim
+692	Toggle Aim
+693	Reset Save
+694	Crosshair Length
+695	Crosshair Gap
+696	Crosshair Thickness
+697	Voice Announcements
+698	Show FPS
+699	Damage Numbers
+700	Resume Game
+701	Change Loadout
+702	Select Loadout
+703	Takes Effect Immediately
+704	Play Again
+705	You killed yourself
+706	Melee Kill
+707	Unstoppable
+708	Killstreak ×
+709	Human Players
+710	Insufficient Points
+711	Deploy First
+712	Flight On
+713	God Mode On
+714	God Mode Off
+715	Equipped
+716	Training Commands
+717	Infinite Health
+718	Summon Enemies
+719	Summon Allies

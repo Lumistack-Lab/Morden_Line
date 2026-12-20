@@ -1,0 +1,180 @@
+0	Current loadout:
+1	Quick follow-up fire, slower reload
+2	High-mobility revolver, slow reload
+3	OASIS   FOOD
+4	Less vertical climb, more horizontal sway
+5	Controls horizontal sway, slightly slower ADS
+6	Less flash, slight weight increase
+7	Light, fast ADS, more horizontal sway
+8	Tighter hip fire, exposes aim
+9	Snow-filtered view, extra weight
+10	Clear close-range sight, limited zoom
+11	Wide sight window, slightly slower ADS
+12	Higher mobility, more recoil
+13	Lower recoil, slightly slower ADS
+14	Fast ADS, more weight
+15	Stable support, slower movement
+16	Larger capacity, slower reload
+17	Sustained suppression, heavy weight
+18	Fast reload, carries an extra mag
+19	Less drift, slight weight increase
+20	Fast raise, slight weight increase
+21	Steadier hip fire, slight weight increase
+22	Unknown attachment or slot mismatch
+23	Dense smoke that blocks line of sight
+24	Restores full health immediately
+25	Headshot damage -15%
+26	Headshot damage -18%
+27	Headshot damage -30%
+28	Combat uniform only, lightest
+29	Torso damage -15%
+30	Torso damage -22%
+31	Airburst · Release to throw
+32	] / wheel ·
+33	Heat · Spread increases
+34	Melee / Scope Zoom
+35	Listening for Xiaomi keymap overlay
+36	Starting overlay helper…
+37	Building menu scene…
+38	Training commands disabled in multiplayer
+39	[Space] Random deploy
+40	Disconnected from server
+41	Filming mode ·
+42	(next match in progress)
+43	· Filming mode
+44	] · 35 damage
+45	Equip now and return to match
+46	Field · Steady Male
+47	Tower · Clear Female
+48	Training commands and in-match mods
+49	Applies on next deployment
+50	Could not connect to room server
+51	Cannot modify weapons while spectating
+52	This mode has no support points
+53	Current weapon attachments updated
+54	Compact steady aim, narrow window
+55	Covers mid range, slower ADS
+56	Handles close and long range, slower switching
+57	Precise long-range aim, awkward hip fire
+58	Thermal detection, slower startup
+59	Reduced flash, slightly wider hip fire
+60	Stealthy at range, clumsy repositioning
+61	Tighter pellet pattern, slower ADS
+62	Stable sustained fire, slow ADS
+63	Better sprint-to-fire, more horizontal sway
+64	Stable supported aim, awkward carry
+65	Steady precision aim, sluggish movement
+66	Close-range light, slight added weight
+67	Long-range light, slightly slower ADS
+68	Hip-fire guide, exposes aim
+69	Integrated laser and light module
+70	Higher accuracy, low reserve ammo
+71	Continuous correction, easily spotted
+72	Close-range punch, limited at distance
+73	12-gauge low-recoil birdshot
+74	Mid-range side scope, adds weight
+75	Close-mid steady aim, slightly slower turning
+76	Agile repositioning, more kick in sustained fire
+77	Lower exposure, weaker at range
+78	Bullpup family · Side light
+79	Close-range lighting, slight added weight
+80	Pump-action family · Clamp light
+81	Easy shoulder switching, slightly slower ADS
+82	Sustained fire, slightly slower reload
+83	Accurate when braced, slower movement
+84	CQBR · Breach
+85	Stable follow-up, clumsy at close range
+86	F1 · Fixed support
+87	CTAR · Light Assault
+88	Folds for carry, more horizontal sway
+89	95 · Squad Drum
+90	Mid-range follow-up, awkward hip fire
+91	Clears interiors, weaker at range
+92	Fast push, weak at long range
+93	Integrated suppression, shorter range
+94	MP7 · Collapsed Stock
+95	Compact draw, noticeable vertical climb
+96	Uzi · Extended Mag
+97	More forgiving, slower sprint-to-fire
+98	Light repositioning, more horizontal sway
+99	05 · Quiet Shroud
+100	Better hip fire, slightly slower ADS
+101	Sustained suppression, hard to reposition
+102	SG/1 · Steady Aim
+103	E2 · Auto Conversion
+104	Close-range punch, shorter range
+105	Stable follow-up, slower ADS
+106	Easy repositioning, weaker at range
+107	308 · Side Scope Set
+108	PSO · Side-Rail Scope
+109	Medium zoom steady aim, awkward hip fire
+110	SASS · Silent
+111	Stealthy follow-up, heavier weapon
+112	88 · Light Optic Mount
+113	Agile follow-up, more recoil
+114	Fast shell-by-shell reload, slow ADS
+115	Extended hold endurance, slower movement
+116	Close-range pursuit, more horizontal sway
+117	1301 · Tighter Spread
+118	M3 · Pump Competition
+119	Faster raise, more vertical climb
+120	12K · Assault Drum
+121	Sustained suppression, wider spread
+122	DP · Twin-Tube Buffer
+123	AW · Polar Silence
+124	Stable support, slow movement
+125	Consistent at range, less reserve ammo
+126	Easy re-aim, more exposure
+127	Portable and quiet, weaker at range
+128	98 · Quiet Cheek Rest
+129	Fast follow-up shots, poor hip fire
+130	Thermal view, slower lock-on
+131	Sustained suppression, slow repositioning
+132	Lightweight advance, half capacity
+133	PK · Emplacement Box
+134	88 · Mobile Bipod
+135	RPK · Support Drum
+136	Precise first shot, slightly slower raise
+137	93R · Front Brace
+138	Tighter 3-round burst, slow deployment
+139	Heavy quiet hits, awkward hip fire
+140	226 · Short Reset
+141	Desert Eagle · Light Strike Conversion
+142	Controllable rapid fire, lower per-shot damage
+143	Low-kick practice, lower damage
+144	Quiet finishing shots, shorter range
+145	PB · Suppressed Front End
+146	Silent shots, lower long-range damage
+147	Shouldered steady aim, clumsy swapping
+148	Full-cylinder reload, lighter per-shot
+149	Fast ADS, slightly wider hip fire
+150	Better fit, slightly worse hip fire
+151	29 · Quick-Load Cylinder
+152	Shorter empty-gun downtime, slightly heavier
+153	Shooting practice, free fire
+154	Stim health restored
+155	Search name / ID
+156	01　/　Appearance Preview
+157	No matching compatible parts
+158	Room does not exist or has been disbanded
+159	Compact and precise, slow reload
+160	Fast repositioning, weaker at range
+161	Close-range punch, slow repositioning
+162	Point-blank pursuit, early damage falloff
+163	Stable rapid fire, slower rhythm
+164	High burst damage, clumsy reload
+165	Stable sustained fire, slow repositioning
+166	Dual-tube suppression, slow turning
+167	Strong at range, slower bolt cycling
+168	Balanced at range, small magazine
+169	Powerful per shot, small capacity
+170	3-round follow-up, slow reload
+171	Light-armor specialist, low close-range damage
+172	Strong first shot, small capacity
+173	Sustained finisher, weak armor penetration
+174	Very heavy per shot, slow recovery
+175	Large blast area, slow reload
+176	Light and nimble, short range
+177	Very high per-shot damage, slow bolt
+178	Swift · Semi-Auto Shotgun
+179	ELECTRIC   +

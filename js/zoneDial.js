@@ -1,4 +1,5 @@
 // Canvas-space targeting control. Only the completion callback can commit a selection.
+import { t } from './i18n.js';
 const TAU = Math.PI * 2;
 export const HOLD_MS = 850;
 export class ZoneDial {
@@ -99,7 +100,7 @@ export class ZoneDial {
     const tw=ctx.measureText(caption).width+18;
     const tx=Math.max(tw/2+4,Math.min(S-tw/2-4,x));
     const ty=y+dial+36<S ? y+dial+23 : Math.max(14,y-dial-23);
-    ctx.fillStyle='#061119ee';ctx.fillRect(tx-tw/2,ty-10,tw,21);ctx.fillStyle=hue;ctx.fillText(caption,tx,ty);
+    ctx.fillStyle='#061119ee';ctx.fillRect(tx-tw/2,ty-10,tw,21);ctx.fillStyle=hue;ctx.fillText(t(caption),tx,ty);
     ctx.restore();
   }
 }

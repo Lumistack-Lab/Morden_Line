@@ -1,0 +1,180 @@
+180	Extraction helicopter is landing...
+181	Resupply ammo and equipment
+182	Loading checkpoint...
+183	High-value target eliminated
+184	5mW Tactical Laser
+185	1mW Aiming Laser
+186	4x mid-range scope, slow ADS
+187	Thermal imaging, slow ADS
+188	Long-range search, slow ADS
+189	Sturdy heavy stock, slow movement
+190	Less upward kick, slow ADS
+191	Torso damage -8%
+192	01  Compressor Workshop
+193	02  Power Section
+194	] Night Vision ·
+195	Target enemy air units
+196	Drill Commands (Local)
+197	AWP · Polar Night
+198	Drag to rotate 3D model
+199	Ultra
+200	▲ Hide Muzzle Flash
+201	Back · Esc
+202	02:40 Night
+203	Waiting for host to start match
+204	Custom Loadout ·
+205	Body Armor · Optional
+206	Field of View (FOV)
+207	Press Esc to continue
+208	Scavenger: Ammo Resupply
+209	: Lethal equipment refilled
+210	Attack helicopter shot down
+211	Enemy UAV online
+212	Friendly drone online
+213	Enemy drone online
+214	Current mode has built-in protection
+215	Free-for-All has no friendlies
+216	add amount
+217	Current model has no such slot
+218	Points +1000
+219	Fast target switch, slightly lower accuracy
+220	Etched reticle, steady aim, no magnification
+221	Closed-Baffle Suppressor
+222	Large-Caliber Heavy Suppressor
+223	Fast swap, slightly wider hip fire
+224	Two-Point Padded Tactical Sling
+225	Steady hold, slower sprint fire
+226	Combined illumination, bulky
+227	Pistol Light and Laser Module
+228	Close-range designator, slow swap
+229	Standard Full Metal Jacket
+230	Fast raise, slightly more horizontal sway
+231	Less drift, slow ADS
+232	Steadier heavy hits, slow advance
+233	Wider illumination, slower sprint fire
+234	74M · Long Mag
+235	416 · Long Range
+236	550 · Stationary
+237	Supported bursts, slow ADS
+238	N22 · Light Fold
+239	Longer suppression, slow repositioning
+240	191 · Patrol
+241	G36 · Dual Drum
+242	ARX · Short Range
+243	89 · Burst Mount
+244	Steady bursts, slower sprint fire
+245	K2C · Compact
+246	Low exposure, reduced close-range damage
+247	PP · Extended Mag
+248	Vityaz · Folding Stock
+249	Mid-range view, slow raise
+250	Tighter mid-range spread, slow ADS
+251	82 · Rear Support
+252	TRG · Long Mag
+253	Less time empty, slow reload
+254	Faster reload, slow ADS
+255	Concealed, steady aim, slow repositioning
+256	SAW · Hard Box
+257	Longer sustained fire, slow reload
+258	Increased sustain, slow ADS
+259	18 · Auto Brace
+260	Low noise, slower swap
+261	USP · Quiet Strike
+262	Fast draw, less capacity
+263	Longer suppression, slow reload
+264	PPK · Low Noise
+265	Steady hip fire, slightly slower ADS
+266	TT · Holster Stock
+267	Heavy steady aim, slow draw
+268	PMR · Light Optic
+269	Target Down +50
+270	Ammo and equipment replenished
+271	You died in training
+272	Heavy shots, slow fire rate
+273	Steady heavy hits, slow follow-up
+274	Fast draw, low capacity
+275	Lightweight, empties quickly
+276	Clear the enemy outpost
+277	Reach the east extraction point
+278	Guided missile inbound
+279	MRS Red Dot
+280	4x ACOG
+281	Weapon class not supported
+282	Night Vision (Campaign)
+283	Shoulder Pads + Backpack
+284	Desert · Day
+285	Snow · Overcast
+286	City · Rainy Night
+287	Port · Dusk
+288	Gobi · Dawn
+289	] Weapon Light ·
+290	Aim at destructible vehicles
+291	Crouch / Slide
+292	Prone / Stand Up
+293	Interact / Pick Up
+294	Change loadout on death
+295	Left Shift
+296	Right Shift
+297	Near / Far Damage
+298	Capacity / Reserve Ammo
+299	Fire Rate / Weight
+300	No matching models
+301	Random deployment restored
+302	Mode: Mark Location
+303	Applies on next deployment
+304	High
+305	Sprint-to-Fire Delay
+306	● Magnification
+307	High AI count
+308	'Iron Scorpion' Samir
+309	12–37 m
+310	Setting up shooting range...
+311	Finding match...
+312	Create and wait for players
+313	· Room ID
+314	▶ Match in progress
+315	(Controlled by host)
+316	% · Mobility
+317	Perks
+318	Copy Current Loadout Code
+319	Render Resolution Scale
+320	ADS Sensitivity Multiplier
+321	+100 Kill
+322	Blizzard maps only
+323	+200 Capture
+324	Air threat neutralized
+325	UAV online
+326	Enemy Attack Helicopter
+327	Normal health restored
+328	In-match loadout opened
+329	Score +100
+330	Closed Micro Red Dot
+331	Open Reflex Sight
+332	1x Prism Sight
+333	Linear Impact Director
+334	Steadier hip fire, front-heavy
+335	Low exposure, slow ADS
+336	IR Laser Designator
+337	12 Gauge Slug
+338	12 Gauge Breaching Round
+339	Long sustained fire, slow reload
+340	Low exposure, slow ADS
+341	17 · Long Mag
+342	M9 · Suppressed
+343	Local save not synced
+344	Avoid the burning area
+345	Redeploying...
+346	Hits / Shots
+347	One-Shot · Headshot
+348	One-Shot · Confirmed
+349	Generating materials...
+350	Surface · Rooftop
+351	Interior · Indoors
+352	AWP · Polar Night
+353	Marksman Rifle
+354	Iron Scorpion · Samir
+355	HQ · Lighthouse
+356	Extended Heavy Barrel
+357	Fluted Lightweight Barrel
+358	Heavy Fixed Stock
+359	Quick-Draw Coupled Mag

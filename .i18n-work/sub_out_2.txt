@@ -1,0 +1,180 @@
+360	Rubber Grip Tape
+361	Stippled Grip Tape
+362	Incompatible Weapon Family
+363	Requires Pistol Optic Mount
+364	Attachment Slot Mismatch
+365	Movement Significantly Slower
+366	Ring Line 03
+367	Out of Bounds
+368	Tactical Knife ·
+369	× · Swap Optic
+370	Crouch/Prone and Still to Deploy
+371	] Underbarrel ×
+372	Exclusive Kit
+373	Quick Support 1
+374	Quick Support 2
+375	Quick Support 3
+376	Left Ctrl
+377	Right Ctrl
+378	Mouse Side Button 1
+379	Mouse Side Button 2
+380	Mode: Deploy Point
+381	Switch: Deploy Point
+382	Fixed ·
+383	Ziplining ·
+384	Initialization Failed:
+385	Min
+386	Med
+387	Max
+388	▲ Radar Stealth
+389	● Visible Laser
+390	and sniper
+391	Kaldash Border
+392	Filming Mode
+393	Enter Local Lobby
+394	Current Server:
+395	Edit Current Loadout
+396	Restart Match
+397	Set as Current Loadout
+398	Primary ·
+399	Secondary ·
+400	Confirm Replace
+401	Carry Count ×
+402	Custom Keybinds…
+403	UI Button Size
+404	Invert Y-Axis
+405	Reset Keybinds
+406	Exit to Main Menu
+407	Restart Mission
+408	Restart Training
+409	+25 Assist
+410	Headshot +50
+411	Revenge +50
+412	Friendly Vehicle Lost
+413	Helicopter Shot Down
+414	Unable to Create Connection
+415	LAN ·
+416	Local Matches Only
+417	Exit Spectator First
+418	Health Locked
+419	Micro Red Dot Sight
+420	Flow-Through Suppressor
+421	Standard Vertical Grip
+422	Gimbal Bipod
+423	Offset Iron Sights
+424	Match-Grade Precision Ammo
+425	12 Gauge Buckshot
+426	Parachute Deployed
+427	Release Key to Exit
+428	Config on Entry
+429	◎ Recent Firefight
+430	Fixed Deploy: Off
+431	Close [M]
+432	Click to Continue
+433	C9 Carbine
+434	Orbit · Revolver
+435	Captain Blake
+436	Midnight Cleaner
+437	Download Intel
+438	Intel Acquired
+439	Enable Microphone
+440	Disable Microphone
+441	Tactical Suppressor
+442	Muzzle Brake
+443	Short Assault Barrel
+444	Holographic Sight
+445	Thermal Sight
+446	High-Power Sniper Scope
+447	High-Capacity Drum
+448	Recon Drone
+449	Armed Helicopter
+450	No Head Protection
+451	Flip-Up Visor
+452	No Body Armor
+453	No Torso Protection
+454	Light Body Armor
+455	Standard Body Armor
+456	Heavy Body Armor
+457	· Underbarrel
+458	· Suppressed
+459	] Melee Knife
+460	Bipod ·
+461	· Left
+462	/ Right
+463	Weapons & Items
+464	Equip Melee Knife
+465	Cycle Throwable
+466	Left Alt
+467	Right Alt
+468	Left Win
+469	Right Win
+470	Numpad +
+471	Numpad -
+472	Numpad *
+473	Numpad /
+474	Numpad .
+475	Numpad Enter
+476	Equip & Customize
+477	Deploying…
+478	Fuel Tank Explosion
+479	Fixed Deploy:
+480	Switch: Marker
+481	Up/Down ·
+482	Kaldash Village
+483	Vertical Recoil
+484	Horizontal Recoil
+485	Crouch/Slide
+486	Lethal Equipment
+487	Tactical Equipment
+488	Tactical Map
+489	Support Wheel
+490	Local Commands
+491	· Best
+492	3 Lanes
+493	AI Strength
+494	Strategic Support:
+495	Ally AI
+496	Enemy AI
+497	Connect to This Address
+498	Connecting…
+499	Connect to Server
+500	Connection Failed:
+501	Melee Knife [
+502	Head Damage Reduction
+503	Torso Damage Reduction
+504	Currently in Use
+505	Select Body Armor
+506	Do Not Disturb Mode
+507	Mouse Sensitivity
+508	Current Voice:
+509	Custom Keybinds
+510	(Spare Key)
+511	Press Any Key…
+512	Load Checkpoint
+513	Back to Main Menu
+514	, operation begins
+515	AI Players
+516	AI
+517	/
+518	Connection Closed
+519	Connection Canceled
+520	Multiplayer Error:
+521	Connection Lost
+522	Gravity Restored
+523	Ammo Refilled
+524	Attachment Incompatible
+525	Ability Not Found
+526	Loadout & Gunsmith
+527	Call Helicopter
+528	Birdcage Flash Hider
+529	Four-Prong Flash Hider
+530	Dual-Chamber Compensator
+531	Extended Full Choke
+532	Short Vertical Grip
+533	Angled Foregrip
+534	Standard Bipod
+535	Quick-Detach Sling Ring
+536	Long Gun Tactical Light
+537	Visible Laser
+538	Hollow-Point Expanding Ammo
+539	No Throwables
