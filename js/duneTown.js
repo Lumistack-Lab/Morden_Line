@@ -11,6 +11,7 @@ function house(w, x, z, width, depth, h, i) {
   const entry = i % 2 ? 1.8 : -1.8;
   const face = z - side * depth / 2, rear = z + side * depth / 2;
   const mat = walls[i % walls.length];
+  (w.dyers??=[]).push({x,h,width,entry,face,side,i});
   w.building(x, z, width, depth, h, {
     mat, doors: { [front]: [entry], [back]: [-entry], [i % 2 ? 'e' : 'w']: [0] },
     doorWidth: 1.9, windows: { [front]: [-entry], [back]: [entry] },

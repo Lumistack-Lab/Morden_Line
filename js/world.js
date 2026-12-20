@@ -1,3 +1,4 @@
+import { localLandmarks } from './localLandmarks.js';
 import { surfaceTier } from './surfaceTiers.js';
 import { setHorizon, updateSkyline } from './horizon.js';
 import { qualityOf } from './quality.js';
@@ -91,7 +92,7 @@ export class World {
       g.translate(cx, y0 + h / 2, cz);
       // Align the courses and formwork across adjacent cutouts instead of
       // restarting the entire pattern at every door, sill, stair or floor slab.
-      if (!opt.rotY && /^(brick|plaster|concrete|tiles|sidewalk)/.test(matName)) {
+      if (!opt.rotY && (opt.worldUV || /^(brick|plaster|concrete|tiles|sidewalk)/.test(matName))) {
         const scale=opt.texScale||m.userData.texScale||2;
         const {position:p,normal:n,uv}=g.attributes;
         for(let i=0;i<p.count;i++) {
@@ -1069,7 +1070,7 @@ export class World {
   applyLighting(q) {
     if (!this.sun) return;
     if(this.staticReady){
-      surfaceTier(this,q.surface);updateSkyline(this,q);
+      surfaceTier(this,q.surface);updateSkyline(this,q);localLandmarks(this,q);
     }
     this.sun.castShadow=q.id!=='lite';
     const s=this.sun.shadow, sc=s.camera;

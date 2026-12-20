@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.4.1
+# Morden Line · Modern Frontline 1.5.0
+
+**1.5.0** · Tiered refinery pipes, ice and steam, bazaar tilework, textiles and bathhouse ribs. Fixed coplanar surfaces on the airfield, neon streets and campaign grass. Campaign and Domination now display a notice.
 
 English | [简体中文](README.md)
 

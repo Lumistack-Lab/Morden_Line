@@ -1,6 +1,7 @@
 // UI translation dictionary (Simplified Chinese source → English).
 // Generated during localization; add new UI strings here or regenerate from the source.
 export const EN = {
+ "该模式并不是目前主推内容，体验效果可能不佳": "This mode is not a current development priority. The experience may be less polished.",
  "/gamemode creative | spectator | survival　 /god on|off　 /health infinite|normal　 /fly on|off　 /weapon 型号 [1|2]　 /attach 槽位 配件ID|off　 /perk 技能ID　 /kit　 /ammo　 /summon enemy|ally|heli [数量]　 /points 或 /score 数值（+增加、-减少、无符号设定）": "/gamemode creative | spectator | survival　 /god on|off　 /health infinite|normal　 /fly on|off　 /weapon Model [1|2]　 /attach Slot accessoryID|off　 /perk SkillID　 /kit　 /ammo　 /summon enemy|ally|heli [count]　 /points or /score value (+increase, -decrease, no sign set)",
  "这里没有敌人，只有靶子。10 个固定靶与 3 条移动靶轨道分布在 12 至 37 米的距离上，命中靶心可以获得更高分数。靶子被击中后会向前倒下，并在短暂延迟后重新立起，可以反复练习。": "There are no enemies here, only targets. Ten static targets and three moving target lanes are spread across distances of 12 to 37 meters; hitting the bullseye earns higher points. Once hit, a target falls forward and repositions after a short delay, allowing repeated practice.",
  "「切换武器」始终支持鼠标滚轮，这里可额外绑一个键；冲刺和近战各带一个备用键（右 Shift / 鼠标侧键）。同一按键可绑定多个动作，冲突仅提示，不自动交换。": "「Switch weapon」always supports mouse wheel; you can additionally bind one more key; sprint and melee each have a spare key (right Shift / mouse side button). The same key can be bound to multiple actions; conflicts are only prompted, not auto-swapped.",
@@ -41,7 +42,7 @@ export const EN = {
  "战术地图选定一片区域，持续 10 秒；离开范围就能避开后续伤害": "Select area on tactical map; lasts 10 sec; leave range to avoid follow-up damage.",
  "敌方 AI 90 血、降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI 90 health, two-tier down · Enemy explosions halved · Flash brief flash",
  "frp-rib.com:25822（留空使用当前网页服务器）": "frp-rib.com:25822 (leave blank to use current web server)",
- "现代战线 · MODERN FRONTLINE 1.4.1": "Modern Frontline 1.4.1",
+ "现代战线 · MODERN FRONTLINE 1.5.0": "Modern Frontline 1.5.0",
  "战术装备上限 +2，且每次击杀额外补充 1 个闪光/烟雾。": "+2 tactical equipment cap; each kill also restores 1 flash/smoke.",
  "推荐 4–5 人 · 交错堆场、七处穿箱通路和三座高架栈桥": "Recommended for 4–5 players · Interlocked container yards, seven through-container routes and three elevated catwalks",
  "按住左键 0.85 秒 · 提前松开取消 · Esc 退出": "Hold left mouse button for 0.85 seconds; release early to cancel. Press Esc to exit.",
@@ -161,7 +162,7 @@ export const EN = {
  "带夜视仪支架、配重包与通讯天线": "With night vision mount, weight package, and comms antenna",
  "只保护躯干要害，没有背包与护肩": "Only protects torso vital areas; no backpack or shoulder armor",
  "左键点击地图：放置全局可见标记": "Left-click map: place globally visible marker",
- "现代战线 v1.4.1 ·": "Modern Frontline v1.4.1 ·",
+ "现代战线 v1.5.0 ·": "Modern Frontline v1.5.0 ·",
  "还没有房间 · 在右侧创建一个": "No rooms yet · Create one on the right",
  "前线收到。保持警戒，准备行动。": "Front line received. Stay vigilant and prepare for action.",
  "确定要重置所有配装与经验值吗？": "Are you sure you want to reset all loadouts and experience values?",
@@ -2175,10 +2176,10 @@ export const EN_PATTERNS = [
  },
  {
   "parts": [
-   "现代战线 v1.4.1 · ",
+   "现代战线 v1.5.0 · ",
    " 单机指令"
   ],
-  "en": "Modern Frontline v1.4.1 · {0} Sandbox Commands"
+  "en": "Modern Frontline v1.5.0 · {0} Sandbox Commands"
  },
  {
   "parts": [

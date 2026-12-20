@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.4.1
+# Morden Line · Modern Frontline 1.5.0
+
+**1.5.0** · 寒霜炼厂新增积雪、冰锥、管线和烟囱蒸汽；边狱小镇新增釉砖、染坊街饰、陶器和浴场铜肋。场景装饰随画质切换。修复边境机场路面、霓虹路口和战役草地的重叠面。战役与占领入口增加体验提示。
 
 [English](README.en.md) | 简体中文
 

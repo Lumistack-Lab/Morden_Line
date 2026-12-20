@@ -3,6 +3,7 @@ import { freightYard } from './freightYard.js';
 // 地图定义
 import * as THREE from 'three';
 import { mulberry32 } from './util.js';
+import { pave } from './pavement.js';
 import { duneTown } from './duneTown.js';
 import { ladder, zip, lift, room, fixture, clearScenery } from './mapKit.js';
 
@@ -98,9 +99,12 @@ export const MAPS = {
       // 人行道
       const sw = (x, z, sx, sz) => w.box(x, 0, z, sx, 0.15, sz, 'sidewalk');
       sw(-28, -8, 44, 3); sw(28, -8, 44, 3); sw(-28, 8, 44, 3); sw(28, 8, 44, 3);
-      sw(-8, -28, 3, 38); sw(8, -28, 3, 38); sw(-8, 28, 3, 38); sw(8, 28, 3, 38);
+      for(const x of [-8,8])for(const s of [-1,1]){
+        w.box(x,0,s*28,3,.15,38,'sidewalk',{visible:false});
+        w.box(x,0,s*28.25,3,.15,37.5,'sidewalk',{collide:false});
+      }
       // 车道线
-      for (let i = -48; i < 48; i += 6) { w.box(i, 0.005, 0, 3, 0.01, 0.15, 'yellowPaint', { collide: false }); w.box(0, 0.005, i, 0.15, 0.01, 3, 'yellowPaint', { collide: false }); }
+      for (let i = -48; i < 48; i += 6) { w.box(i, 0.005, 0, 3, 0.01, 0.15, 'yellowPaint', { collide: false }); pave(w,[-.075,i-1.5,.075,i+1.5],.005,.01,'yellowPaint',[[-1.5,-.075,1.5,.075]]); }
       for (let i = -4; i <= 4; i += 1.2) { w.box(i, 0.005, -11.5, 0.6, 0.01, 3, 'whitePaint', { collide: false }); }
       const highrise = (x, z, width, depth, floors, wall, side, axis) => {
         const h = floors * 3.3, y = h + 0.3, left = x - width / 2, right = x + width / 2;
@@ -213,7 +217,7 @@ export const MAPS = {
       w.box(-85, 0, -38, 122, 0.04, 44, 'concrete', { collide: false });
       w.box(137, 0, 44, 88, 0.023, 82, 'concrete', { collide: false });
       // 跑道中线与端头标线
-      for (let x = -155; x <= 140; x += 20) w.box(x, 0.05, 10, 10, 0.01, 0.7, 'whitePaint', { collide: false });
+      for (let x = -155; x <= 140; x += 20) pave(w,[x-5,9.65,x+5,10.35],.05,.01,'whitePaint',[[-160.5,9.4,-155.5,10.6]]);
       for (const ex of [-158, 147]) {
         for (let i = -3; i <= 3; i++) w.box(ex, 0.05, 10 + i * 3.2, 5, 0.01, 1.2, 'whitePaint', { collide: false });
       }
@@ -334,8 +338,9 @@ export const MAPS = {
       w.sandbags(96, -94, 4, 0); w.sandbags(104, -94, 4, 0);
 
       // ---------- 北侧兵营与车库 ----------
-      w.box(-95, 0, -105, 9, 0.02, 64, 'asphalt', { collide: false });
-      w.box(-70, 0, -122, 60, 0.02, 9, 'asphalt', { collide: false });
+      const cross=[-100,-126.5,-40,-117.5];
+      pave(w,[-99.5,-137,-90.5,-73],0,.02,'asphalt',[cross]);
+      pave(w,cross,0,.02,'asphalt',[]);
       w.building(-118, -138, 30, 13, 6, { mat: 'plaster', roofMat: 'concreteDark', doors: { e: [-3, 3], s: [0] }, windows: { s: [-8, 8], n: [-8, 8] }, parapet: true, floor: 'tiles' });
       w.building(-76, -138, 22, 12, 5.2, { mat: 'brick', doors: { w: [0], s: [-4] }, windows: { s: [4], n: [-4, 4] }, parapet: true, floor: 'tiles' });
       w.building(-40, -150, 20, 14, 5, { mat: 'metal', roofMat: 'metalRoof', doors: { s: [0] }, windows: { s: [-6, 6] }, floor: 'concrete' });
@@ -359,7 +364,8 @@ export const MAPS = {
       w.crateStack(112, -138);
 
       // ---------- 南侧仓储区 ----------
-      w.box(-50, 0, 160, 74, 0.03, 42, 'asphalt', { collide: false });
+      // Leave the 0.03 m interior slab to building() (0.15 m inset).
+      pave(w,[-87,139,-13,181],0,.03,'asphalt',[[-71.85,160.15,-28.15,175.85]]);
       w.box(10, 0, 141, 9, 0.02, 24, 'dirt', { collide: false });
       w.building(-50, 168, 44, 16, 7, { mat: 'containerGray', roofMat: 'metalRoof', doors: { n: [-8, 8] }, windows: { n: [-16, 16] }, floor: 'concrete' });
       w.building(52, 162, 22, 16, 5, { mat: 'brick', doors: { n: [0] }, windows: { n: [-6, 6] }, parapet: true, floor: 'tiles' });
@@ -557,7 +563,12 @@ export const MAPS = {
       // 土路
       w.box(0, 0, 0, 196, 0.02, 7, 'sand', { collide: false, texScale: 6 });
       // 草地斑块
-      for (let i = 0; i < 14; i++) w.box(-95 + r() * 190, 0.005, -90 + r() * 180, 8 + r() * 14, 0.01, 8 + r() * 14, 'grass', { collide: false });
+      const lawns=[];
+      for(let i=0;i<14;i++){
+        const x=-95+r()*190,z=-90+r()*180,a=4+r()*7,b=4+r()*7;
+        const rect=[x-a,z-b,x+a,z+b];
+        pave(w,rect,.005,.01,'grass',lawns);lawns.push(rect);
+      }
       // ---- 着陆区 ----
       for (let i = 0; i < 14; i++) { const x = -95 + r() * 45, z = (r() < 0.5 ? -1 : 1) * (8 + r() * 30); w.rock(x, z, 0.8 + r() * 1.5, 'rock'); }
       for (let i = 0; i < 26; i++) { const x = -95 + r() * 190, z = (r() < 0.5 ? -1 : 1) * (26 + r() * 60); if (Math.abs(x - 65) < 30 && Math.abs(z) < 32) continue; w.tree(x, z, 0.9 + r() * 0.5, r() < 0.5 ? 'pine' : 'broad'); }

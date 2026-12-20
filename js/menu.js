@@ -18,6 +18,7 @@ import { damp, fmtTime } from './util.js';
 import { buildNetCfg } from './netmatch.js';
 import { BIND_ACTIONS, BIND_GROUPS, bindLabel, keyName } from './keybinds.js';
 
+const modeNotice = mode => `<div class="modeNotice" role="status" ${mode==='dom'||mode==='campaign'?'':'hidden'} style="margin:6px 0;color:#ffcc82;font-size:13px;line-height:1.5">该模式并不是目前主推内容，体验效果可能不佳</div>`;
 const NET_MODE_NAMES = { tdm: '团队死斗', dom: '占领', ffa: '自由混战' };
 
 const DIFF_NAMES = ['新兵', '正规军', '老兵'];
@@ -382,7 +383,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.4.1 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.5.0 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r, '[data-a]', el => {
       const a = el.dataset.a;
@@ -403,7 +404,7 @@ export class Menu {
     const r = this.render(`
       <div class="brief">
         <div class="op">行动代号</div>
-        <h1>午夜清道夫</h1>
+        <h1>午夜清道夫</h1>${modeNotice('campaign')}
         <p>卡尔达什边境，当地时间凌晨 02:40。情报确认，军火走私网络头目 <b style="color:#fff">「铁蝎」萨米尔</b> 今夜藏身于边境村落深处的一座武装大院中。他掌握着一批失踪的便携式防空导弹的下落。</p>
         <p>你将与 <b style="color:#fff">布雷克上尉</b> 和狙击手 <b style="color:#fff">渡鸦</b> 一同夜间渗透：拔除外围前哨，穿越村庄，突入大院，击毙目标并夺取情报，随后在敌人的反扑中坚守直至撤离。</p>
         <div class="meta"><div>地点<b>卡尔达什边境</b></div><div>时间<b>02:40 夜间</b></div><div>小队<b>3 人</b></div><div>最佳用时<b>${best ? fmtTime(best) : '—'}</b></div></div>
@@ -463,6 +464,7 @@ export class Menu {
           <div class="lobby-col">
             <div style="font-size:12px;color:#888;letter-spacing:3px">游戏模式</div>
             <div class="modes">${MP_MODES.map(m => `<div class="mode ${m.id === L.mode ? 'sel' : ''}" data-m="${m.id}"><b>${m.name}</b><span>${m.desc}</span></div>`).join('')}</div>
+            ${modeNotice(L.mode)}
             <div style="font-size:12px;color:#888;letter-spacing:3px;margin-top:10px">地图</div>
             <div class="maps">${MP_MAPS.map(m => `<div class="mapc ${m.id === L.map ? 'sel' : ''}" data-map="${m.id}"><div class="mapart">${MAP_ART[m.id] || ''}</div><div class="mapinfo"><b>${m.name}</b><span>${m.style} — ${m.desc}</span></div></div>`).join('')}</div>
           </div>
@@ -488,6 +490,7 @@ export class Menu {
         </div>
       </div>`, 'solid', 'lobby');
     const upd = () => {
+      r.querySelector('.modeNotice').hidden = L.mode !== 'dom';
       r.querySelector('#limitTxt').textContent = '\u4ec5\u5728\u5bf9\u5c40\u65f6\u95f4\u7ed3\u675f\u65f6\u7ed3\u7b97\u80dc\u8d1f';
       r.querySelectorAll('.tm-only').forEach(e => e.style.opacity = L.mode === 'ffa' ? 0.3 : 1);
       const allies = r.querySelector('.lobby-num[data-k=allies]');
@@ -667,7 +670,7 @@ export class Menu {
           <div style="flex:1;min-width:340px;background:#0d1013;border:1px solid #23282e;border-radius:8px;padding:18px;max-height:calc(100vh - 290px);overflow-y:auto">
             <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:10px">创建房间</div>
             <div style="display:flex;gap:8px;margin-bottom:10px"><input id="netRName" placeholder="房间名称（留空自动命名）" maxlength="16" style="flex:1;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:8px 12px;font-size:14px;outline:none"></div>
-            ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}
+            ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}${modeNotice(S.mode)}
             ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
             <div style="font-size:12px;color:#bbb;margin:8px 0">素材拍摄模式 · ${filmInfo}</div>${this.netCfgSeg('filming',[[0,'关闭'],[1,'开启']],+!!S.filming)}
             ${this.netCfgNum('time', 0, 2147483647, S.time ?? 10, '对局时间', '分钟')}
@@ -688,7 +691,7 @@ export class Menu {
         lastSig = sig;
         listEl.innerHTML = list.length ? list.map(rm => `
           <div class="netroom ${rm.playing ? 'playing' : ''}" data-id="${rm.id}">
-            <div style="flex:1"><b>${esc(rm.name)}</b><span style="color:#888;font-size:12px;margin-left:8px">${NET_MODE_NAMES[rm.cfg?.mode] || '对局'} · ${(MP_MAPS.find(m => m.id === rm.cfg?.map) || {}).name || ''} · ${rm.playing ? '进行中' : '等待中'}</span></div>
+            <div style="flex:1"><b>${esc(rm.name)}</b><span style="color:#888;font-size:12px;margin-left:8px">${NET_MODE_NAMES[rm.cfg?.mode] || '对局'} · ${(MP_MAPS.find(m => m.id === rm.cfg?.map) || {}).name || ''} · ${rm.playing ? '进行中' : '等待中'}</span>${rm.cfg?.mode==='dom'?modeNotice('dom'):''}</div>
             <div style="color:#aaa;font-size:13px;display:flex;align-items:center">${rm.n} 人 ${rm.playing ? '<span class="btn small ghost" style="margin-left:8px;pointer-events:none;opacity:.45">进行中</span>' : '<button class="btn small" style="margin-left:8px">加入</button>'}</div>
           </div>`).join('') : '<div style="color:#666;padding:20px 0;font-size:14px">还没有房间 · 在右侧创建一个</div>';
         listEl.querySelectorAll('.netroom').forEach(rv => rv.addEventListener('click', e => {
@@ -702,6 +705,7 @@ export class Menu {
       paint([]);
       r.querySelectorAll('.segnet').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
         S[sg.dataset.k] = isNaN(+d.dataset.v) ? d.dataset.v : +d.dataset.v;
+        if (sg.dataset.k==='mode') r.querySelector('.segnet[data-k=mode] + .modeNotice').hidden=S.mode!=='dom';
         if (sg.dataset.k==='diff') r.querySelector('.ai-help').textContent=aiHelp(S.diff);
         sg.querySelectorAll('div').forEach(x => x.classList.toggle('sel', x === d));
       })));
@@ -771,7 +775,7 @@ export class Menu {
           <div style="flex:1;min-width:330px;background:#0d1013;border:1px solid #23282e;border-radius:8px;padding:18px;max-height:calc(100vh - 290px);overflow-y:auto">
             <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:10px">对局设置${host ? '' : '（由房主控制）'}</div>
             ${host ? `
-              ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}
+              ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}${modeNotice(S.mode)}
               ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
               <div style="font-size:12px;color:#bbb;margin:8px 0">素材拍摄模式 · ${filmInfo}</div>${this.netCfgSeg('filming',[[0,'关闭'],[1,'开启']],+!!S.filming)}
             ${this.netCfgNum('time', 0, 2147483647, S.time ?? 10, '对局时间', '分钟')}
@@ -779,7 +783,7 @@ export class Menu {
               <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
               ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
               <div style="color:#888;font-size:12px;margin:6px 0">AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 自由混战 25 杀 · 占领 200 分</div>` : `
-              <div style="font-size:14px;color:#ccc;line-height:2">${NET_MODE_NAMES[cfgText.mode]}${room.cfg?.filming?' · 素材拍摄模式<br>'+filmInfo:''}<br>${(MP_MAPS.find(m => m.id === cfgText.map) || {}).name || cfgText.map}<br>${cfgText.time} 分钟${cfgText.mode === 'ffa' && cfgText.ai ? ` · AI ${cfgText.ai}（${aiLevelName(cfgText.diff)}）` : ''}</div>`}
+              <div style="font-size:14px;color:#ccc;line-height:2">${NET_MODE_NAMES[cfgText.mode]}${modeNotice(cfgText.mode)}${room.cfg?.filming?' · 素材拍摄模式<br>'+filmInfo:''}<br>${(MP_MAPS.find(m => m.id === cfgText.map) || {}).name || cfgText.map}<br>${cfgText.time} 分钟${cfgText.mode === 'ffa' && cfgText.ai ? ` · AI ${cfgText.ai}（${aiLevelName(cfgText.diff)}）` : ''}</div>`}
           </div>
         </div>
         <div id="netMsg" class="netmsg"></div>
@@ -792,6 +796,7 @@ export class Menu {
       };
       r.querySelectorAll('.segnet').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
         S[sg.dataset.k] = isNaN(+d.dataset.v) ? d.dataset.v : +d.dataset.v;
+        if (sg.dataset.k==='mode') r.querySelector('.segnet[data-k=mode] + .modeNotice').hidden=S.mode!=='dom';
         if (sg.dataset.k==='diff') r.querySelector('.ai-help').textContent=aiHelp(S.diff);
         sg.querySelectorAll('div').forEach(x=>x.classList.toggle('sel',x===d));
         pushCfg();
