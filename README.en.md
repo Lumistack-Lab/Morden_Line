@@ -1,4 +1,4 @@
-# Morden Line · Modern Frontline 1.2.16
+# Morden Line · Modern Frontline 1.3.1
 
 English | [简体中文](README.md)
 
@@ -14,7 +14,7 @@ The repository is named **Morden Line**; the game is titled 现代战线 (Modern
 - **Chinese / English UI**: switch between 中文 and English in **Settings → Language**; the first launch follows the browser language.
 - **Single-player**: seven-stage night-infiltration campaign (stealth, checkpoints, three difficulties, squad support and best-time records) and a standalone shooting range.
 - **Multiplayer**: Team Deathmatch, Domination and Free-for-All; player count and match duration can be set freely.
-- **Gunsmith**: 9 weapon classes, 108 weapons, 200 attachments (up to five per weapon), 7 camos and 5 knife styles × 6 finishes, with trial fitting, weight and slot rules.
+- **Gunsmith**: 9 weapon classes, 108 weapons, 200 attachments (subject to slot and compatibility rules), 7 camos and 5 knife styles × 6 finishes, with trial fitting, weight and slot rules.
 - **Tactical systems**: helmets and body armor, 15 perks, 8 killstreaks, lethal and tactical equipment, two-layer deployment, night vision, thermal optics and custom keybinds.
 - **Maps and destruction**: five multiplayer maps — Dune Town, Frost Refinery, Neon City, Freight Yard and Border Airport; vehicles, oil drums and fuel tanks take progressive damage and chain-detonate.
 - **LAN multiplayer**: a zero-dependency Node.js room server for up to 16 humans, with chat, voice, host migration and hot-update notices.
@@ -23,6 +23,8 @@ The repository is named **Morden Line**; the game is titled 现代战线 (Modern
 ## Quick Start
 
 Game modules must be served over HTTP; opening `index.html` directly will not work.
+
+For the offline Windows x64 ZIP or MSI, see [START.txt](START.txt). The source archive does not include Node.js.
 
 On Windows, double-click `launch.cmd`. If Node.js 18+ is missing, the launcher prompts and downloads the official LTS runtime into `runtime/node/`, then starts the server and opens the browser. Keep the command window open while playing.
 

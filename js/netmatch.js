@@ -71,14 +71,30 @@ export class NetMatch extends MPMatch {
     for (const k of ['p', 'stationShot', 'notice', 'area', 'shot', 'nade', 'hit', 'kill', 'drop', 'spawn', 'uav', 'cluster', 'heli', 'helidown', 'sentry', 'tank', 'ping', 'end', 'err', 'lobby', 'closed'])
       this.unsub.push(this.net.on(k, m => this.handle(k, m)));
     // 房主生成自由混战 AI（真身），其余端等状态包建镜像
-    if (this.isHost && this.botCfg.length) {
-      for (const b of this.botCfg) {
-        const bot = this.addBot(b.t, b.n, b.s, b.d);
-        bot.netCid = b.c;   // 让击杀路径能找回它的网络身份
-        this.aiBots.push({ c: b.c, bot });
+    if (this.isHost) this.takeBotControl();
+  }
+  takeBotControl() {
+    for (const b of this.botCfg) {
+      if (this.aiBots.some(a=>a.c===b.c)) continue;
+      const old=this.players.get(b.c);
+      if (old) {
+        this.game.entities=this.game.entities.filter(e=>e!==old);
+        this.game.bots=this.game.bots.filter(e=>e!==old);
+        this.players.delete(b.c);old.dispose();
       }
-      this.sendBotState();
+      const bot=this.addBot(b.t,b.n,b.s,b.d,old?.weaponId);
+      bot.netCid=b.c;
+      if (old?.hasState) {
+        bot.pos.copy(old.tPos);bot.model.root.position.copy(bot.pos);bot.yaw=old.tYaw;
+        bot.kills=old.kills;bot.deaths=old.deaths;bot.score=old.score;bot.hp=old.hp;
+        if (!old.alive) {
+          bot.alive=false;bot.anim.dead=true;bot.deadTime=this.game.time;
+          this.respawns.push({e:bot,t:4});
+        }
+      }
+      this.aiBots.push({c:b.c,bot});
     }
+    this.sendBotState();
   }
   initFlags() {
     // 与 MPMatch 一致：占用开始时由 update 计算
@@ -102,6 +118,16 @@ export class NetMatch extends MPMatch {
   }
   on_lobby(m) {
     const game = this.game;
+    // The relay elects a new host; update both simulation and damage routing.
+    const next=m.players.find(p=>p.h)?.c;
+    if (next!=null && next!==this.hostCid) {
+      this.hostCid=next;this.isHost=next===this.myCid;
+      if (this.isHost && !this.over) this.takeBotControl();
+      else for (const b of this.botCfg) {
+        const mirror=this.players.get(b.c);
+        if (mirror) mirror.hitTo=next;
+      }
+    }
     const seen = this._seen || new Set();
     for (const p of m.players) {
       if (p.c !== this.myCid && !seen.has(p.c)) game.hud.popup(`${p.n} 加入了房间`, '#9cf');

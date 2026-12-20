@@ -14,7 +14,8 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.argv[2] || process.env.PORT || 8080);
+const requestedPort = Number(process.argv[2] || process.env.PORT || 8080);
+const PORT = Number.isInteger(requestedPort) && requestedPort >= 0 && requestedPort <= 65535 ? requestedPort : 8080;
 const MAX_MSG = 256 * 1024;
 
 const MIME = {
@@ -407,6 +408,7 @@ console.log('==========================================');
       const browser = spawn('cmd.exe', ['/d', '/c', 'start', '', url], {
         detached: true, stdio: 'ignore', windowsHide: true,
       });
+      browser.on('error', () => console.warn('无法自动打开浏览器，请手动访问 ' + url));
       browser.unref();
     } catch (error) {
       console.error('无法自动打开浏览器，请手动访问 ' + url + '：' + error.message);
@@ -422,7 +424,7 @@ function listenOnAvailablePort(port) {
   };
   const onError = err => {
     server.removeListener('listening', onListening);
-    if (err.code === 'EADDRINUSE' && port < Math.min(65535,PORT + 20)) {
+    if (['EADDRINUSE','EACCES'].includes(err.code) && port < Math.min(65535,PORT + 20)) {
       listenOnAvailablePort(port + 1);
       return;
     }

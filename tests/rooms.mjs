@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {createServer,createConnection} from 'node:net';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-const dir=fileURLToPath(new URL('../',import.meta.url));
+const dir=process.env.MF_TEST_GAME||fileURLToPath(new URL('../',import.meta.url));
 const tmp=mkdtempSync(join(tmpdir(),'mf-rooms-')),children=[];
 async function launch(id){
  const s=spawn(process.execPath,['server.mjs','0'],{cwd:dir,env:{...process.env,MF_SAVE_DIR:join(tmp,id),MF_BIND_LOCAL:'1',MF_OPEN_BROWSER:'0'},stdio:['ignore','pipe','inherit']});
@@ -70,5 +70,20 @@ let browser,relay;try {
  await host.evaluate(()=>{game.player.ws.switchTo(0);game.mode.sendState()});
  await guest.waitForFunction(id=>game.mode.players.get(id)?.model.gun.visible && !game.mode.players.get(id)?.bladeId,serial,{timeout:6000});
  console.log('remote draw and stow matched');
+ // Host browser leaves but the relay stays online: the survivor must simulate FFA bots.
+ await guest.waitForFunction(()=>game.mode.players.has(game.mode.botCfg[0].c));
+ const botId=await guest.evaluate(()=>game.mode.botCfg[0].c);
+ await host.close();await guest.waitForFunction(()=>game.net.isHost&&game.net.room.players.length===1);
+ const takeover=await guest.evaluate(id=>{
+   const m=game.mode,b=m.aiBots.find(a=>a.c===id)?.bot;
+   return [m.hostCid===game.net.cid,m.isHost,m.players.has(id),m.aiBots.length,!!b&&game.entities.includes(b)];
+ },botId);
+ assert.deepEqual(takeover,[true,true,false,1,true]);
+ const active=await guest.evaluate(()=>{
+   const g=game,b=g.mode.aiBots[0].bot,update=b.update.bind(b);let ticks=0;
+   b.update=dt=>{ticks++;update(dt)};g.paused=false;g.menu.hide();
+   for(let i=0;i<6;i++){g._pendingFrameDt=.05;g.frame()}
+   return ticks;
+ });assert.ok(active>=6);console.log('FFA host migration',takeover);
  assert.deepEqual(errors,[]);
 } finally {await browser?.close();relay?.close();for(const s of children)s.kill();rmSync(tmp,{recursive:true,force:true,maxRetries:3});}

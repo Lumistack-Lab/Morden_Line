@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>现代战线 · MODERN FRONTLINE 1.3.0</title>
+<title>现代战线 · MODERN FRONTLINE 1.3.1</title>
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
 { "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }
@@ -90,6 +90,17 @@
 
 <div id="clickToPlay" class="hidden"><div>点击屏幕继续</div></div>
 
-<script type="module" src="js/main.js"></script>
+<script>
+// A file URL cannot load the ES modules. Explain before attempting imports.
+const bootText = document.getElementById('loadText');
+if (location.protocol === 'file:') {
+  bootText.textContent = '请完整解压后双击 launch.cmd，不要直接打开网页。 Extract the entire ZIP, then run launch.cmd. For source builds: node server.mjs';
+} else {
+  import('./js/main.js').catch(error => {
+    console.error(error);
+    bootText.textContent = '加载失败，请完整解压并使用新版 Edge 或 Chrome。 Extract all files and use an updated browser. ' + error.message;
+  });
+}
+</script>
 </body>
 </html>

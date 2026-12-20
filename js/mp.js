@@ -101,13 +101,13 @@ export class MPMatch {
     const easy=this.cfg.filming && team!==this.game.player?.team;
     return {difficulty:Math.max(0,this.botDiff(level)-(easy?2:0)),hp:easy?90:100};
   }
-  addBot(team, name, style, diff) {
+  addBot(team, name, style, diff, previousWeapon) {
     const game = this.game;
     const close = ['smg','ar','assault','rifle'], far = ['sniper','marksman','battle'];
     const preferred = {dune:close,frost:far,neon:close,yard:['shotgun','pistol','smg'],airfield:far}[this.cfg.map] || close;
     const all = Object.keys(WEAPONS).filter(id=>WEAPONS[id].type!=='launcher');
     const pool = all.filter(id=>preferred.includes(WEAPONS[id].type));
-    const wid = pick(pool.length && Math.random()<0.83 ? pool : BOT_WEAPONS);
+    const wid = Object.hasOwn(WEAPONS,previousWeapon) ? previousWeapon : pick(pool.length && Math.random()<0.83 ? pool : BOT_WEAPONS);
     const sp = this.spawnPoint(team);
     const bot = new Bot(game, { team, name, style: 'enemy', weaponId: wid, att: randomAtt(wid), ...this.botProfile(team,diff), pos: sp.pos, yaw: sp.yaw, role: 'mp', tag: team === 'A' && !this.ffa, tagColor: '#6cf', camo: 'none' });
     game.addBot(bot);

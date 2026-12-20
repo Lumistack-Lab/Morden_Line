@@ -1193,4 +1193,9 @@ function buildName(id) { return WEAPONS[id] ? WEAPONS[id].name : id; }
 await store.init();
 const game = new Game();
 window.game = game;
-game.init().catch(e => { console.error(e); document.getElementById('loadText').textContent = '初始化失败：' + e.message; });
+game.init().catch(e => {
+  console.error(e);
+  document.getElementById('loadText').textContent = /webgl|context/i.test(e.message)
+    ? '需要 WebGL 2。请在 Edge / Chrome 开启硬件加速，更新显卡驱动后重启浏览器。 WebGL 2 required: enable hardware acceleration and update graphics drivers.'
+    : '初始化失败 / Startup failed: ' + e.message;
+});
