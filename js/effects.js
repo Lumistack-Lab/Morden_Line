@@ -289,42 +289,31 @@ export class Effects {
     if(kind==='rain'){this.weather=rain(this.scene,this.game.world,q.id);return;}
     const N=Math.ceil(Math.sqrt(q.snow/12400)*(kind==='snow'?4000:800)), R=30;
     {
-      // 雪/尘改为着色器内循环，零逐帧缓冲上传与 JS 粒子更新
+      // 雪/尘在顶点着色器内循环，保留原 PointsMaterial 的采样、尺寸、色调与雾效
       const pos = new Float32Array(N * 3), phase = new Float32Array(N);
       for (let i = 0; i < N; i++) {
         pos[i * 3] = rand(-R, R); pos[i * 3 + 1] = rand(0, 20); pos[i * 3 + 2] = rand(-R, R);
-        phase[i] = Math.random();
+        phase[i] = i;
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('phase', new THREE.BufferAttribute(phase, 1));
       const snow = kind === 'snow';
-      const m = new THREE.ShaderMaterial({
-        uniforms: {
-          map: { value: this.texSoft }, tint: { value: new THREE.Color(snow ? 0xffffff : 0xd8c09a) },
-          opacity: { value: snow ? 0.9 : 0.4 }, size: { value: snow ? 0.09 : 0.05 },
-          time: { value: 0 }, speed: { value: snow ? 1.6 : 0.3 }, range: { value: R }, wind: { value: snow ? 1.2 : 0.8 },
-        },
-        vertexShader: `attribute float phase; uniform float time,speed,range,wind,size;
-          void main(){
-            vec3 p=position;
-            p.y=mod(position.y-time*speed*(0.6+phase*0.6)+20.,20.);
-            p.x=mod(position.x+time*(wind+sin(time+phase*37.)*0.6)+range,range*2.)-range;
-            vec4 mv=modelViewMatrix*vec4(p,1.);
-            gl_Position=projectionMatrix*mv;
-            gl_PointSize=size*420./max(0.1,-mv.z);
-          }`,
-        fragmentShader: `uniform sampler2D map; uniform vec3 tint; uniform float opacity;
-          void main(){
-            vec4 t=texture2D(map,gl_PointCoord);
-            gl_FragColor=vec4(tint*t.rgb,t.a*opacity);
-            if(gl_FragColor.a<0.01)discard;
-          }`,
-        transparent: true, depthWrite: false,
-      });
+      const speed = snow ? 1.6 : 0.3, wind = snow ? 1.2 : 0.8;
+      const uTime = { value: 0 };
+      const m = new THREE.PointsMaterial({ map: this.texSoft, size: snow ? 0.09 : 0.05, color: snow ? 0xffffff : 0xd8c09a, transparent: true, opacity: snow ? 0.9 : 0.4, depthWrite: false, sizeAttenuation: true });
+      m.onBeforeCompile = shader => {
+        shader.uniforms.uTime = uTime;
+        shader.uniforms.uWind = { value: wind };
+        shader.uniforms.uRange = { value: R };
+        shader.vertexShader = 'attribute float phase;\nuniform float uTime,uWind,uRange;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+          `#include <begin_vertex>
+          transformed.y = mod(transformed.y - uTime * ${speed.toFixed(2)} * (0.6 + mod(phase, 5.0) * 0.15) + 20.0, 20.0);
+          transformed.x = mod(transformed.x + uTime * uWind + 0.5 * (cos(phase) - cos(uTime + phase)) + uRange, 2.0 * uRange) - uRange;`);
+      };
       const obj = new THREE.Points(g, m); obj.frustumCulled = false;
       this.scene.add(obj);
-      this.weather = { kind, obj, pos, N, R, speed: snow ? 1.6 : 0.3, mat: m, t: 0 };
+      this.weather = { kind, obj, pos, N, R, speed, mat: m, t: 0, uTime };
     }
   }
   update(dt, camPos) {
@@ -414,7 +403,7 @@ export class Effects {
     if (W && camPos) {
       if(W.step){W.step(dt,camPos);return;}
       W.obj.position.set(camPos.x, 0, camPos.z);
-      if (W.mat) { W.t += dt; W.mat.uniforms.time.value = W.t; return; }
+      if (W.uTime) { W.t += dt; W.uTime.value = W.t; return; }
       const p = W.pos, R = W.R;
       {
         const tt = performance.now() * 0.001;
