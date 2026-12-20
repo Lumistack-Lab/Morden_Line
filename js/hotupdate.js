@@ -62,7 +62,7 @@ export function startHotUpdate(game) {
   };
 
   // 联机时还能顺带收到服务器主动广播的版本变化，反应更快
-  if (game.net) game.net.on('build', b => see(b));
+  if (game.net) game.net.on('build', b => { if (!game.net.address) see(b); });
 
   check();
   timer = setInterval(check, POLL_MS);

@@ -66,7 +66,7 @@ export function setHorizon(w) {
   const id=w.def.id, half=w.half, q=qualityOf(w.game.settings.quality),rng=mulberry32(w.def.seed+402);
   const radius=half*Math.SQRT2+75, height=radius*Math.PI/2;
   const map=paintSkyline(id,w.def.seed,Math.min(w.game.renderer.capabilities.maxTextureSize,q.texture>=512?4096:2048));
-  const backdrop=new THREE.MeshBasicMaterial({map,side:THREE.BackSide,alphaTest:.32,fog:false,depthWrite:true,color:id==='neon'?0xc1cae0:0xf0f0f0});
+  const backdrop=new THREE.MeshBasicMaterial({map,side:THREE.BackSide,alphaTest:.32,fog:id==='frost',depthWrite:true,color:id==='neon'?0xc1cae0:0xf0f0f0});
   const ring=w.mesh(new THREE.CylinderGeometry(radius,radius,height,128,1,true),backdrop,0,height*.31,0,{cast:false});
   ring.receiveShadow=false;ring.userData.keep=true;ring.renderOrder=1;
   w.ownedArt.push(map,backdrop);

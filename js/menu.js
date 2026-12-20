@@ -347,9 +347,9 @@ export class Menu {
         <div class="menu-title">现代战线</div>
         <div class="menu-sub">MODERN FRONTLINE</div>
         <div class="mbtn" data-a="campaign"><div class="ico">◈</div><div><div class="mt">战役</div><div class="md">行动代号：午夜清道夫 ${best ? '· 最佳 ' + fmtTime(best) : ''}</div></div></div>
-        <div class="mbtn" data-a="mp"><div class="ico">⚔</div><div><div class="mt">多人对战</div><div class="md">团队死斗 · 占领 · 自由混战（对战AI）</div></div></div>
+        <div class="mbtn" data-a="mp"><div class="ico">⚔</div><div><div class="mt">多人对战</div><div class="md">团队死斗 · 自由混战 · 占领（对战AI）</div></div></div>
         <div class="mbtn" data-a="range"><div class="ico">◎</div><div><div class="mt">射击训练场</div><div class="md">固定靶 · 移动靶 · 没有敌人 · 熟悉枪械</div></div></div>
-        <div class="mbtn" data-a="net"><div class="ico">⇄</div><div><div class="mt">局域网联机</div><div class="md">和人玩 · 同一局域网 · TDM / 占领 / 自由混战</div></div></div>
+        <div class="mbtn" data-a="net"><div class="ico">⇄</div><div><div class="mt">局域网 / 跨局域网联机</div><div class="md">团队死斗 · 自由混战 · FRP 直连</div></div></div>
         <div class="mbtn" data-a="loadout"><div class="ico">⚙</div><div><div class="mt">武器装备</div><div class="md">自定义配装 · 枪匠 · 技能 · 战略支援</div></div></div>
         <div class="mbtn" data-a="settings"><div class="ico">☰</div><div><div class="mt">设置</div><div class="md">画面 · 操作 · 音频</div></div></div>
       </div>
@@ -357,7 +357,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.2.6 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v1.2.7 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r, '[data-a]', el => {
       const a = el.dataset.a;
@@ -515,30 +515,26 @@ export class Menu {
     this.setCam('lobby');
     const net = this.game.net;
     const hint = `<div class="brief" style="max-height:70vh;overflow-y:auto">
-      <div class="op">LAN</div>
-      <h1>局域网联机</h1>
-      <p>你的配装、枪匠和战略支援设置在联机中同样生效。房主的角色是<b style="color:#fff">开服务器</b>：</p>
-      <div style="background:#0e1114;border:1px solid #2a3138;border-radius:6px;padding:12px 16px;font-family:Consolas,monospace;font-size:14px;color:#8fe06a;line-height:1.8">
-        # 在游戏目录下运行（房主机器上）：<br>node server.mjs<br>
-        # 其他玩家浏览器打开 Lobby 打印的「局域网访问」地址，<br>例如 http://192.168.1.5:8080
-      </div>
-      <p style="color:#8fe3ff;font-size:13px;line-height:1.8">发现新版本时会在右上角询问；服务器上的游戏文件一旦更新，点「立即更新」才重载，点「稍后」可继续使用当前版本。</p>
+      <div class="op">LAN / FRP</div>
+      <h1>局域网 / 跨局域网联机</h1>
+      <p>房主：启动本机游戏服务器，进入本机大厅建房。跨网时把 FRP 的 TCP 隧道转到本机游戏端口。</p>
+      <p>加入：在此输入房主的局域网地址或 FRP 公网地址。无需换网页，使用本机配装和存档。</p>
       <div style="margin-top:14px;padding:14px;background:#0d1013;border:1px solid #29323a;border-radius:7px">
-        <label for="netAddress" style="display:block;color:#aaa;font-size:13px;margin-bottom:7px">跨局域网服务器地址（留空使用当前服务器）</label>
+        <label for="netAddress" style="display:block;color:#aaa;font-size:13px;margin-bottom:7px">房主地址 · 域名或 IP + 端口（可粘贴完整网址）</label>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="netAddress" value="${esc(net.address)}" placeholder="例如 frp-rib.com:25822" autocomplete="url" style="flex:1;min-width:240px;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:9px 12px;font-size:15px;outline:none"><button class="btn" id="netConnect">连接此地址</button></div>
-        <div id="netAddrMsg" style="color:#888;font-size:12px;margin-top:7px">输入 FRP 公网域名:端口；远端需连到兼容版本的游戏服务器。</div>
+        <div id="netAddrMsg" style="color:#888;font-size:12px;margin-top:7px">普通 TCP 用 域名:端口 或 http:// 地址；加密服务用 https:// 或 wss://。</div>
       </div>
-      <div style="margin-top:20px"><button class="btn" id="netGo">我已启动，进入联机大厅</button> <button class="btn ghost" data-a="back">返回</button></div>
+      <div style="margin-top:20px"><button class="btn" id="netGo">进入本机大厅</button> <button class="btn ghost" data-a="back">返回</button></div>
     </div>`;
     const r = this.render(hint, 'dim', 'netHelp');
-    this.on(r, '#netGo', () => this.showNetLobbyUI());
+    this.on(r, '#netGo', () => { net.setAddress(''); this.showNetLobbyUI(); });
     this.on(r, '#netConnect', async () => {
       const input = r.querySelector('#netAddress'), msg = r.querySelector('#netAddrMsg'), button = r.querySelector('#netConnect');
       try {
         net.setAddress(input.value);
         button.disabled = true; button.textContent = '正在连接…'; msg.style.color = '#aaa'; msg.textContent = '正在连接 WebSocket 房间服务器…';
         await net.connect();
-        msg.style.color = '#8fe06a'; msg.textContent = `已连接：${net.address}，正在进入大厅…`;
+        if (!r.isConnected) return;
         this.showNetLobbyUI();
       } catch (e) {
         msg.style.color = '#ff6a5a'; msg.textContent = `连接失败：${e.message}。请确认服务器地址、端口和 FRP 隧道可用。`;
@@ -561,7 +557,7 @@ export class Menu {
     const S = this._netSet = this._netSet || { mode: 'tdm', map: 'dune', time: 10, ai: 2, diff: 1 };
     const r = this.render(`
       <div class="lobby" style="max-width:1100px">
-        <div class="hdr">局域网联机<small>当前服务器：${esc(net.address || location.host)} · 可输入其他 FRP 地址切换</small></div>
+        <div class="hdr">联机大厅<small>当前服务器：${esc(net.address || location.host)} · 可输入其他 FRP 地址切换</small></div>
         <div style="display:flex;gap:20px;margin-top:18px;align-items:center">
           <div style="font-size:13px;color:#999">你的昵称</div>
           <input id="netName" value="${esc(net.name)}" maxlength="10" placeholder="指挥官" style="background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:8px 12px;font-size:15px;width:180px;outline:none">
@@ -569,7 +565,7 @@ export class Menu {
         </div>
         <div style="margin-top:14px;padding:14px;background:#0d1013;border:1px solid #29323a;border-radius:7px">
           <label for="netRoomAddress" style="display:block;color:#aaa;font-size:13px;margin-bottom:7px">切换到其他房间服务器</label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="netRoomAddress" placeholder="frp-rib.com:25822（留空使用当前网页服务器）" autocomplete="url" style="flex:1;min-width:240px;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:9px 12px;font-size:15px;outline:none"><button class="btn" id="netRoomConnect">连接服务器</button></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="netRoomAddress" value="${esc(net.address)}" placeholder="frp-rib.com:25822（留空使用当前网页服务器）" autocomplete="url" style="flex:1;min-width:240px;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:9px 12px;font-size:15px;outline:none"><button class="btn" id="netRoomConnect">连接服务器</button></div>
           <div id="netRoomAddrMsg" style="color:#888;font-size:12px;margin-top:7px">每位玩家都连接到同一个游戏服务器。</div>
         </div>
         <div id="netBody" style="flex:1;min-height:0;margin-top:12px"><div style="color:#999;letter-spacing:2px;padding:30px 0">正在连接房间服务器…</div></div>
@@ -577,39 +573,31 @@ export class Menu {
         <div id="netMsg" class="netmsg"></div>
       </div>`, 'solid', 'netLobby');
     r.querySelector('#netSetName').addEventListener('click', () => net.setName(r.querySelector('#netName').value.trim() || '指挥官'));
-    const startRefresh = () => {
-      this._netTimer && clearInterval(this._netTimer);
-      this._netTimer = setInterval(async () => {
-        if (this.screen !== 'netLobby') { clearInterval(this._netTimer); this._netTimer = null; return; }
-        if (net.state !== 'on') { try { await net.connect(); } catch { return; } }
-        net.refresh();
-      }, 2500);
-    };
-    this._netTimer && clearInterval(this._netTimer); this._netTimer = null;
     r.querySelector('#netRoomConnect').addEventListener('click', async () => {
       const button = r.querySelector('#netRoomConnect'), msg = r.querySelector('#netRoomAddrMsg');
       try {
         net.setAddress(r.querySelector('#netRoomAddress').value);
-        button.disabled = true; button.textContent = '正在连接…';
-        msg.style.color = '#aaa'; msg.textContent = '正在连接房间服务器…';
-        await net.connect();
-        this._netWantRoom = false;
-        msg.style.color = '#8fe06a'; msg.textContent = `已连接：${net.address || location.host}`;
-        net.refresh();
-        startRefresh();
+        this._netWantRoom=false;
+        return this.showNetLobbyUI();
       } catch (e) {
         msg.style.color = '#ff6a5a'; msg.textContent = `连接失败：${e.message}`;
       } finally { button.disabled = false; button.textContent = '连接服务器'; }
     });
     r.querySelector('#netRoomAddress').addEventListener('keydown', e => { if (e.key === 'Enter') r.querySelector('#netRoomConnect').click(); });
-    this._netTimer = setInterval(async () => {
-      if (this.screen !== 'netLobby') { clearInterval(this._netTimer); this._netTimer = null; return; }
+    const timer=this._netTimer = setInterval(async () => {
+      if (!r.isConnected) { clearInterval(timer); return; }
       // 服务器中途重启 / 掉线后自动重连，否则大厅会一直停在「连接已断开」
-      if (net.state !== 'on') { try { await net.connect(); } catch { return; } }
+      if (net.state !== 'on') {
+        try { await net.connect(); } catch { return; }
+        if (!r.isConnected) return;
+        if (!r.querySelector('#netRooms')) return this.showNetLobbyUI();
+      }
       net.refresh();
     }, 2500);
     try {
       if (net.state !== 'on') await net.connect();
+      if (!r.isConnected) return;
+      r.querySelector('#netRoomAddrMsg').textContent='已连接：'+(net.address||location.host);
       // 房间列表和「创建房间」面板分开渲染：自动刷新只替换列表区域。
       // 若整块重建，正在输入的房名会被清空、按钮也可能在点击的瞬间被换成新节点。
       r.querySelector('#netBody').innerHTML = `
@@ -627,7 +615,7 @@ export class Menu {
             ${this.netCfgNum('ai', 0, 2147483647, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
             <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
             ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
-            <div style="color:#888;font-size:12px;margin:6px 0 12px">AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 占领 200 分 · 自由混战 25 杀</div>
+            <div style="color:#888;font-size:12px;margin:6px 0 12px">AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 自由混战 25 杀 · 占领 200 分</div>
             <button class="btn" id="netCreate" style="width:100%">创建并等待玩家</button>
           </div>
         </div>`;
@@ -689,7 +677,7 @@ export class Menu {
         paint(list);
       });
     } catch (e) {
-      r.querySelector('#netBody').innerHTML = `<div style="color:#ff6a5a;padding:14px 0">连接失败：${esc(e.message)}<br><span style="color:#999;font-size:13px">请确认页面是由 <b style="color:#ddd">node server.mjs</b> 启动的服务器提供的（而不是 python http.server 或直接双击 HTML 文件）。</span></div>`;
+      r.querySelector('#netBody').innerHTML = `<div style="color:#ff6a5a;padding:14px 0">连接失败：${esc(e.message)}<br><span style="color:#999;font-size:13px">请检查房主的游戏服务器、TCP 转发端口和协议。可在上方改地址，留空回到当前网页服务器。</span></div>`;
     }
   }
 
@@ -730,7 +718,7 @@ export class Menu {
               ${this.netCfgNum('ai', 0, 2147483647, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
               <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
               ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
-              <div style="color:#888;font-size:12px;margin:6px 0">AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 占领 200 分 · 自由混战 25 杀</div>` : `
+              <div style="color:#888;font-size:12px;margin:6px 0">AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 自由混战 25 杀 · 占领 200 分</div>` : `
               <div style="font-size:14px;color:#ccc;line-height:2">${NET_MODE_NAMES[cfgText.mode]}<br>${(MP_MAPS.find(m => m.id === cfgText.map) || {}).name || cfgText.map}<br>${cfgText.time} 分钟${cfgText.mode === 'ffa' && cfgText.ai ? ` · AI ${cfgText.ai}（${aiLevelName(cfgText.diff)}）` : ''}</div>`}
           </div>
         </div>

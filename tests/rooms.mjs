@@ -2,27 +2,49 @@
 import {chromium} from 'playwright';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {createServer} from 'node:net';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createServer,createConnection} from 'node:net';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 const dir=fileURLToPath(new URL('../',import.meta.url));
-const free=createServer();free.listen(0,'127.0.0.1');await once(free,'listening');const port=free.address().port;free.close();await once(free,'close');
-const server=spawn(process.execPath,['server.mjs',String(port)],{cwd:dir,env:{...process.env,MF_BIND_LOCAL:'1',MF_OPEN_BROWSER:'0'},stdio:['ignore','pipe','inherit']});
-let browser;try {
- await once(server.stdout,'data');
+const tmp=mkdtempSync(join(tmpdir(),'mf-rooms-')),children=[];
+async function launch(id){
+ const s=spawn(process.execPath,['server.mjs','0'],{cwd:dir,env:{...process.env,MF_SAVE_DIR:join(tmp,id),MF_BIND_LOCAL:'1',MF_OPEN_BROWSER:'0'},stdio:['ignore','pipe','inherit']});
+ children.push(s);let log='';for await(const chunk of s.stdout.iterator({destroyOnReturn:false})){
+  log+=chunk;const hit=log.match(/http:\/\/localhost:(\d+)/);if(hit)return Number(hit[1]);
+ }throw Error('no local server');
+}
+let browser,relay;try {
+ const [port,local]=await Promise.all([launch('host'),launch('guest')]);
+ relay=createServer(client=>{const peer=createConnection(port,'127.0.0.1');peer.on('error',()=>client.destroy());client.on('error',()=>peer.destroy());client.pipe(peer).pipe(client);});
+ relay.listen(0,'127.0.0.1');await once(relay,'listening');const endpoint='127.0.0.1:'+relay.address().port;
  browser=await chromium.launch({headless:true,...process.platform==='win32'?{channel:'msedge'}:{},args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
  const errors=[];
  async function make(name){
   const page=await browser.newPage({viewport:{width:640,height:440}});
   page.on('pageerror',e=>errors.push(name+':'+e.message));page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('Failed to load resource'))errors.push(m.text().slice(0,240));});
   await page.addInitScript(()=>localStorage.setItem('mf_settings',JSON.stringify({quality:'lite',voice:false,renderScale:.5})));
-  await page.goto('http://127.0.0.1:'+port+'/');await page.waitForFunction(()=>window.game?.state==='menu',null,{timeout:50000});
-  await page.evaluate(async n=>{game.renderer.setAnimationLoop(null);game.net.setName(n);await game.net.connect();},name);
+  await page.goto('http://127.0.0.1:'+(name==='Bravo'?local:port)+'/');await page.waitForFunction(()=>window.game?.state==='menu',null,{timeout:50000});
+  await page.evaluate(async n=>{game.renderer.setAnimationLoop(null);game.net.setName(n);if(n==='Alpha')await game.net.connect();},name);
+  if(name==='Bravo'){
+   await page.evaluate(()=>game.menu.showNetLobby());
+   await page.fill('#netAddress','http://'+endpoint+'/');await page.click('#netConnect');
+   await page.waitForFunction(()=>game.net.cid>0||document.querySelector('#netAddrMsg')?.textContent.includes('失败'));
+   assert.equal(await page.evaluate(()=>game.net.ws?.url||document.querySelector('#netAddrMsg')?.textContent),'ws://'+endpoint+'/ws');
+   assert.equal(new URL(page.url()).port,String(local));
+   await page.fill('#netRoomAddress','');await page.click('#netRoomConnect');
+   await page.waitForFunction(()=>game.net.cid>0&&!game.net.address);
+   await page.fill('#netRoomAddress',endpoint);await page.press('#netRoomAddress','Enter');
+   await page.waitForFunction(addr=>game.net.cid>0&&game.net.ws?.url==='ws://'+addr+'/ws',endpoint);
+   await page.waitForFunction(addr=>document.querySelector('.lobby .hdr')?.textContent.includes(addr),endpoint,{timeout:5000});
+  }
   await page.waitForFunction(()=>game.net.cid>0);return page;
  }
  const host=await make('Alpha'),guest=await make('Bravo');
  const id=await host.evaluate(async()=>{const room=new Promise(resolve=>game.net.on('lobby',r=>resolve(r.id)));game.net.create('Private check',{mode:'ffa',map:'yard',timeLimit:789,ai:1,diff:1});return room;});
- await guest.evaluate(id=>game.net.join(id),id);await host.waitForFunction(()=>game.net.room?.players.length===2);
+ await guest.locator(`.netroom[data-id="${id}"] button`).click({timeout:10000});await host.waitForFunction(()=>game.net.room?.players.length===2);
  await host.evaluate(async()=>{const {buildNetCfg}=await import('./js/netmatch.js');const cfg=buildNetCfg(game.net.room,game.net.room.cfg);game.net.start(cfg);await game.startGame('net',cfg);});
  await guest.waitForFunction(()=>game.state==='play');
  const duo=[host,guest];
@@ -46,4 +68,4 @@ let browser;try {
  await guest.waitForFunction(id=>game.mode.players.get(id)?.model.gun.visible && !game.mode.players.get(id)?.bladeId,serial,{timeout:6000});
  console.log('remote draw and stow matched');
  assert.deepEqual(errors,[]);
-} finally {await browser?.close();server.kill();}
+} finally {await browser?.close();relay?.close();for(const s of children)s.kill();rmSync(tmp,{recursive:true,force:true,maxRetries:3});}

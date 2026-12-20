@@ -1039,6 +1039,19 @@ export class World {
     scene.environmentIntensity = env.envIntensity ?? 0.6;
     this._envRT = rt; pm.dispose();
     // 远山
+    // Match the snowy skyline to the scene fog, without recolouring the lighting probe.
+    if (this.def.id==='frost') {
+      const mat=skyMesh.material, fog=scene.fog;
+      mat.uniforms.snowMist={value:fog.density};
+      mat.uniforms.mistColor={value:fog.color};
+      mat.fragmentShader='uniform float snowMist; uniform vec3 mistColor;\n'+mat.fragmentShader.replace(
+        'gl_FragColor=vec4(retColor,1.0);', `
+        float elevation=max(0.0,direction.y);
+        float air=snowMist*115.0/(1.0+elevation*4.0);
+        float veil=(1.0-exp(-air*air))*(1.0-smoothstep(0.11,0.65,elevation));
+        gl_FragColor=vec4(mix(retColor,mistColor,veil),1.0);`);
+      mat.onBeforeRender=()=>{mat.uniforms.snowMist.value=fog.density;};
+    }
     if (env.mountains && this.def.id!=='yard') this.mountains(env.mountains);
   }
   applyLighting(q) {

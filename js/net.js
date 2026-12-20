@@ -29,50 +29,54 @@ export class Net {
   setAddress(value) {
     const raw = this.normalizeAddress(value);
     const old = this.ws || this.pend?.ws;
-    if (old && old.readyState < 2) { old.onclose = null; try { old.close(); } catch { } }
+    this.isHost=false;this.build=null;
+    if (old && old.readyState < 2) { if (old===this.ws) old.onclose = null; try { old.close(); } catch { } }
     this.state = 'off'; this.ws = null; this.room = null; this.cid = 0; this.pend = null;
     this.address = raw;
     if (raw) store.setItem('mf_netaddress', raw);
     else store.removeItem('mf_netaddress');
   }
   normalizeAddress(value) {
-    let raw = String(value || '').trim();
+    let raw=String(value??'').trim();
     if (!raw) return '';
     if (/^\d+$/.test(raw)) {
-      if (+raw < 1 || +raw > 65535) throw new Error('端口需要在 1–65535 之间');
-      raw = location.hostname + ':' + raw;
+      if (+raw<1 || +raw>65535) throw new Error('端口需要在 1–65535 之间');
+      if (!this.address) throw new Error('首次连接请填完整的域名或 IP 和端口，不能只填公网端口');
+      const base=new URL(this.socketURL());
+      raw=base.protocol+'//'+base.hostname+':'+raw;
     }
-    if (!/^wss?:\/\//i.test(raw)) raw = (location.protocol === 'https:' ? 'wss://' : 'ws://') + raw;
+    const explicit=/^(?:https?|wss?):\/\//i.test(raw);
+    if (!explicit) raw=(location.protocol==='https:'?'wss://':'ws://')+raw;
     let u;
-    try { u = new URL(raw); } catch { throw new Error('地址格式无效，请输入域名或 host:port'); }
-    if (!['ws:', 'wss:'].includes(u.protocol) || !u.host || u.port === '0' || u.username || u.password || u.pathname !== '/' || u.search || u.hash) throw new Error('请输入 host:port、ws://host:port 或 wss://host:port');
-    return /^wss?:\/\//i.test(String(value || '').trim()) ? (u.protocol === 'wss:' ? 'wss://' : 'ws://') + u.host : u.host;
+    try { u=new URL(raw); } catch { throw new Error('请输入域名或 IP 和有效端口'); }
+    if (!['http:','https:','ws:','wss:'].includes(u.protocol) || !u.host || u.port==='0' || u.username || u.password || !['/','/ws','/index.html'].includes(u.pathname) || u.search || u.hash)
+      throw new Error('请填写房主地址，例如 host:端口 或 http://host:端口，不要附带参数');
+    const scheme=['https:','wss:'].includes(u.protocol)?'wss://':'ws://';
+    if (location.protocol==='https:' && scheme==='ws://') throw new Error('HTTPS 页面需要 WSS；普通 FRP TCP 请从本机启动版连接');
+    return explicit?scheme+u.host:u.host;
+  }
+  socketURL() {
+    const endpoint=this.address||location.host;
+    return (/^wss?:\/\//i.test(endpoint)?endpoint:(location.protocol==='https:'?'wss://':'ws://')+endpoint)+'/ws';
   }
   connect() {
     if (this.state === 'on') return Promise.resolve();
-    if (this.pend && this.pend.ws && this.pend.ws.readyState === 0) return this.pend.p;
-    const host = this.address ? this.address.replace(/^wss?:\/\//i, '') : location.host;
-    const scheme = this.address.startsWith('wss://') ? 'wss://' : this.address.startsWith('ws://') ? 'ws://' : location.protocol === 'https:' ? 'wss://' : 'ws://';
+    if (this.pend && this.pend.ws && this.pend.ws.readyState < 2) return this.pend.p;
+    const url=this.socketURL();
     const self = this;
     let ws;
     const p = new Promise((res, rej) => {
-      const url = scheme + host + '/ws';
+      let timer;
       try { ws = new WebSocket(url); } catch { rej(new Error('无法创建连接')); return; }
       let done = false;
       const fail = err => {
         if (done) return;
-        done = true;
+        done = true; clearTimeout(timer);
         if (self.pend?.ws === ws) { self.pend = null; self.state = 'off'; }
         try { ws.close(); } catch { }
         rej(new Error(err));
       };
-      ws.onopen = () => {
-        if (done) return;
-        if (self.pend?.ws !== ws) return fail('连接已取消');
-        done = true; self.pend = null; self.ws = ws; self.state = 'on'; self.error = null;
-        self.send({ t: 'name', n: self.name });
-        res();
-      };
+      // TCP/WS open alone is not a game lobby. Wait for the relay's welcome packet.
       ws.onerror = () => fail('无法连接房间服务器');
       ws.onclose = () => {
         if (!done) return fail('连接已关闭');
@@ -81,11 +85,17 @@ export class Net {
         self.emit('closed', {});
       };
       ws.onmessage = e => {
-        if (self.ws !== ws) return;
         let m; try { m = JSON.parse(e.data); } catch { return; }
+        if (!done) {
+          if (self.pend?.ws!==ws) return fail('连接已取消');
+          if (m?.t!=='ok'||!Number.isInteger(m.c)) return fail('目标不是兼容的游戏服务器');
+          done=true;clearTimeout(timer);self.pend=null;self.ws=ws;self.state='on';self.error=null;
+          self.send({t:'name',n:self.name});res();
+        }
+        if (self.ws!==ws) return;
         self.recv(m);
       };
-      setTimeout(() => fail('连接超时，请检查地址和隧道'), 8000);
+      timer=setTimeout(() => fail('未收到游戏服务器响应，请检查 FRP 转发端口与协议'), 12000);
     });
     if (ws) this.pend = { ws, p };
     return p;
