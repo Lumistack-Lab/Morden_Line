@@ -297,9 +297,10 @@ export class NetMatch extends MPMatch {
   // Only the current host admits a call. Apply it here before handling the next packet.
   on_supportAsk({s,id,p,seq}) {
     if(!this.isHost || this.over || !this.supportLimit(id) || !this.teamOf(s) || !Number.isSafeInteger(seq))return;
-    if(id!=='uav' && (!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite)||
+    if(id!=='uav' && id!=='heli' && (!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite)||
       Math.max(Math.abs(p[0]),Math.abs(p[2]))>this.game.world.half||Math.abs(p[1])>150))return;
-    const reply={e:'supportReply',cid:s,id,p,seq,ok:!this.supportFull(id)};
+    if(this.seenSupport.has(`${s}:${seq}`))return;
+    const reply={e:'supportReply',cid:s,id,p,seq,ok:!this.supportFull(id,s)};
     if(!reply.ok)return this.net.dm(s,reply);
     this.net.bc(reply);
     this.on_supportReply({...reply,s:this.myCid});
@@ -307,17 +308,27 @@ export class NetMatch extends MPMatch {
   on_supportReply(m) {
     if(this.over || m.s!==this.hostCid || !this.supportLimit(m.id))return;
     const {cid,id}=m, mine=cid===this.myCid,team=this.teamOf(cid);
+    const key=`${cid}:${m.seq}`;
+    if(this.seenSupport.has(key))return;
+    this.seenSupport.add(key);
     if(mine){
       const r=this.supportRequest;
       if(!r || r.seq!==m.seq || r.id!==id)return;
       this.supportRequest=null;
-      if(m.ok)this.spent+=r.cost;
+      if(m.ok)this.paySupport(id,r.cost);
       this.updateStreakHUD();
       if(!m.ok)return this.supportDenied(id);
       this.game.hud.popup(`${this.streakDefs.find(d=>d.id===id).name}  −${r.cost} 积分`,'#d4f24a');
     }
     if(!m.ok)return;
     if(id==='uav')this.on_uav({s:this.hostCid,t:team,d:30});
+    else if(id==='heli'){
+      if(mine)this.spawnHeli(team,this.game.player,key);
+      else {
+        this.spawnHeliVis(team,cid,key);
+        this.alertIncomingHeli(team);
+      }
+    }
     else this.areaEffect(id,V3(m.p),this.who({c:cid,t:team}),!mine);
     this.notice(id,team);
   }
@@ -326,16 +337,22 @@ export class NetMatch extends MPMatch {
     this.launchUav(m.t,m.d||30); if (m.t === this.game.player.team) this.game.hud.announce('UAV 已上线', '', 2); else this.game.hud.announce('敌方UAV已上线', '保持移动或使用幽灵Perk', 3); this.game.audio.say(m.t === this.game.player.team ? '友方无人机已上线' : '敌方无人机已上线'); }
   on_cluster(m) { this.clusterVisual(V3(m.p), m.a, m.s); }
   on_heli(m) {
+    if((this.hostCid!=null && m.s!==this.hostCid) || !Number.isSafeInteger(m.seq) || this.supportFull('heli',m.s))return;
     const team = this.teamOf(m.s) || 'B';
-    this.spawnHeliVis(team, m.s, Number.isSafeInteger(m.seq)?`${m.s}:${m.seq}`:undefined);
+    const key=`${m.s}:${m.seq}`;
+    if(this.seenSupport.has(key))return;
+    this.seenSupport.add(key);
+    this.spawnHeliVis(team,m.s,key);
+    this.alertIncomingHeli(team);
+  }
+  alertIncomingHeli(team) {
     const pl = this.game.player;
     if (pl && team !== pl.team) { this.game.hud.announce('敌方武装直升机', '可用步枪 / RPG 击落', 3); this.game.audio.say('敌方武装直升机进入战区'); }
   }
-  // 有人把直升机打下来了：本端把同一队的直升机也打下来（先炸再坠，各端表现一致）
   on_helidown(m) {
-    for (const a of this.active) {
-      if (a instanceof Heli && !a.dying && (!m.t || a.team === m.t) && (m.airId==null || m.airId===a.airId)) a.shootDown(null, true);
-    }
+    if(!m.airId)return;
+    const a=this.active.find(a=>a instanceof Heli && a.airId===m.airId && (!m.t||m.t===a.team));
+    if(a?.alive && !a.dying)a.shootDown(null,true);
   }
   on_sentry(m) { this.spawnSentryVis(V3(m.p), m.y, m.s); }
   on_end(m) {
@@ -467,8 +484,9 @@ export class NetMatch extends MPMatch {
     this.areaEffect(m.kind,pos,this.who({c:m.s}),true);
   }
   spawnHeliVis(team, fromCid, airId) {
+    if(!airId || this.active.some(a=>a.airId===airId))return;
     const owner = { team, isPlayer: false, name: '武装直升机', alive: true };
-    this.active.push(new Heli(this.game, team, owner, { noFire: true, airId }));
+    this.active.push(new Heli(this.game, team, owner, { noFire: true, airId, ownerCid:fromCid }));
   }
   // 本端打掉了直升机 → 通知其他人一起收掉
   onHeliDown(heli) {

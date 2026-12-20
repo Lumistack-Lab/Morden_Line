@@ -329,7 +329,7 @@ test('veil spans a wider disc on both peers, with smoke only after the actual gr
     assert.ok(ca.some(c=>c.distanceTo(p)<5.5));
   }
 });
-test('all eight support prices rise from 1.1.4 and the comet stays exactly 5000 points',()=>{
+test('all eight support prices rise from 1.1.4 and the first comet costs exactly 5000 points',()=>{
   const old={uav:3,cluster:5,sentry:6,heli:7,veil:3,clear:2,comet:16,wp:10};
   assert.equal(KILLSTREAKS.length,8);
   for (const x of KILLSTREAKS)assert.ok(x.kills>old[x.id],x.id);
@@ -352,4 +352,51 @@ test('AI and human share UAV slots without shortening recon or spending on refus
   mode.useStreak(index('uav'));const other={team:'B',difficulty:4,score:600};
   mode.botStreak(other);assert.equal(other.supportSpent,undefined);
   mode.updateSupport(25);mode.botStreak(other);assert.equal(other.supportSpent,600);
+});
+
+function airFixture(cid){
+ const m=match({cid});m.fx=observe(m.game);m.pl.stats.score=50000;
+ Object.assign(m.game.audio,{loop(){},stopLoop(){}});m.mode.bulletins=null;
+ return m;
+}
+test('individual costs rise on success, never cancellation or full slots',()=>{
+ const {mode,index}=airFixture();const i=index('comet');
+ mode.useStreak(i);assert.equal(mode.streakState[i].cost,5000);
+ mode.useStreak(i,v());assert.equal(mode.streakState[i].cost,6250);
+ mode.useStreak(i,v());assert.equal(mode.spent,11250);assert.equal(mode.useStreak(i,v()),false);
+ assert.equal(mode.streakState[i].cost,7500);assert.equal(mode.streakState[index('wp')].cost,1800);
+});
+test('three armed aircraft per owner; loss frees one slot, not the entire team',()=>{
+ const {mode,index,game,fx}=airFixture();const call=()=>mode.useStreak(index('heli'));
+ for(let i=0;i<3;i++)assert.equal(call(),true);
+ const paid=mode.spent;assert.equal(call(),false);assert.equal(mode.spent,paid);
+ let spoken=0;game.audio.say=()=>spoken++;
+ mode.active[0].shootDown(null,true);mode.active[1].shootDown(null,true);
+ assert.equal(spoken,1);assert.equal(fx.announcements.length,1);assert.equal(call(),true);
+});
+test('host accepts distinct owners, duplicate traffic cannot spawn or drop multiple aircraft',()=>{
+ const host=airFixture(1),client=airFixture(2);host.mode.isHost=true;
+ for(const a of [host,client])a.mode.hostCid=1;
+ client.mode.net.dm=(_,m)=>host.mode.on_supportAsk({...m,s:2});
+ for(let n=0;n<3;n++){
+  assert.ok(client.mode.useStreak(client.index('heli')));
+  const reply={...host.packets.at(-1),s:1};assert.equal(reply.e,'supportReply');
+  for(const a of [client,host])a.mode.on_supportReply(reply);
+ }
+ assert.equal(host.mode.active.length,3);assert.equal(client.mode.active.length,3);
+ assert.equal(client.mode.spent,4875);assert.equal(host.mode.spent,0);
+ let denied;host.mode.net.dm=(cid,m)=>{assert.equal(cid,2);denied=m};
+ host.mode.on_supportAsk({s:2,seq:4,id:'heli'});
+ assert.equal(denied.ok,false);assert.equal(host.mode.active.length,3);
+ assert.equal(client.mode.useStreak(client.index('heli')),false);assert.equal(client.mode.spent,4875);
+ assert.equal(client.mode.streakState[client.index('heli')].cost,2275);
+ assert.ok(host.mode.useStreak(host.index('heli')));assert.equal(host.mode.active.length,4);
+ const first=host.mode.active[0];host.mode.on_helidown({t:first.team});assert.ok(!first.dying);
+ host.mode.on_helidown({airId:first.airId,t:first.team});assert.equal(host.mode.active.filter(a=>a.dying).length,1);
+});
+
+test('helicopter hit test follows the fuselage rather than air below the skids',()=>{
+ const {mode,index}=airFixture();mode.useStreak(index('heli'));const h=mode.active[0];
+ const shot=y=>h.hitTest(h.pos.clone().add(new THREE.Vector3(-5,y,0)),new THREE.Vector3(1,0,0),10);
+ assert.equal(shot(-1.9),null);assert.ok(shot(0));assert.equal(shot(1.5)?.part,'head');
 });

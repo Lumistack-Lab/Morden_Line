@@ -17,6 +17,20 @@ try{
  await page.evaluate(()=>game.renderer.setAnimationLoop(null));
  await page.evaluate(()=>game.startGame('mp',{map:'airfield',mode:'tdm',diff:1,allies:2,enemies:3}));
  await page.waitForFunction(()=>game.state==='play');
+ const shots=await page.evaluate(async()=>{
+   const {traceBullet}=await import('/js/combat.js');
+   const p=game.player,b=game.bots.find(b=>b.team!==p.team),old=b.pos.clone();
+   const results=[];
+   for(const [x,z,d] of [[30,66,1],[-77,72,-1]]){
+     for(const u of [0,-4]){
+       b.pos.set(x+u*d,0,z+4);b.model.root.position.copy(b.pos);
+       const start=b.pos.clone().set(x+u*d,1.15,z-4),dir=start.clone().set(0,0,1);
+       const r=traceBullet(game,p,start,dir,12);
+       results.push(r.ent===b?'target':r.world?'cover':'miss');
+     }
+   }
+   b.pos.copy(old);b.model.root.position.copy(old);return results;
+ });console.log('underbody / gear',shots);assert.deepEqual(shots,['target','cover','target','cover']);
  const checks=await page.evaluate(()=>{
    const w=game.world,issues=[];
    for(const p of [...w.spawns.A,...w.spawns.B,...w.flagPos])if(w.solidAt(p.x,1,p.z,.3)||w.groundHeight(p.x,p.z,.3,.3)>.45)issues.push(['spawn',p.x,p.z]);

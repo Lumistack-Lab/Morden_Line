@@ -460,10 +460,12 @@ export class World {
     g.position.set(x, 0, z); g.rotation.y = rotY;
     this.root.add(g);
     const cols = [
-      oriented(this,x,z,rotY,0,0,0,.973,1.85,4.26,'metal'),
+      oriented(this,x,z,rotY,0,0,.30,.973,1.85,4.26,'metal'),
       oriented(this,x,z,rotY,0,.22,.973,1.22,1.58,2.48,'metal'),
       oriented(this,x,z,rotY,0,.24,1.22,1.53,1.43,1.93,'metal')
     ];
+    for(const side of [-1,1])for(const axle of [-1.3,1.3])
+      cols.push(oriented(this,x,z,rotY,side*.85,axle,0,.68,.25,.68,'rubber'));
     // 油箱弱点：右侧后翼子板的加油口。打中这里伤害 ×3.4，两三枪就能把车打爆
     const fl = new THREE.Vector3(.918, .62, 1.62).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
     if (!burnt) this.addProp('car', x, z, 140, g, cols, 2.4, { x: x + fl.x, y: fl.y, z: z + fl.z, r: 0.5 });
@@ -580,9 +582,15 @@ export class World {
   }
   _truckParts(x,z,angle) {
     const part=(u,v,y0,y1,w,d)=>oriented(this,x,z,angle,u,v,y0,y1,w,d,'metal');
-    return [part(0,-2.995,0,1.30,2.02,1.16), part(0,-1.57,0,1.89,2.02,1.77),
-      part(0,.91,0,1.05,2.12,3.21),part(-1,.9,1.05,1.65,.13,3.2),
+    const cols=[part(0,-2.995,.59,1.30,2.02,1.16), part(0,-1.57,.53,1.89,2.02,1.77),
+      part(0,.91,.75,1.05,2.12,3.21),part(-1,.9,1.05,1.65,.13,3.2),
       part(1,.9,1.05,1.65,.13,3.2),part(0,2.49,1.05,1.55,2.1,.1)];
+    for(const side of [-1,1]){
+      for(const axle of [-2.7,1.4])cols.push(part(side*.95,axle,0,.84,.30,.84));
+      cols.push(part(side*1.02,-1.5,.37,.43,.3,.7));
+    }
+    cols.push(part(-.98,.05,.57,.87,.38,.8),part(0,-3.6,.53,.71,2.1,.14));
+    return cols;
   }
   truckCollider(x, z, rotY=0) {
     // Some old maps call this immediately after truck(), sometimes with rounded yaw.

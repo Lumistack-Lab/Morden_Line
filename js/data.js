@@ -234,10 +234,10 @@ export const KILLSTREAKS = [
   { id: 'uav', name: '侦察无人机', kills: 6, desc: '在小地图上显示敌人位置 30秒', icon: '📡' },
   { id: 'cluster', name: '炮击集火', kills: 9, desc: '在战略地图选取一片区域发起连续打击', icon: '✈' },
   { id: 'sentry', name: '哨戒机枪', kills: 11, desc: '部署一挺自动攻击敌人的机枪塔', icon: '🔫' },
-  { id: 'heli', name: '武装直升机', kills: 13, desc: '直升机盘旋战场并攻击敌人 45秒，可被步枪或火箭击落', icon: '🚁' },
+  { id: 'heli', name: '武装直升机', kills: 13, desc: '每人同时最多 3 架，盘旋攻击 45 秒，可被步枪或火箭击落', icon: '🚁' },
   { id: 'veil', name: '烟幕覆盖', kills: 6, desc: '战略地图选区 · 19 枚烟雾弹分两圈和中心落地后展开', icon: '◌' },
   { id: 'clear', name: '极光滤镜', kills: 4, desc: '寒霜炼厂 · 减轻暴雪与雾霭 35 秒', icon: '❄' },
-  { id: 'comet', name: '制导导弹', kills: 50, desc: '中心选点约覆盖半图，20 秒入场，30 秒冲击。全图震感与耳鸣，固定 5000 积分。', icon: '☄' },
+  { id: 'comet', name: '制导导弹', kills: 50, desc: '中心选点约覆盖半图，20 秒入场，30 秒冲击。全图震感与耳鸣，首发 5000 积分，之后每次加 1250。', icon: '☄' },
   { id: 'wp', name: '白磷弹', kills: 18, desc: '战术地图选定一片区域，持续 10 秒；离开范围就能避开后续伤害', icon: '🔥' },
 ];
 

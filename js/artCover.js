@@ -29,6 +29,7 @@ export function intersects(f,x,z,r) {
 
 export function rayCover(ox,oy,oz,dx,dy,dz,b,limit) {
   const t=rayAABB(ox,oy,oz,dx,dy,dz,b,limit);
+  if(t>=0 && b.skin)return b.skin(ox,oy,oz,dx,dy,dz,limit);
   if (t<0 || !b.frame) return t;
   const f=b.frame;
   ox-=f.cx; oz-=f.cz;
@@ -43,6 +44,7 @@ export function rayCover(ox,oy,oz,dx,dy,dz,b,limit) {
 }
 
 export function coverNormal(b,p,n) {
+  if(b.skinNormal)return n.copy(b.skinNormal);
   const e=.0001, f=b.frame;
   if (Math.abs(p.y-b.y1)<e) return n.set(0,1,0);
   if (Math.abs(p.y-b.y0)<e) return n.set(0,-1,0);
