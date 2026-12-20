@@ -162,11 +162,8 @@ const GEN = {
   },
   asphaltWet(x, y, o) {
     GEN.asphalt(x,y,o);
-    const pool = clamp((n2.fbm(x,y,2,4)-.46)*8+(o.h-.45)*-.91,0,1);
-    const k = 1-.31*pool;
-    o.r *= k; o.g *= k; o.b *= k;
-    o.h += (.44-o.h)*pool*.96;
-    o.rough = o.rough*.78*(1-pool)+.16*pool;
+    // Water coverage comes from the map-wide wet mask, not the repeating grit.
+    o.r*=.91;o.g*=.91;o.b*=.91;
   },
   metal(x, y, o) {
     const u = (x*8)%1;

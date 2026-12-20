@@ -1,3 +1,4 @@
+import { rain } from './rain.js';
 import { qualityOf } from './quality.js';
 import { Debris } from './artDebris.js';
 // 视觉特效：粒子、曳光弹、弹孔、爆炸、天气
@@ -116,6 +117,7 @@ export class Effects {
   }
 
   setBudget(q) {
+    if(this.weather?.kind==='rain'&&this.weather.tier!==q.id)this.setWeather('rain');
     this.debris.budget(q.chips||0);
     this.flashPool=this.lights.slice(0,q.flashes);
     this.lights.forEach((s,i)=>{s.l.visible=i<q.flashes;});
@@ -228,19 +230,13 @@ export class Effects {
     this.shells.push(s);
   }
   setWeather(kind) {
+    if(this.weather?.dispose){this.weather.dispose();this.weather=null;}
     if (this.weather) { this.scene.remove(this.weather.obj); this.weather.obj.geometry.dispose(); this.weather.obj.material.dispose(); this.weather = null; }
     if (!kind) return;
-    const rate = Math.sqrt(qualityOf(this.game.settings.quality).snow / 12400);
-    const N = Math.ceil(rate * (kind === 'rain' ? 3200 : kind === 'snow' ? 4000 : 800));
-    const R = 30;
-    if (kind === 'rain') {
-      const pos = new Float32Array(N * 6);
-      for (let i = 0; i < N; i++) { const x = rand(-R, R), y = rand(0, 25), z = rand(-R, R); pos.set([x, y, z, x + 0.03, y - 0.6, z], i * 6); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      const m = new THREE.LineBasicMaterial({ color: 0x8a9ab8, transparent: true, opacity: 0.28, depthWrite: false });
-      const obj = new THREE.LineSegments(g, m); obj.frustumCulled = false;
-      this.scene.add(obj); this.weather = { kind, obj, pos, N, R, speed: 22 };
-    } else {
+    const q=qualityOf(this.game.settings.quality);
+    if(kind==='rain'){this.weather=rain(this.scene,this.game.world,q.id);return;}
+    const N=Math.ceil(Math.sqrt(q.snow/12400)*(kind==='snow'?4000:800)), R=30;
+    {
       const pos = new Float32Array(N * 3);
       for (let i = 0; i < N; i++) pos.set([rand(-R, R), rand(0, 20), rand(-R, R)], i * 3);
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -319,14 +315,10 @@ export class Effects {
     // 天气
     const W = this.weather;
     if (W && camPos) {
+      if(W.step){W.step(dt,camPos);return;}
       W.obj.position.set(camPos.x, 0, camPos.z);
       const p = W.pos, R = W.R;
-      if (W.kind === 'rain') {
-        for (let i = 0; i < W.N; i++) {
-          const o = i * 6; p[o + 1] -= W.speed * dt; p[o + 4] -= W.speed * dt;
-          if (p[o + 4] < 0) { const y = 20 + Math.random() * 5; p[o + 1] = y; p[o + 4] = y - 0.6; }
-        }
-      } else {
+      {
         const tt = performance.now() * 0.001;
         for (let i = 0; i < W.N; i++) {
           const o = i * 3; p[o + 1] -= W.speed * dt * (0.6 + (i % 5) * 0.15);

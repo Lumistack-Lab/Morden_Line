@@ -1,3 +1,4 @@
+import { wetMap } from './rain.js';
 import { localLandmarks } from './localLandmarks.js';
 import { surfaceTier } from './surfaceTiers.js';
 import { setHorizon, updateSkyline } from './horizon.js';
@@ -1120,7 +1121,9 @@ export class World {
     const surface = mat(matName), scale = surface.userData.texScale;
     this.box(0,-1,0,s,1,s,matName,{texScale:scale});
     if (matName==='asphaltWet') {
-      this.streetMap=surface.roughnessMap; this.streetScale=scale; this.streetOffset=s/(2*scale);
+      const original=surface.roughnessMap,mask=wetMap(s);
+      this.streetMap=surface.roughnessMap=mask;this.streetScale=168;this.streetOffset=.5;
+      this.ownedArt.push(mask,{dispose(){if(surface.roughnessMap===mask)surface.roughnessMap=original;}});
     }
   }
   bounds() {

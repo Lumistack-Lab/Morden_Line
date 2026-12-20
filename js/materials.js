@@ -188,6 +188,18 @@ function fineSurface(shader){
       normal=normalize(normal+tbn*vec3(pores*.26*nearby,0.));
     #endif`);
 }
+function wetStreet(shader){
+  macroVariation(shader);
+  shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    #include <roughnessmap_fragment>
+    float water=texture2D(roughnessMap,vRoughnessMapUv).r;
+    diffuseColor.rgb*=1.-.35*water;
+  `).replace('#include <normal_fragment_maps>',`
+    vec3 roadNormal=normal;
+    #include <normal_fragment_maps>
+    normal=normalize(mix(normal,roadNormal,.95*water));
+  `);
+}
 function fineTerrain(shader){macroVariation(shader);fineSurface(shader);}
 const plain=THREE.Material.prototype.onBeforeCompile;
 export function tuneMaterials(q,limit) {
@@ -201,7 +213,8 @@ export function tuneMaterials(q,limit) {
   for(const key of ['sand','snow','dirt','grass','rock','rockSnow','asphalt','asphaltWet',
     'brick','brickDark','concrete','concreteDark','plaster','plasterWhite','plasterBlue','plasterRed']) {
     const m=MATS[key];
-    if(m.onBeforeCompile!==vary) { m.onBeforeCompile=vary; m.needsUpdate=true; }
+    const surface=key==='asphaltWet'&&q.surface==='pbr'?wetStreet:vary;
+    if(m.onBeforeCompile!==surface) { m.onBeforeCompile=surface; m.needsUpdate=true; }
   }
   const aniso=Math.max(1,Math.min(q.aniso,limit));
   for (const bank of [TEX,CAMO]) for (const t of Object.values(bank)) {

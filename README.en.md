@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 1.5.0
+# Morden Line · Modern Frontline 1.5.1
+
+**1.5.1** · Neon City: world-space puddle noise, motion-relative rain and street splashes.
 
 **1.5.0** · Tiered refinery pipes, ice and steam, bazaar tilework, textiles and bathhouse ribs. Fixed coplanar surfaces on the airfield, neon streets and campaign grass. Campaign and Domination now display a notice.
 
