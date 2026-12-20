@@ -36,8 +36,9 @@ class Particles {
     this.list.push(p);
   }
   update(dt, scene) {
-    if (scene.fog) { this.mat.uniforms.fogColor.value.copy(scene.fog.color); this.mat.uniforms.fogDensity.value = scene.fog.density; }
     const L = this.list;
+    if (!L.length) { if (this.geo.drawRange.count !== 0) this.geo.setDrawRange(0, 0); return; }
+    if (scene.fog) { this.mat.uniforms.fogColor.value.copy(scene.fog.color); this.mat.uniforms.fogDensity.value = scene.fog.density; }
     let w = 0;
     for (let i = 0; i < L.length; i++) {
       const p = L[i];
@@ -98,22 +99,44 @@ export class Effects {
     this.debris=new Debris(game);
     const tl = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
     tl.frustumCulled = false; this.scene.add(tl); this.tline = tl;
-    // 弹孔
+    // 弹孔：按材质合批为 InstancedMesh，避免最多 160 次独立绘制调用
     this.decals = [];
     this.decalGeo = new THREE.PlaneGeometry(1, 1);
     this.decalMat = new THREE.MeshBasicMaterial({ map: this.texDecal, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
     this.scorchMat = new THREE.MeshBasicMaterial({ map: this.texScorch, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
     this.bloodMat = new THREE.MeshBasicMaterial({ map: this.texDecal, color: 0x7a0000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+    this._decalPools = new Map();
+    this._decalDummy = new THREE.Object3D();
+    this._decalTmp = new THREE.Matrix4();
+    this._fxGroup = null;
     // 动态光源池
     this.lights = [];
     for (let i = 0; i < 3; i++) {
       const l = new THREE.PointLight(0xffa050, 0, 12, 2);
       this.scene.add(l); this.lights.push({ l, t: 0, max: 0, dur: 0.1 });
     }
-    // 弹壳
+    // 弹壳：实例化合批（最多 25 个）
     this.shells = [];
     this.shellGeo = new THREE.CylinderGeometry(0.005, 0.005, 0.025, 6);
+    this._shellMesh = null;
+    this._shellDummy = new THREE.Object3D();
     this.weather = null;
+  }
+  _fxRoot() {
+    if (!this._fxGroup) { this._fxGroup = new THREE.Group(); this._fxGroup.name = 'fxInstances'; this.scene.add(this._fxGroup); }
+    return this._fxGroup;
+  }
+  _decalPool(material) {
+    let pool = this._decalPools.get(material);
+    if (!pool) {
+      const mesh = new THREE.InstancedMesh(this.decalGeo, material, 160);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false; mesh.userData.keep = true;
+      this._fxRoot().add(mesh);
+      pool = { mesh, count: 0, items: [] };
+      this._decalPools.set(material, pool);
+    }
+    return pool;
   }
 
   setBudget(q) {
@@ -177,15 +200,34 @@ export class Effects {
     for (let i = 0; i < (head ? 14 : 8); i++) this.smoke.emit({ x: point.x, y: point.y, z: point.z, vx: dir.x * rand(0.5, 3) + rand(-1, 1), vy: rand(-0.5, 1.5), vz: dir.z * rand(0.5, 3) + rand(-1, 1), g: 6, drag: 2, life: rand(0.25, 0.6), s0: 0.06, s1: head ? 0.35 : 0.25, c0: [0.45, 0.02, 0.02], a0: 0.85 });
   }
   decal(point, normal, size, material) {
-    let d;
-    if (this.decals.length >= 160) { d = this.decals.shift(); }
-    else { d = new THREE.Mesh(this.decalGeo, material); this.scene.add(d); }
-    d.material = material;
+    let rec;
+    if (this.decals.length >= 160) {
+      rec = this.decals.shift();
+      const old = rec.pool;
+      old.count--;
+      const last = old.items[old.count];
+      if (rec.slot < old.count) {
+        old.items[rec.slot] = last; last.slot = rec.slot;
+        old.mesh.getMatrixAt(old.count, this._decalTmp);
+        old.mesh.setMatrixAt(rec.slot, this._decalTmp);
+      }
+      old.items.length = old.count;
+      old.mesh.count = old.count; old.mesh.visible = old.count > 0;
+      old.mesh.instanceMatrix.needsUpdate = true;
+    } else rec = {};
+    const pool = this._decalPool(material);
+    const d = this._decalDummy;
     d.scale.setScalar(size);
     d.position.copy(point).addScaledVector(normal, 0.012);
     d.lookAt(point.x + normal.x, point.y + normal.y, point.z + normal.z);
     d.rotateZ(Math.random() * 6);
-    this.decals.push(d);
+    d.updateMatrix();
+    rec.pool = pool; rec.material = material; rec.slot = pool.count++;
+    pool.items[rec.slot] = rec;
+    pool.mesh.setMatrixAt(rec.slot, d.matrix);
+    pool.mesh.count = pool.count; pool.mesh.visible = true;
+    pool.mesh.instanceMatrix.needsUpdate = true;
+    this.decals.push(rec);
   }
   explosion(pos, scale = 1) {
     const s = scale;
@@ -222,13 +264,19 @@ export class Effects {
     this.fires.push(f); return f;
   }
   shell(pos, dir) {
-    let s;
-    if (this.shells.length > 24) s = this.shells.shift();
-    else { s = new THREE.Mesh(this.shellGeo, this.game.mat('brass')); this.scene.add(s); }
-    s.position.copy(pos);
-    s.userData.v = dir.clone().multiplyScalar(rand(1.5, 2.5)).add(new THREE.Vector3(0, rand(1.5, 2.5), 0));
-    s.userData.t = 0; s.userData.bounced = false;
-    this.shells.push(s);
+    if (!this._shellMesh) {
+      const mesh = new THREE.InstancedMesh(this.shellGeo, this.game.mat('brass'), 25);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false;
+      this._fxRoot().add(mesh);
+      this._shellMesh = mesh;
+    }
+    if (this.shells.length > 24) this.shells.shift();
+    this.shells.push({
+      p: pos.clone(),
+      v: dir.clone().multiplyScalar(rand(1.5, 2.5)).add(new THREE.Vector3(0, rand(1.5, 2.5), 0)),
+      t: 0, bounced: false, rx: 0, rz: 0,
+    });
   }
   setWeather(kind) {
     if(this.weather?.dispose){this.weather.dispose();this.weather=null;}
@@ -238,12 +286,42 @@ export class Effects {
     if(kind==='rain'){this.weather=rain(this.scene,this.game.world,q.id);return;}
     const N=Math.ceil(Math.sqrt(q.snow/12400)*(kind==='snow'?4000:800)), R=30;
     {
-      const pos = new Float32Array(N * 3);
-      for (let i = 0; i < N; i++) pos.set([rand(-R, R), rand(0, 20), rand(-R, R)], i * 3);
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      const m = new THREE.PointsMaterial({ map: this.texSoft, size: kind === 'snow' ? 0.09 : 0.05, color: kind === 'snow' ? 0xffffff : 0xd8c09a, transparent: true, opacity: kind === 'snow' ? 0.9 : 0.4, depthWrite: false, sizeAttenuation: true });
+      // 雪/尘改为着色器内循环，零逐帧缓冲上传与 JS 粒子更新
+      const pos = new Float32Array(N * 3), phase = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        pos[i * 3] = rand(-R, R); pos[i * 3 + 1] = rand(0, 20); pos[i * 3 + 2] = rand(-R, R);
+        phase[i] = Math.random();
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('phase', new THREE.BufferAttribute(phase, 1));
+      const snow = kind === 'snow';
+      const m = new THREE.ShaderMaterial({
+        uniforms: {
+          map: { value: this.texSoft }, tint: { value: new THREE.Color(snow ? 0xffffff : 0xd8c09a) },
+          opacity: { value: snow ? 0.9 : 0.4 }, size: { value: snow ? 0.09 : 0.05 },
+          time: { value: 0 }, speed: { value: snow ? 1.6 : 0.3 }, range: { value: R }, wind: { value: snow ? 1.2 : 0.8 },
+        },
+        vertexShader: `attribute float phase; uniform float time,speed,range,wind,size;
+          void main(){
+            vec3 p=position;
+            p.y=mod(position.y-time*speed*(0.6+phase*0.6)+20.,20.);
+            p.x=mod(position.x+time*(wind+sin(time+phase*37.)*0.6)+range,range*2.)-range;
+            vec4 mv=modelViewMatrix*vec4(p,1.);
+            gl_Position=projectionMatrix*mv;
+            gl_PointSize=size*420./max(0.1,-mv.z);
+          }`,
+        fragmentShader: `uniform sampler2D map; uniform vec3 tint; uniform float opacity;
+          void main(){
+            vec4 t=texture2D(map,gl_PointCoord);
+            gl_FragColor=vec4(tint*t.rgb,t.a*opacity);
+            if(gl_FragColor.a<0.01)discard;
+          }`,
+        transparent: true, depthWrite: false,
+      });
       const obj = new THREE.Points(g, m); obj.frustumCulled = false;
-      this.scene.add(obj); this.weather = { kind, obj, pos, N, R, speed: kind === 'snow' ? 1.6 : 0.3 };
+      this.scene.add(obj);
+      this.weather = { kind, obj, pos, N, R, speed: snow ? 1.6 : 0.3, mat: m, t: 0 };
     }
   }
   update(dt, camPos) {
@@ -302,14 +380,29 @@ export class Effects {
       }
     }
     // 弹壳
-    for (const s of this.shells) {
-      const u = s.userData; u.t += dt;
-      if (u.t > 3) continue;
-      u.v.y -= 9.8 * dt;
-      s.position.addScaledVector(u.v, dt);
-      s.rotation.x += dt * 20; s.rotation.z += dt * 15;
-      const floor = this.game.world ? this.game.world.groundHeight(s.position.x, s.position.z, s.position.y, 0.01) : 0;
-      if (s.position.y < floor + 0.005) { s.position.y = floor + 0.005; u.v.multiplyScalar(0.3); u.v.y = Math.abs(u.v.y); if (!u.bounced) { u.bounced = true; } }
+    const sm = this._shellMesh;
+    if (sm) {
+      const n = this.shells.length;
+      if (n) {
+        const world = this.game.world;
+        for (let i = 0; i < n; i++) {
+          const s = this.shells[i];
+          if (s.t <= 3) {
+            s.t += dt;
+            if (s.t <= 3) {
+              s.v.y -= 9.8 * dt;
+              s.p.addScaledVector(s.v, dt);
+              s.rx += dt * 20; s.rz += dt * 15;
+              const floor = world ? world.groundHeight(s.p.x, s.p.z, s.p.y, 0.01) : 0;
+              if (s.p.y < floor + 0.005) { s.p.y = floor + 0.005; s.v.multiplyScalar(0.3); s.v.y = Math.abs(s.v.y); if (!s.bounced) s.bounced = true; }
+            }
+          }
+          const d = this._shellDummy;
+          d.position.copy(s.p); d.rotation.set(s.rx, 0, s.rz); d.updateMatrix();
+          sm.setMatrixAt(i, d.matrix);
+        }
+        sm.count = n; sm.visible = true; sm.instanceMatrix.needsUpdate = true;
+      } else if (sm.visible) { sm.count = 0; sm.visible = false; }
     }
     this.add.update(dt, this.scene);
     this.smoke.update(dt, this.scene);
@@ -318,6 +411,7 @@ export class Effects {
     if (W && camPos) {
       if(W.step){W.step(dt,camPos);return;}
       W.obj.position.set(camPos.x, 0, camPos.z);
+      if (W.mat) { W.t += dt; W.mat.uniforms.time.value = W.t; return; }
       const p = W.pos, R = W.R;
       {
         const tt = performance.now() * 0.001;
@@ -349,10 +443,10 @@ export class Effects {
     this.add.clear(); this.smoke.clear(); this.tracers.length = 0;
     this.tgeo.setDrawRange(0,0); this.debris.clear();
     for(const light of this.lights) { light.t=0; light.l.intensity=0; }
-    for (const d of this.decals) this.scene.remove(d);
+    for (const pool of this._decalPools.values()) { pool.count = 0; pool.items.length = 0; pool.mesh.count = 0; pool.mesh.visible = false; }
     this.decals.length = 0;
-    for (const s of this.shells) this.scene.remove(s);
     this.shells.length = 0;
+    if (this._shellMesh) { this._shellMesh.count = 0; this._shellMesh.visible = false; }
     this.fires.length = 0; this.smokeClouds.length = 0;
     this.setWeather(null);
   }
