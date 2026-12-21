@@ -21,6 +21,6 @@ try{
   a.shot('rifle',null,false,'aug');a.reload('out','aug');a.bladeSwing();a.heDetonate(null);a.stopAll();
   return {loaded:Object.keys(a.samples||{}).length,played};
  });console.log(report);assert.deepEqual(errors,[]);
- if(process.env.MF_SAMPLES){assert.equal(report.loaded,188);assert.ok(report.played[0].startsWith('aug_'));assert.ok(report.played.length>=4&&!report.played.includes('synth'))}
+ if(process.env.MF_SAMPLES!=='0'){assert.equal(report.loaded,188);assert.ok(report.played[0].startsWith('aug_'));assert.ok(report.played.length>=4&&!report.played.includes('synth'))}
  else {assert.equal(report.loaded,0);assert.ok(report.played.includes('synth'))}
 }finally{await browser?.close();server.kill();rmSync(tmp,{recursive:true,force:true,maxRetries:4})}

@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 2.0.0
+# Morden Line · Modern Frontline 2.0.1
+
+**2.0.1** · Windows portable and MSI builds include 188 clips. Supply matching files in `sfx/cs2/` before packaging. SHA-256 is enforced; public source excludes the clips.
 
 **2.0.0 · Neon City** — One continuous 240 × 240 m map, no fixed guns. Old Lanes retains the night market and 14 four- to five-storey apartment blocks with weathered balconies. New Blocks connects 12 nine- to eleven-storey buildings with split-level crossings. Downtown has 28 towers of 15–22 storeys, fenced rooftops and the terraced Exchange Square.
 
@@ -28,7 +30,7 @@ On the tactical map gold lines mark split-level crossings, light blue lines mark
 
 English | [简体中文](README.md)
 
-A first-person shooter for modern Chromium browsers, built with Three.js. Textures, weapon and soldier models, maps, particle effects and Web Audio sound are generated procedurally at runtime, with no external art or audio asset packs.
+A first-person shooter for modern Chromium browsers, built with Three.js. Textures, weapon and soldier models, maps and particle effects are procedural. Audio combines samples and Web Audio synthesis.
 
 The repository is named **Morden Line**; the game is titled 现代战线 (Modern Frontline) in Chinese and Modern Frontline in English. The project builds on the **OPUS 5.5-COD single-player snapshot**: it keeps the seven-stage campaign and core multiplayer modes, reworks the armory, equipment, throwables, AI, maps and rendering pipeline, and adds LAN multiplayer, a shooting range, rebindable keys and hot updates.
 
