@@ -1,4 +1,8 @@
-# Morden Line · Modern Frontline 2.0.1
+# Morden Line · Modern Frontline 2.1.0
+
+**2.1.0 · From Old Lanes to the skyline** — Neon City runs west to east through Old Lanes (15%), New Blocks (10%) and Downtown (75%). No fixed guns. Five gates and selected roof cables lead out of 14 old apartment buildings into New Blocks, not straight downtown. The 10 mid-rises have walkable U-shaped balconies, staggered stairs and glazed bridges. The 28 Downtown towers mix apartments, offices and shared garden terraces, linked by corridors, plates and pipe bridges.
+
+Gliding is slower both horizontally and vertically. Face an open window under canopy and press **Space (Jump)** close to the sill to vault inside. Blocked windows and unsafe landings are ignored. Walk across bridges; press **F** for vertical lifts or rooftop cables. Update all peers together. Use the original build for older replays.
 
 **2.0.1** · Windows portable and MSI builds include 188 clips. Supply matching files in `sfx/cs2/` before packaging. SHA-256 is enforced; public source excludes the clips.
 

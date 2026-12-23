@@ -6,7 +6,7 @@ const TEX = {};
 const MATS = {};
 const CAMO = {};
 
-const TEX_KINDS = ['concrete', 'plaster', 'brick', 'sand', 'snow', 'asphalt', 'metal', 'wood', 'crate', 'dirt', 'grass', 'rock', 'sandbag', 'tiles', 'brushed', 'polymer', 'canvas', 'bark', 'foliage'];
+const TEX_KINDS = ['concrete', 'plaster', 'brick', 'sand', 'snow', 'asphalt', 'metal', 'wood', 'crate', 'dirt', 'grass', 'rock', 'sandbag', 'tiles', 'porcelain', 'brushed', 'polymer', 'canvas', 'bark', 'foliage'];
 
 export async function initTextures(progress) {
   let i = 0;
@@ -60,6 +60,13 @@ function buildMaterials() {
   MATS.asphalt = std('asphalt', 6, { roughness: .91 });
   MATS.asphaltWet = std('asphaltWet', 5, { roughness:.96, normalScale:.47, color:0xbfc3d1 });
   MATS.sidewalk = std('tiles', 3, { color: 0xa9a8a4 });
+  const panel=(color,metalness,roughness)=>std('porcelain',3.3,{color,metalness,roughness,normalScale:.29});
+  MATS.cityPearl=panel(0xe2eaf0,.12,.85);
+  MATS.citySlate=panel(0x455f78,.38,.74);
+  MATS.cityChampagne=panel(0xcda786,.27,.78);
+  MATS.cityFrit=new THREE.MeshStandardMaterial({color:0x123653,metalness:.58,roughness:.22,emissive:0x102538});
+  MATS.cityJade=new THREE.MeshStandardMaterial({color:0x04515a,emissive:0x10ede2,emissiveIntensity:1.85});
+  MATS.cityOrchid=new THREE.MeshStandardMaterial({color:0x431040,emissive:0xfd598b,emissiveIntensity:1.75});
   MATS.tiles = std('tiles', 2, { color: 0xd8cfc0 });
   const mk = (c) => std('metal', 2.5, { color: c, metalness: 0.39, roughness: 0.9 });
   MATS.metal = mk(0xb8bcc0);

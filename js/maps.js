@@ -1,6 +1,6 @@
 import {airport} from './airport.js';
-import { expandNeon, styleTower } from './neonCity.js';
-import { neonDistrict, refinery } from './districts.js';
+import { expandNeon } from './neonCity.js';
+import { refinery } from './districts.js';
 import { freightYard } from './freightYard.js';
 // 地图定义
 import * as THREE from 'three';
@@ -98,102 +98,11 @@ export const MAPS = {
     build(w) {
       w.ground('asphaltWet');
       w.bounds();
-      // 人行道
-      const sw = (x, z, sx, sz) => w.box(x, 0, z, sx, 0.15, sz, 'sidewalk');
-      sw(-28, -8, 44, 3); sw(28, -8, 44, 3); sw(-28, 8, 44, 3); sw(28, 8, 44, 3);
-      for(const x of [-8,8])for(const s of [-1,1]){
-        w.box(x,0,s*28,3,.15,38,'sidewalk',{visible:false});
-        w.box(x,0,s*28.25,3,.15,37.5,'sidewalk',{collide:false});
-      }
-      // 车道线
-      for (let i = -48; i < 48; i += 6) { w.box(i, 0.005, 0, 3, 0.01, 0.15, 'yellowPaint', { collide: false }); pave(w,[-.075,i-1.5,.075,i+1.5],.005,.01,'yellowPaint',[[-1.5,-.075,1.5,.075]]); }
-      for (let i = -4; i <= 4; i += 1.2) { w.box(i, 0.005, -11.5, 0.6, 0.01, 3, 'whitePaint', { collide: false }); }
-      const highrise = (x, z, width, depth, floors, wall, side, axis, landings) => {
-        const h = floors * 3.3, y = h + 0.3, left = x - width / 2, right = x + width / 2;
-        const north = z - depth / 2, south = z + depth / 2;
-        const district=floors>=15?'core':floors>=9?'newtown':'old';
-        if(district==='old'){
-          landings={...landings,1:{s:0},3:{s:0}};
-          if(side==='s')axis=x-4.6;
-        }
-        w.tower(x, z, width, depth, floors, wall, { doors: { n: [0], s: [0], e: [0], w: [0] }, landings, roofStairs: true });
-        const tower=w.towers.at(-1);tower.district=district;
-        styleTower(w,tower,side,axis);
-        if (side === 'e' || side === 'w') ladder(w, side === 'e' ? right + 0.2 : left - 0.2, axis, side, y);
-        else ladder(w, axis, side === 's' ? south + 0.2 : north - 0.2, side, y);
-        room(w, x, south, 'n', 2.6, 1.35);
-        for (let f = 0; f < floors; ++f) {
-          const fy = f * 3.3;
-          w.wall(x + 1, z + 1.8, right - 0.18, z + 1.8, 3.3, 0.2, 'concreteDark', [{ c: 1.45, w: 1.85, y1: 2.45 }], fy);
-          w.box(right - 1.3, fy, z - 2, 1.15, 1.25, 1.85, 'darkMetal');
-          w.box(right - 0.72, fy + 1.6, z - 2, 0.065, 0.72, 1.4, f % 2 ? 'lamp' : 'lampCold', { collide: false });
-        }
-        w.box(right - 2.4, y, south - 2.9, 1.65, 1.05, 1.45, 'metalRoof');
-      };
-      // 西北
-      w.building(-15, -15, 10, 8, 4.5, { mat: 'concrete', doors: { s: [0], e: [0] }, windows: { s: [-3.2, 3.2], n: [0] }, floor: 'tiles', light: 0xffc890 });
-      highrise(-15, -34, 12, 19, 5, 'brickDark', 'e', -28);
-      highrise(-36, -18, 16, 16, 4, 'concrete', 'w', -20);
-      highrise(-37, -38, 16, 18, 4, 'brick', 'e', -38);
-      w.box(-27, 0, -20, 1.5, 1.4, 3, 'containerGreen'); w.crate(-26, -28, 1); w.box(-27.5, 0, -34, 2, 1.2, 1.2, 'darkMetal');
-      // 东北
-      highrise(18, -18, 16, 18, 4, 'concrete', 'n', 22);
-      w.building(38, -15, 12, 10, 4.2, { mat: 'brick', doors: { s: [0], w: [0] }, windows: { s: [-3.5, 3.5] }, floor: 'tiles', light: 0x9ad0ff });
-      highrise(36, -36, 18, 22, 5, 'brickDark', 'e', -36);
-      highrise(16, -41, 12, 12, 4, 'concrete', 'w', -41);
-      w.box(27, 0, -30, 2, 1.4, 1.5, 'containerBlue'); w.crateStack(26, -25);
-      // 西南
-      highrise(-18, 18, 16, 20, 4, 'brick', 's', -17);
-      w.building(-38, 15, 12, 10, 4.2, { mat: 'concreteDark', doors: { n: [0], e: [0] }, windows: { n: [-3.5, 3.5] }, floor: 'tiles', light: 0xff9ad0 });
-      highrise(-36, 37, 16, 14, 4, 'concrete', 'e', 39);
-      w.car(-20, 36, 0.05, 0x1a1a1a); w.car(-14, 40, 0.1, 0x6a1010); w.car(-18, 44, Math.PI / 2, 0xd0d0d0);
-      neonDistrict(w,highrise);
-      w.building(40, 40, 10, 10, 4, { mat: 'concrete', doors: { n: [0], w: [0] }, windows: { n: [3] }, floor: 'tiles', light: 0xa0ffd0 });
-      w.box(30, 0, 44, 6, 1.1, 0.5, 'concrete'); w.box(44, 0, 28, 0.5, 1.1, 6, 'concrete');
-      // 街道车辆与掩体
-      w.car(-30, -4, Math.PI / 2 + 0.1, 0x202a40); w.car(-2.5, -24, 0.05, 0xb8b020); w.car(3, 22, Math.PI - 0.1, 0x303030);
-      w.car(26, 4, -Math.PI / 2, 0x8a1010); w.car(-44, 4, Math.PI / 2, 0x506070);
-      // 东南角的加油站：两座可炸毁储油罐 + 油桶，打爆后能连带引燃旁边的车
-      w.tank(4, 44, 3.2, 7, 'metal'); w.tank(4, 36, 2.9, 6, 'metal');
-      w.pipe(4, 44, 4, 36, 2.2, 0.22);
-      w.barrel(9.5, 44, 'containerRed'); w.barrel(10.2, 43.4, 'containerRed');
-      w.box(9.6, 0, 40, 2.2, 1.0, 1.2, 'concrete');
-      // 公交车
-      w.box(3.5, 0, -38, 2.6, 3, 11, 'containerOrange'); w.box(3.5, 1.4, -38, 2.65, 1, 10.5, 'windowLit', { collide: false });
-      w.jersey(-18, 0, Math.PI / 2); w.jersey(18, 0, Math.PI / 2); w.jersey(0, 16); w.jersey(0, -16);
-      w.barrier(-8.5, -3); w.barrier(8.5, 3);
-      // 霓虹
-      w.neon(-10.4, 5.5, -15, 4, 1.4, 0xff2aa0, Math.PI / 2);
-      w.neon(-15, 5.6, -10.9, 5, 1.2, 0x20e0ff, 0);
-      w.neon(32.7, 5, -15, 4, 1.2, 0xffe020, -Math.PI / 2);
-      w.neon(-38, 5.5, 9.9, 5, 1.3, 0xa040ff, Math.PI);
-      w.neon(-9.9, 8, 18, 5, 2, 0xff3040, Math.PI / 2);
-      w.neon(9.9, 9, -18, 5, 2, 0x30ff90, -Math.PI / 2);
-      w.neon(40, 4.8, 34.9, 4, 1, 0x20e0ff, Math.PI);
-      // 两栋临街高楼同高，机房与楼梯出口不在滑索的直线路径上。
-      zip(w,-30,-15,16,-15,13.5,{bend:2.8,bow:1.4});
-      zip(w,-13,-31,15,-23,16.8,{end:13.5,bend:-2.7,bow:1.55});
-      lift(w,-9.8,13,'e',13.5,.15);
-      lift(w,26.2,-13,'e',13.5);
-      for (const [x, z, h, dx, side] of [[-15, -15, 4.5, -3.1, 's'], [38, -15, 4.2, 3.2, 's'], [-38, 15, 4.2, -3.6, 's'], [40, 40, 4, 3.2, 's']]) {
-        ladder(w, x + dx, z + (side === 'n' ? -5.2 : x === -15 ? 4.2 : 5.2), side, h + 0.3);
-        fixture(w, x, h, z - 1.7, 2.8, x < 0);
-        fixture(w, x, h, z + 1.7, 2.8, x > 0);
-      }
-      room(w, -15, -11, 'n', 2.8, 1.6);
-      room(w, 38, -10, 'n', 2.8, -1.6);
-      room(w, -38, 10, 's', 2.8, 1.6);
-      room(w, 40, 35, 's', 2.8, -1.6);
-      // All three districts are infantry-only: no fixed guns.
-      // 灯光
-      w.lampPost(-10.5, -30, 0xffd0a0, Math.PI / 2, 16); w.lampPost(10.5, 30, 0xffd0a0, -Math.PI / 2, 16);
-      w.lampPost(-30, 10.5, 0xffd0a0, Math.PI, 16); w.lampPost(30, -10.5, 0xffd0a0, 0, 16);
-      w.pointLight(-10.5, 5, -14, 0xff2aa0, 8, 14); w.pointLight(10.5, 8, -18, 0x30ff90, 8, 14);
-      w.pointLight(-10.5, 7, 18, 0xff3040, 8, 14); w.pointLight(-38, 5, 9, 0xa040ff, 8, 12);
-      expandNeon(w,highrise);
-      w.spawns.A = [-110,-76,-49,-21,3,35,64,79,111].map(z=>V(-117,z));
+      // Infantry only. One contiguous map, with no fixed gun stations.
+      expandNeon(w);
+      w.spawns.A = [-110,-76,-49,-21,3,35,64,79,111].map(z=>V(-118,z));
       w.spawns.B = [-110,-76,-49,-21,3,35,64,79,111].map(z=>V(117,z));
-      w.flagPos = [V(49,0), V(-75,-53), V(0,-94)];
+      w.flagPos = [V(49,0), V(-73,-46), V(0,-94)];
     },
   },
 

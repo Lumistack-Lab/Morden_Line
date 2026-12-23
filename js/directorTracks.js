@@ -1,9 +1,9 @@
 // World coordinates: [camera xyz, aim xyz, vertical FOV]. Clock runs in seconds.
 const track=(map,zh,en,seconds,start,end)=>({map,zh,en,seconds,start,end});
 export const tracks={
- neon:track('neon','霓虹都市 · 越过屋顶','Neon / Rooftops',6,[-16,32,8, 3,5,-12,56],[4,14,1, 13,6,-17,50]),
+ neon:track('neon','霓虹都市 · 越过屋顶','Neon / Rooftops',6,[-16,74,8, 3,51,-19,56],[4,60,1, 13,57,-19,50]),
  cross:track('neon','霓虹都市 · 街口交火','Neon / Crossfire',4,[-3,1.22,8, 2,1,-7,54],[.6,1.58,4, 3,1.2,-11,48]),
- window:track('neon','霓虹都市 · 窗边','Neon / Windows',4,[1.2,5.1,-11, 10.6,5.1,-13.59,39],[5.3,7.7,-13.5, 10.58,7.9,-13.59,42]),
+ window:track('neon','霓虹都市 · 窗边','Neon / Windows',4,[1.2,5.1,-11, 10.6,4.9,-14.33,39],[5.3,7.7,-13.5, 10.58,8.1,-14.33,42]),
  yard:track('yard','集装箱 · 箱角贴地','Yard / Ground level',3,[1.44,.19,3.16, 1.1,.42,4.64,55],[1.14,.21,3.29, .64,.44,4.64,52]),
  liftoff:track('airfield','边境机场 · 机坪升空','Airfield / Apron lift',8,[53,1.08,76, 34,2.55,66,57],[105,207,236, -12,0,-6,54]),
  airfield:track('airfield','边境机场 · 全场俯冲','Airfield / Descent',8,[0,427,56, 0,0,0,58],[72,94,134, -16,0,-38,55]),

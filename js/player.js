@@ -259,14 +259,16 @@ export class Player {
   }
   // 翻越窗洞：从窗外直接跨进屋内（近窗按跳跃触发）
   tryVault() {
-    if (this.vault || !this.onGround) return false;
-    const w = this.game.world.findVaultWindow(this.pos, this.yaw);
+    const gliding = !this.onGround && !!this.chute;
+    if (this.vault || this.ride || (!this.onGround && !gliding)) return false;
+    const w = this.game.world.findVaultWindow(this.pos, this.yaw, gliding);
     if (!w) return false;
+    if (gliding) this.stowChute();
     this.vault = {
-      t: 0, dur: 0.42,
+      t: 0, dur: 0.42, air: w.air,
       from: this.pos.clone(),
       to: new THREE.Vector3(w.x, w.y, w.z),
-      arc: Math.max(0.35, w.sill - this.pos.y + 0.25),
+      arc: Math.max(0.35, w.sill - (this.pos.y + w.y) * .5 + 0.25),
     };
     this.vel.set(0, 0, 0);
     this.sprinting = false; this.sliding = false; this.crouching = false;
@@ -320,7 +322,9 @@ export class Player {
     this.yaw -= input.mdx * sens;
     this.pitch -= input.mdy * sens * (game.settings.invertY ? -1 : 1);
     this.pitch = clamp(this.pitch, -1.5, 1.5);
-    if (this.vault) { this.updateVault(dt); return; }
+    if (this.vault || (this.chute && input.jumpPressed && this.tryVault())) {
+      this.updateVault(dt); return;
+    }
     this.ladderLock=Math.max(0,(this.ladderLock||0)-dt);
     const link = !this.ride && this.onGround && nearLink(world,this.pos);
     const grab = catchLadder(world,this,input);
@@ -432,7 +436,7 @@ export class Player {
       const k = 1 - Math.exp(-14 * dt);
       this.vel.x += (wx * speed - this.vel.x) * k;
       this.vel.z += (wz * speed - this.vel.z) * k;
-    } else {
+    } else if (!this.chute) {
       const k = 1 - Math.exp(-2 * dt);
       this.vel.x += (wx * speed - this.vel.x) * k;
       this.vel.z += (wz * speed - this.vel.z) * k;
@@ -443,17 +447,17 @@ export class Player {
       else if (this.tryVault()) { /* 翻窗：位置由 updateVault 接管 */ }
       else { this.vel.y = 5.6; this.onGround = false; this.sliding = false; }
     }
-    this.vel.y -= 18 * dt;
+    // 开伞后按目标速度阻尼，不再叠加自由落体重力或跑步加速。
+    if (!this.chute) this.vel.y -= 18 * dt;
     // 降落伞：离地 4.5m 以上、正在明显下坠时自动展开；开伞后缓降并可小幅操控
     if (!this.onGround && !this.chute && this.vel.y < -5) {
       const below = world.groundHeight(this.pos.x, this.pos.z, this.pos.y + 0.05, this.radius, 0.1);
       if (this.pos.y - below > 4.5) this.deployChute();
     }
     if (this.chute) {
-      this.vel.y = damp(this.vel.y, -4.2, 5, dt);
-      const k2 = 1 - Math.exp(-2.5 * dt);
-      this.vel.x += (wx * 6.5 - this.vel.x) * k2;
-      this.vel.z += (wz * 6.5 - this.vel.z) * k2;
+      this.vel.y = damp(this.vel.y, -3.1, 5, dt);
+      this.vel.x = damp(this.vel.x, wx * 4.25, 4.5, dt);
+      this.vel.z = damp(this.vel.z, wz * 4.25, 4.5, dt);
       this.sprinting = false;
       this.updateChute();
     }

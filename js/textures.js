@@ -277,6 +277,14 @@ const GEN = {
     setC(o, col[0] + weave, col[1] + weave, col[2] + weave);
     o.h = .5 + weave * .014 - seam*.05; o.rough = .89 + weave*.01;
   },
+  // 3.3 m module: smooth ceramic rain screen, rebated joints, no weathered plaster.
+  porcelain(x, y, o) {
+    const u = (x*2)%1, v = (y*3)%1;
+    const edge = Math.min(u,1-u,v*.67,(1-v)*.67);
+    const joint = edge < .008, bevel = edge < .019;
+    const c = joint ? 98 : (bevel ? 200 : 227) + 9*(n1.fbm(x,y,8,2)-.5);
+    setC(o,c,c+2,c+4);o.h=joint?.22:bevel?.44:.5;o.rough=joint?.88:.53;
+  },
   tiles(x, y, o) {
     const fx = (x * 8) % 1, fy = (y * 8) % 1;
     const f = n1.fbm(x, y, 16, 3);

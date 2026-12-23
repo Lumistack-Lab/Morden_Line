@@ -125,14 +125,14 @@ export class World {
       if(this.def.id==='neon' && !opt.rotY && !opt.panel && !this.staticReady){
         const trim=opt.collide===false && Math.max(w,h,d)<=3.5 && ((w<=.14)+(h<=.14)+(d<=.14)>=2) && /^(metal|steel|darkMetal|wood|concreteDark|container)/.test(matName);
         cityBox(this,m,cx,y0+h/2,cz,w,h,d,opt.texScale||m.userData.texScale||2,
-          opt.worldUV||/^(brick|plaster|concrete|tiles|sidewalk)/.test(matName),trim);
+          opt.worldUV||/^(brick|plaster|concrete|tiles|sidewalk|city)/.test(matName),trim);
       }else{
       const g = opt.panel ? freightShell(w,h,d,opt.panel) : boxGeo(w, h, d, opt.texScale || m.userData.texScale || 2);
       if (opt.rotY) g.rotateY(opt.rotY);
       g.translate(cx, y0 + h / 2, cz);
       // Align the courses and formwork across adjacent cutouts instead of
       // restarting the entire pattern at every door, sill, stair or floor slab.
-      if (!opt.rotY && (opt.worldUV || /^(brick|plaster|concrete|tiles|sidewalk)/.test(matName))) {
+      if (!opt.rotY && (opt.worldUV || /^(brick|plaster|concrete|tiles|sidewalk|city)/.test(matName))) {
         const scale=opt.texScale||m.userData.texScale||2;
         const {position:p,normal:n,uv}=g.attributes;
         for(let i=0;i<p.count;i++) {
@@ -937,51 +937,52 @@ export class World {
       (this.drains??=[]).push({x:cx+k*(w/2-.84),z:cz+s*(d/2+t/2+.028),y:H,nx:0,nz:s},
         {x:cx+s*(w/2+t/2+.028),z:cz+k*(d/2-.84),y:H,nx:s,nz:0});
     }
-    // 楼梯井贴西侧：井宽 2 条楼梯（3.6m），相邻楼层分别在左右两条道上折返，
+    // 楼梯井贴东西侧：井宽 2 条楼梯（3.6m），相邻楼层分别在左右两条道上折返，
     // 上下两段楼梯不重叠，爬楼时脑袋不会顶到上一层的踏步
     const lane = 1.8, hw = lane * 2, hd = Math.min(4.6, d * 0.34);
-    const hx0 = x0 + t + 0.2, hz0 = z0 + t + 1.9, hx1 = hx0 + hw, hz1 = hz0 + hd;
+    const hx0 = opt.eastCore ? x1-t-.2-hw : x0+t+.2;
+    const hz0 = z0 + t + 1.9, hx1 = hx0 + hw, hz1 = hz0 + hd;
     const wins = opt.windows || {};
     for (let f = 0; f < floors; f++) {
       const y = f * fh;
-      const ops = (len, side) => {
+      // Register exactly the cutouts we build, excluding door bays and blank service walls.
+      const ops = (len, side, nx, nz) => {
         const arr = [];
-        if (f === 0) for (const c of (opt.doors?.[side] || [])) arr.push({ c: len / 2 + c, w: 1.7, y0: 0, y1: 2.4 });
-        // Bridge doors only on served floors; fill the threshold between slab and deck.
-        const offset=opt.landings?.[f]?.[side];
-        if(offset!=null){
+        if (!f) for (const c of opt.doors?.[side] || []) arr.push({c:len/2+c,w:1.7,y0:0,y1:2.4});
+        const offset = opt.landings?.[f]?.[side];
+        if (offset != null) {
           arr.push({c:len/2+offset,w:2.1,y0:0,y1:2.52});
-          const along=side==='s'||side==='n';
-          this.box(along?cx+offset:side==='w'?x0:x1,y-.14,along?(side==='s'?z1:z0):cz+offset,
-            along?2.1:t,.14,along?t:2.1,'metalRoof');
+          this.box(cx+nx*w/2+(nz?offset:0),y-.14,cz+nz*d/2+(nx?offset:0),nz?2.1:t,.14,nx?2.1:t,'steel');
         }
-        for (const c of (wins[side] || [-len / 4, len / 4])) arr.push({ c: len / 2 + c, w: 1.3, y0: 1.0, y1: 2.1 });
+        const width=opt.windowWidth??1.3, top=opt.windowTop??2.1;
+        for (const c of wins[side] || [-len/4,len/4]) {
+          if (arr.some(o=>Math.abs(o.c-len/2-c)<(width+o.w)/2+.12)) continue;
+          arr.push({c:len/2+c,w:width,y0:1,y1:top});
+          this.windows.push({x:cx+nx*w/2+(nz?c:0),z:cz+nz*d/2+(nx?c:0),nx,nz,y0:y+1,y1:y+top});
+        }
         return arr;
       };
-      this.wall(x0, z0, x1, z0, fh, t, matName, ops(w, 'n'), y);
-      this.wall(x0, z1, x1, z1, fh, t, matName, ops(w, 's'), y);
-      this.wall(x0, z0 + t / 2, x0, z1 - t / 2, fh, t, matName, ops(d - t, 'w'), y);
-      this.wall(x1, z0 + t / 2, x1, z1 - t / 2, fh, t, matName, ops(d - t, 'e'), y);
-      // 登记本层窗洞：靠近按跳跃可翻进去
-      for (const c of (wins.n || [-w / 4, w / 4])) this.windows.push({ x: x0 + w / 2 + c, z: z0, nx: 0, nz: -1, y0: y + 1.0, y1: y + 2.1 });
-      for (const c of (wins.s || [-w / 4, w / 4])) this.windows.push({ x: x0 + w / 2 + c, z: z1, nx: 0, nz: 1, y0: y + 1.0, y1: y + 2.1 });
-      for (const c of (wins.w || [-(d - t) / 4, (d - t) / 4])) this.windows.push({ x: x0, z: (z0 + t / 2) + (d - t) / 2 + c, nx: -1, nz: 0, y0: y + 1.0, y1: y + 2.1 });
-      for (const c of (wins.e || [-(d - t) / 4, (d - t) / 4])) this.windows.push({ x: x1, z: (z0 + t / 2) + (d - t) / 2 + c, nx: 1, nz: 0, y0: y + 1.0, y1: y + 2.1 });
+      const finish=opt.bands?.[f]||matName;
+      this.wall(x0,z0,x1,z0,fh,t,finish,ops(w,'n',0,-1),y);
+      this.wall(x0,z1,x1,z1,fh,t,finish,ops(w,'s',0,1),y);
+      this.wall(x0,z0+t/2,x0,z1-t/2,fh,t,finish,ops(d-t,'w',-1,0),y);
+      this.wall(x1,z0+t/2,x1,z1-t/2,fh,t,finish,ops(d-t,'e',1,0),y);
       // 折返平台留足转身空间，灯槽和横梁均避开楼梯井。
-      const lightX = (hx1 + x1) / 2;
+      const lightX = opt.eastCore ? (x0+hx0)/2 : (hx1+x1)/2;
       for (const dz of [-d * 0.23, d * 0.23]) fixture(this, lightX, y + fh - 0.14, cz + dz, 3.6, f % 2 === 1);
       const roof = f === floors - 1;
       if (!roof || opt.roofStairs) {
         const rise = roof ? fh + 0.3 : fh;
         const thickness = roof ? 0.3 : 0.14;
         const sy = y + rise - thickness;
-        const slab = roof ? (opt.roofMat || 'concreteDark') : 'tiles';
+        const slab = roof ? (opt.roofMat || 'concreteDark') : (opt.floorMat || 'tiles');
         const left = roof ? x0 - 0.2 : x0 + t / 2, right = roof ? x1 + 0.2 : x1 - t / 2;
         const far = roof ? z0 - 0.2 : z0 + t / 2, near = roof ? z1 + 0.2 : z1 - t / 2;
-        this.box((hx1 + right) / 2, sy, cz, right - hx1, thickness, near - far, slab);
-        this.box((left + hx1) / 2, sy, (hz1 + near) / 2, hx1 - left, thickness, near - hz1, slab);
-        this.box((left + hx1) / 2, sy, (far + hz0) / 2, hx1 - left, thickness, hz0 - far, slab);
-        this.box((left + hx0) / 2, sy, (hz0 + hz1) / 2, hx0 - left, thickness, hd, slab);
+        // Four strips around a reversible stair core, no overlapping slab tops.
+        this.box((hx1+right)/2,sy,cz,right-hx1,thickness,near-far,slab);
+        this.box((left+hx0)/2,sy,cz,hx0-left,thickness,near-far,slab);
+        this.box((hx0+hx1)/2,sy,(hz1+near)/2,hw,thickness,near-hz1,slab);
+        this.box((hx0+hx1)/2,sy,(far+hz0)/2,hw,thickness,hz0-far,slab);
         // 顶层只留实际梯道，另一半补齐平台。
         if (roof || (!opt.roofStairs && f === floors - 2)) {
           this.box(hx0 + (f % 2 ? 0.5 : 1.5) * lane, sy, (hz0 + hz1) / 2, lane, thickness, hd, slab);
@@ -1624,7 +1625,7 @@ export class World {
   // 找玩家正前方、够得着的窗洞（返回翻过去之后的落点）。
   // 窗户内外两侧均允许翻越；无地面的高处会进入下坠并自动开伞。
   // 但高层（窗外没有同层地面、掉下去能开伞）允许翻出跳伞。
-  findVaultWindow(pos, yaw) {
+  findVaultWindow(pos, yaw, gliding = false) {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     let best = null;
     for (const w of this.windows) {
@@ -1635,10 +1636,22 @@ export class World {
       const side = -(ux * w.nx + uz * w.nz);           // 窗→玩家 的方向：>0 在屋外，<0 在屋内（ux/uz 是玩家→窗）
       if (Math.abs(side) < 0.55) continue;
       if (fx * ux + fz * uz < 0.4) continue;         // 大致面朝窗户
-      if (w.y0 > pos.y + 1.5 || w.y0 < pos.y + 0.25) continue;   // 窗台高度够不够得着
+      if (gliding) {
+        // 只从室外贴窗进入。横向限制防止在窗边隔着实墙抓住窗台。
+        if (side < .6 || d > 1.45 || Math.abs(dx*w.nz-dz*w.nx) > .65) continue;
+        if (w.y0 > pos.y + 1.65 || w.y0 < pos.y - .38) continue;
+      } else if (w.y0 > pos.y + 1.5 || w.y0 < pos.y + .25) continue;
       // 落点在墙的另一侧
       const tx = w.x - w.nx * Math.sign(side) * 1.25, tz = w.z - w.nz * Math.sign(side) * 1.25;
-      const gy = this.groundHeight(tx, tz, w.y1 + 0.2, 0.25, 0.55);
+      // A tall lintel may be less than one step below the next floor. Probe
+      // from the sill, never from the lintel, for both directions of a vault.
+      const gy = this.groundHeight(tx, tz, w.y0, .25, .38);
+      if (gliding) {
+        if (Math.abs(gy - (w.y0 - 1)) > .22 || this.ceilingHeight(tx,tz,gy,.36) < gy+1.82) continue;
+        const landing=new THREE.Vector3(tx,gy,tz);
+        this.collide(landing,new THREE.Vector3(),.36,1.8,.05);
+        if (Math.hypot(landing.x-tx,landing.z-tz)>.001 || this.solidAt(w.x,w.y0+.52,w.z,.26)) continue;
+      }
       const air = gy < pos.y - 1.4;                   // 翻出高楼：外面没有同层地面
       const inside = side < 0;
       if (!air && Math.abs(gy - pos.y) > 1.4) continue;

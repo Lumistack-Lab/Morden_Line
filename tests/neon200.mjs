@@ -20,8 +20,8 @@ try{
  const data=await page.evaluate(async()=>{
  const g=game,r=g.renderer,p=g.player,gl=r.getContext(),w=g.world;g.menu.hide();g.paused=false;g.godMode=true;
  const output={title:document.title,gpu:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),res:[gl.drawingBufferWidth,gl.drawingBufferHeight],quality:g.quality.id,build:[w.towers.length,w.boxes.length,w.links.length,w.posts.length],zones:[]};
- const points=[[0,0,0],[-62,33.3,-62],[0,0,-75]];
- if(w.districts)points.push([85,9.9,-49],[0,0,-91],[-37,72.9,-65]);
+ const points=[[0,0,0],[-101,0,8],[-74,6.6,-11]];
+ if(w.districts)points.push([55,9.9,-21],[0,0,-91],[-16,49.8,-16]);
  for(const [x,y,z] of points){
  p.pos.set(x,y,z);p.vel.set(0,0,0);p.eyeSmooth=y+1.6;p.yaw=0;p.pitch=y>20?-.14:.12;
  const arr=[];let last=performance.now();
