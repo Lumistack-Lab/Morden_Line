@@ -66,8 +66,23 @@ function buildMaterials() {
   MATS.citySlate=panel(0x455f78,.38,.74);
   MATS.cityChampagne=panel(0xcda786,.27,.78);
   MATS.cityFrit=new THREE.MeshStandardMaterial({color:0x123653,metalness:.58,roughness:.22,emissive:0x102538});
-  MATS.cityJade=new THREE.MeshStandardMaterial({color:0x04515a,emissive:0x10ede2,emissiveIntensity:1.85});
-  MATS.cityOrchid=new THREE.MeshStandardMaterial({color:0x431040,emissive:0xfd598b,emissiveIntensity:1.75});
+  MATS.cityJade=new THREE.MeshStandardMaterial({color:0x04515a,emissive:0x46babb,emissiveIntensity:.72});
+  MATS.cityPlaster=std('plaster',2.4,{color:0xffe6bf});
+  MATS.cityTile=std('tiles',2.6,{color:0xffdcaa,roughness:.97});
+  MATS.cityLinen=std('canvas',1.6,{color:0xb4b8ae});
+  MATS.cityOak=std('wood',2.2,{color:0xbb8459});
+  MATS.cityWarm=new THREE.MeshStandardMaterial({color:0xdfcba9,emissive:0xfadaaf,emissiveIntensity:.65});
+  MATS.cityLeaf=std('foliage',1.8,{color:0x80ac6b});
+  MATS.cityBark=std('bark',1.8,{color:0x785747});
+  // Diffuse bounce from the recessed lamps. Modulate by the original texture
+  // so the wood grain and grout remain visible, without a light per apartment.
+  for(const [m,tint,gain] of [[MATS.cityTile,0xffedd5,.22],[MATS.cityPlaster,0xffecd4,.22],
+    [MATS.cityLinen,0xcbd5d0,.13],[MATS.cityOak,0xcaa377,.14]]){
+    m.emissiveMap=m.map;m.emissive.setHex(tint);m.emissiveIntensity=gain;
+  }
+  MATS.cityPaving=MATS.sidewalk.clone();
+  MATS.cityPaving.emissiveMap=MATS.cityPaving.map;
+  MATS.cityPaving.emissive.setHex(0xa9c5cf);MATS.cityPaving.emissiveIntensity=.13;
   MATS.tiles = std('tiles', 2, { color: 0xd8cfc0 });
   const mk = (c) => std('metal', 2.5, { color: c, metalness: 0.39, roughness: 0.9 });
   MATS.metal = mk(0xb8bcc0);

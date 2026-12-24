@@ -456,6 +456,7 @@ class Game {
         return;
       }
       if (menuAction(e.code, e)) return;
+      if(!e.repeat && e.code!=='Escape' && !this.dead && this.state==='play' && document.pointerLockElement!==cv)this.lock();
       if (e.code === 'Tab') e.preventDefault();
       if (e.code === 'Escape' && this.tacOpen) { e.preventDefault(); this.closeTacMap(); return; }
       if (this.tacOpen) return;
@@ -482,7 +483,12 @@ class Game {
     // 表现为视角"闪现"。这里丢弃锁定后最初的事件，并剔除相对近期平均值异常巨大的单次跳变。
     const MF = this.mouseFilter = { since: 0, avg: 0, strikes: 0, lastT: 0 };
     window.addEventListener('mousemove', e => {
-      if (document.pointerLockElement !== cv) return;
+      if (document.pointerLockElement !== cv) {
+        if(this.state!=='play'||this.paused||this.dead||this.ending||this.tacOpen||this.menu.overlayOpen||!this.player?.alive)return;
+        if(performance.now()>(this.lookRetry||0)&&navigator.userActivation?.isActive){
+          this.lookRetry=performance.now()+500;this.lock();
+        }
+      }
       const now = performance.now();
       if (now - MF.since < 120) return;                       // 锁定刚生效：丢弃
       const dx = e.movementX || 0, dy = e.movementY || 0;
@@ -502,7 +508,7 @@ class Game {
       if (e.button === 1) e.preventDefault();
       // 地图会释放指针锁；保留左键给地图标点和按钮。
       if ((document.pointerLockElement === cv || (this.tacOpen && e.button !== 0)) && menuAction('Mouse' + e.button, e)) return;
-      if (this.state === 'play' && !this.paused && document.pointerLockElement !== cv && !this.menu.overlayOpen && e.target === cv) { this.lock(); return; }
+      if (this.state === 'play' && !this.paused && document.pointerLockElement !== cv && !this.menu.overlayOpen && e.target === cv && !this.tacOpen) { this.lock(); return; }
       if (document.pointerLockElement === cv) { I.buttons |= (1 << e.button); I.pressed['Mouse' + e.button] = true; }
     });
     window.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
@@ -513,11 +519,9 @@ class Game {
       const locked = document.pointerLockElement === cv;
       if(locked&&(this.menu.overlayOpen||this.paused||this.tacOpen||this.dead)){document.exitPointerLock();return;}
       MF.since = performance.now(); MF.avg = 0; MF.strikes = 0; I.mdx = 0; I.mdy = 0;
-      document.getElementById('clickToPlay').classList.add('hidden');
       if (!locked && this.state === 'play' && !this.paused && !this.dead && !this.menu.overlayOpen && !this.ending) this.pause(true);
       if (!locked) { I.buttons = 0; }
     });
-    document.getElementById('clickToPlay').addEventListener('click', () => this.lock());
     document.getElementById('btnChangeClass').addEventListener('click', () => this.menu.showClassSelect());
   }
   lock() {
@@ -527,10 +531,9 @@ class Game {
     // 优先请求原始输入（unadjustedMovement）：绕过系统鼠标加速，也能避开 Chrome 的位移跳变 bug；
     // 不支持时回退到普通指针锁定
     const cv = this.canvas;
-    const retry=()=>{
-      if (this.state==='play' && !this.paused && !this.ending && !this.menu.overlayOpen && this.player?.alive && document.pointerLockElement!==cv)
-        document.getElementById('clickToPlay').classList.remove('hidden');
-    };
+    // ESC can impose a browser cooldown. Keep relative look live until the
+    // next permitted user gesture grants pointer lock again.
+    const retry=()=>{this.lookRetry=performance.now()+350;};
     const plain = () => { try { const q = cv.requestPointerLock(); if (q && q.catch) q.catch(retry); } catch (e) { retry(); } };
     try {
       const p = cv.requestPointerLock({ unadjustedMovement: true });
@@ -564,7 +567,7 @@ class Game {
     const s = {
       zoomStep:focus?(I.wheel?-Math.sign(I.wheel):quick?0:null):null,
       fwd: this.down('fwd'), back: this.down('back'), left: this.down('left'), right: this.down('right'),
-      sprint: this.down('sprint'), deployPressed:!!I.pressed.deploy,jumpPressed: this.tapped('jump'), crouchPressed: this.tapped('crouch'),
+      shift: !!(I.keys.ShiftLeft||I.keys.ShiftRight), sprint: this.down('sprint'), deployPressed:!!I.pressed.deploy,jumpPressed: this.tapped('jump'), crouchPressed: this.tapped('crouch'),
       pronePressed: this.tapped('prone'), throwSlot: this.tapped('throwSlot'),
       fire: this.down('fire'), ads: this.down('ads'),
       reloadPressed: this.tapped('reload'), swapPressed: !focus && I.wheel !== 0 || this.tapped('swap'),
@@ -673,7 +676,6 @@ class Game {
       r.compile(this.vmScene, this.vmCamera);
     } finally { r.setRenderTarget(target); }
     this.menu.hide();
-    document.getElementById('clickToPlay').classList.remove('hidden');
     this.lock();
   }
   exitToMenu() {
@@ -1198,8 +1200,9 @@ class Game {
     if (this.mode)this.mode.update(dt,this.playMode==='spectator'?{mdx:0,mdy:0,streak:-1}:inp);
     if (pl?.alive && pl.travelHint) {
       const up=this.bindLabel('fwd'),down=this.bindLabel('back');
-      const text=pl.ride?.type==='elevator' ? (pl.ride.phase==='call'?'电梯到站中':pl.ride.phase==='exit'?'电梯已到站':pl.ride.stop?'下一站停靠':`电梯 · <b>${this.bindLabel('interact')}</b> 下一站停靠`) : pl.ride ? (pl.ride.type==='ladder'?`<b>${up} / ${down}</b>上下 · `:'滑行中 · ')+`<b>${this.bindLabel('jump')}</b>跳离` : `<b>${this.bindLabel('interact')}</b>${pl.travelHint}`;
-      this.hud.prompt(text);
+      const text=pl.ride?.type==='elevator' ? (pl.ride.phase==='call'?'电梯到站中':pl.ride.phase==='exit'?'电梯已到站':pl.ride.stop?'本层停靠':`电梯 · <b>${this.bindLabel('interact')}</b> 本层停靠`) : pl.ride ? (pl.ride.type==='ladder'?`<b>${up} / ${down}</b>上下 · `:'滑行中 · ')+`<b>${this.bindLabel('jump')}</b>跳离` : `<b>${this.bindLabel('interact')}</b>${pl.travelHint}`;
+      const r=pl.ride;
+      this.hud.prompt(r?.type==='elevator'?`<b>${r.floor===r.link.lift.stops.length-1?'RF':(r.floor+1)+'F'}</b> ${r.delta<0?'↓':'↑'} · ${text}`:text);
     }
     if (this.world.storm) {
       const clear = !!(pl?.alive && (this.time < this.mode?.clearUntil || pl.hasPerk('snowSight')));

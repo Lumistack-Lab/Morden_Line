@@ -1,3 +1,4 @@
+import {apartments,bays} from './cityFlats.js';
 import {skyLift} from './skyLift.js';
 import {lift,room} from './mapKit.js';
 import {sign} from './districts.js';
@@ -21,9 +22,9 @@ function furnish(w,t,f,kind){
     box(u,v,0,2.44,.46,.87,'citySlate');box(u,v+s*.36,.46,2.44,.51,.15,'cityFrit');
     box(u,v-s*1.19,0,1.42,.32,.56,'cityChampagne');
   };
-  const planter=(u,v,l)=>{
-    box(u,v,0,l,.61,.77,'cityPearl');box(u,v,.61,l-.08,.27,.69,'grass',false);
-    box(u,v-.399,.46,l-.12,.045,.034,accent,false);
+  const consoleTable=(u,v,l)=>{
+    box(u,v,0,l,.63,.61,'cityOak');box(u,v,.63,l+.04,.046,.65,'cityTile',false);
+    for(const k of [-1,1])box(u+k*.59,v-.32,.42,.21,.035,.04,'steel',false);
   };
   const counter=(u,v,l)=>{
     box(u,v,0,l,.98,.78,'citySlate');box(u,v,.98,l+.18,.085,.88,'cityPearl');
@@ -38,9 +39,9 @@ function furnish(w,t,f,kind){
   // Ground lobbies and shared sky gardens are open, with a reception island and a banquette.
   if(!f || f%6===0){
     counter(side*(half-2.6),-3.65,3.55);
-    planter(-side*(half-2.35),back-1.44,3.45);
+    consoleTable(-side*(half-2.35),back-1.44,3.45);
     couch(side*(half-2.1),back-1.42,1);
-    if(f)planter(-side*(half-2.6),3.35,3.7);
+    if(f)consoleTable(-side*(half-2.6),3.35,3.7);
     else {
       for(let i=0;i<5;i++)screen(side*(half-1.2-.3*i),-back+1.18,.14,.58,'cityChampagne');
       box(0,0,.012,1.62,.012,depth-.45,'citySlate',false);
@@ -67,7 +68,7 @@ function furnish(w,t,f,kind){
         const u=s*(half-2.25);box(u,back-2.12,0,2.92,.79,1.04,'cityPearl');
         box(u,back-2.12,.79,1.42,.62,.09,'cityFrit');box(u,back-2.18,.9,1.15,.038,.025,accent,false);
       }
-      planter(side*(half-2.17),-3.16,3.18);break;
+      consoleTable(side*(half-2.17),-3.16,3.18);break;
     case 3: // Hotel: end corridor wraps behind the service spine.
       for(const s of [-1,1]){
         screen(s*1.65,back-1.64,.16,3.28,'citySlate');
@@ -83,7 +84,7 @@ function furnish(w,t,f,kind){
       for(const s of [-1,1])couch(s*(half-2.26),back-1.52,1);
       screen(side*(half-2.27),-4.45,3.23,.24,'cityFrit');
       box(side*(half-2.27),-4.31,1.96,2.7,.07,.05,accent,false);
-      counter(side*(half-2.27),-3.18,3.55);planter(-side*(half-2.2),3.41,3.2);
+      counter(side*(half-2.27),-3.18,3.55);consoleTable(-side*(half-2.2),3.41,3.2);
   }
 }
 
@@ -120,7 +121,7 @@ function skyGarden(w,t,{level,span,reach,shift}){
   }
   if(t.style===2||t.style===4){
     w.box(x,y+2.81,mid,span+.2,.15,reach-.175,'citySlate');
-    w.box(x,y+2.75,mid,span-.56,.056,.1,'lampCold',trim);
+    w.box(x,y+2.75,mid,span-.56,.056,.1,'cityWarm',trim);
   }
 }
 
@@ -132,11 +133,13 @@ function facade(w,t){
     for(const k of [-1,1]){
       const u=x+k*(width/2-.58),reach=[.46,.75,.3,.52,.86][style];
       w.box(u,0,z+s*(.18+reach/2),style===1?.85:.4,H,reach,'citySlate',trim);
-      w.box(u,.4,z+s*(.19+reach),.085,H-.55,.038,accent,trim);
+      w.box(u,.4,z+s*(.19+reach),.085,H-.55,.038,'steel',trim);
+      for(let f=1+(t.id%3);f<floors;f+=4)
+        w.box(u,fh*f+.35,z+s*(.22+reach),.09,1.82,.05,accent,trim);
       if(style===2||style===4)for(let i=1;i<4;i++)w.box(u-k*i*.27,0,z+s*.38,.11,H,.38,'cityChampagne',trim);
     }
     for(let f=1;f<floors;f++){
-      if(t.galleryFloors.includes(f)||(s>0&&t.terraces.some(d=>d.level===f)))continue;
+      if(t.galleryFloors.includes(f)||(s>0&&(district==='core'||t.terraces.some(d=>d.level===f))))continue;
       const fy=fh*f,shared=f%6===0;
       const reach=shared&&s>0?.98:style===0?.42:.16;
       w.box(x,fy-.24,z+s*(.18+reach/2),width-.3,.22,reach,shared?accent:'cityFrit',trim);
@@ -167,19 +170,18 @@ export function buildHome(w,b,crown){
   const {district,width,depth,x,z,floors,landings,id}=b;
   const belt=district==='newtown',style=id%5,east=!belt&&id%2===1;
   const wall=belt?walls[style]:'cityBlack';
-  const levels=[0];
-  if(!belt){
-    b.elevatorX=x+(east?-1:1)*5.7;
-    for(let f=4;f<floors-1;f+=4)levels.push(f);
-    levels.push(floors);
-  }
-  const accent=['cityJade','lamp','cityOrchid','lampCold','cityJade'][style];
-  const galleryFloors=belt?[2,6]:[];
+  const levels=Array.from({length:floors+1},(_,i)=>i);
+  b.liftXs=belt?[]:[x-width/2+3.59,x+width/2-3.59];
+  b.shape=belt?'gallery':['L','U','step'][id%3];
+  const accent=['cityJade','cityWarm','cityFrit','cityWarm','cityJade'][style];
+  const galleryFloors=b.galleryFloors||[];
   for(const f of galleryFloors)landings[f]={...landings[f],s:0,...(belt?{n:0,w:1.25}:{})};
   const terraces=[];
-  if(!belt)for(let level=6;level<floors;level+=6){
-    const span=width*[.82,.59,.73,.65,.55][style];
-    const shift=style%2?(level%12?1:-1)*(width-span)*.33:0;
+  if(!belt)for(let baseLevel=5;baseLevel<floors;baseLevel+=6){
+    const level=[baseLevel,baseLevel+1,baseLevel-1].find(i=>i<floors&&landings[i]?.s==null);
+    if(level==null)continue;
+    const span=width*.255;
+    const shift=0;
     terraces.push({level,span,shift,reach:[2.28,3.34,2.8,2.6,3.56][style]});
     landings[level]={...landings[level],s:0};
   }
@@ -188,24 +190,30 @@ export function buildHome(w,b,crown){
   const face=[-width*.27,width*.27],ends=[-depth*.29,depth*.29];
   const windows={n:face,s:face,w:east?ends:[ends[1]],e:east?[ends[1]]:ends};
   w.tower(x,z,width,depth,floors,wall,{eastCore:east,landings,roofStairs:true,windows,windowWidth,
-    windowTop:2.69,bands,roofMat:'citySlate',liftLevels:levels,liftOffset:b.elevatorX-x,
-    floorMat:style%2?'cityChampagne':'cityPearl',lightColor:0xaddef8,
-    doors:{n:[0],s:[0],e:[1.25],w:[1.25]}});
-  const t=Object.assign(w.towers.at(-1),b,{style,accent,east,wall,galleryFloors,terraces,plan:plans[style]});
-  room(w,x,t.z1,'n',2.12,1.08);
-  if(!belt)skyLift(w,t,levels);
-  {
+    windowTop:2.69,bands,roofMat:'citySlate',unitCore:!belt,liftOffsets:b.liftXs.map(v=>v-x),
+    floorMat:'cityTile',lightColor:0xffdeb1,
+    doors:belt?{n:[0],s:[0],e:[1.25],w:[1.25]}:{n:[0]}});
+  const t=Object.assign(w.towers.at(-1),b,{style,accent,east,wall,galleryFloors,terraces,plan:belt?plans[style]:['中梯四户 · 书房','中梯四户 · 餐厨','中梯四户 · 双卧','中梯四户 · 起居'][id%4]});
+  if(belt){
+    room(w,x,t.z1,'n',2.12,1.08);
+    w.box(x,0,z,width-.36,.034,depth-.36,'cityTile');
     for(let f=0;f<floors;f++)furnish(w,t,f,(style+Math.floor(f/6))%5);
+  }else{
+    room(w,x,t.z0,'s',1.45,1.08);
+    for(const u of t.liftXs)skyLift(w,t,levels,u);
+    apartments(w,t);bays(w,t);
+  }
+  {
     for(const f of galleryFloors)gallery(w,t,f);
     for(const terrace of terraces)skyGarden(w,t,terrace);
     facade(w,t);
   }
-  const side=belt?'e':'n',axis=belt?z-3.55:x+(east?-1:1)*(width/2-1.44);
+  const side=belt?'e':'n',axis=belt?z-6.33:x+(east?-1:1)*(width/2-1.44);
   crown(w,t,side,axis);
   const base=0;
   lift(w,belt?t.x1+.2:axis,belt?axis:t.z0-.2,side,t.H+.3,base);
   {
-    const titles=['云庭公寓','澜岸住宅','星港事务所','回声酒店','天际会馆'];
-    sign(w,x,2.88,t.z1+.26,4.18,.61,belt?'新幢 / '+(id+1):titles[style],style===2?'#ff89ad':'#95ffff');
+    const titles=['云庭公寓','澜岸住宅','星港公寓','回声庭院','天际住宅'];
+    sign(w,x,2.81,belt?t.z1+.26:t.z0-.26,4.18,.61,belt?'新幢 / '+(id+1):titles[style]+' '+(id+1),'#bcd8d8',belt?0:Math.PI);
   }
 }

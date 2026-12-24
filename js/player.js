@@ -220,6 +220,12 @@ export class Player {
     return false;
   }
   shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); this.shakeT = 0.6; }
+  chuteInput(world,pressed) {
+    if (!pressed || this.onGround) return;
+    if (this.chute) { this.stowChute(); return; }
+    const below=world.groundHeight(this.pos.x,this.pos.z,this.pos.y+.05,this.radius,.1);
+    if (this.pos.y-below>4.5) this.deployChute();
+  }
   deployChute() {
     if (this.chute) return;
     const game = this.game;
@@ -295,7 +301,7 @@ export class Player {
       this.vault = null;
       this.onGround = !v.air;
       if (v.air) {
-        // 从高楼窗翻出：带一点向外的初速，随后自由落体，落地前自动开伞
+        // 从高楼窗翻出：带一点向外的初速，随后自由落体，空格手动开伞
         const dx = v.to.x - v.from.x, dz = v.to.z - v.from.z;
         const l = Math.hypot(dx, dz) || 1;
         this.vel.set(dx / l * 1.6, -1.2, dz / l * 1.6);
@@ -330,8 +336,10 @@ export class Player {
     const grab = catchLadder(world,this,input);
     const stations = game.mode?.stations;
     const nearby = !this.mounted && !this.ride && !this.chute && this.onGround && stations?.near(this.pos);
-    if(link?.link.type==='elevator'&&link.index>0&&input.back)link.reverse=true;
-    this.travelHint=link?.link.type==='elevator'?(link.reverse?'乘电梯下行':'乘电梯上行 · 后退键切换下行'):link ? (link.link.vertical ? (link.reverse?'快速下降':'快速上升') : '搭乘滑索') : '';
+    if(link?.link.type==='elevator'&&link.index>0&&input.shift)link.reverse=true;
+    if(link?.relay)link.reverse=!!input.shift;
+    this.travelHint=link?.relay?'中继上索 · Shift + F 反向':link?.link.type==='elevator'?(link.reverse?'乘电梯下行':'乘电梯上行 · Shift + F 下行'):link ? (link.link.vertical ? (link.reverse?'快速下降':'快速上升') : '搭乘滑索') : '';
+    if(link?.link.type==='elevator')this.travelHint=(link.index===link.link.lift.stops.length-1?'RF':(link.index+1)+'F')+' · '+this.travelHint;
     if (this.mounted) {
       const s = this.mounted;
       if (input.interactPressed || input.jumpPressed) {
@@ -442,6 +450,7 @@ export class Player {
       this.vel.x += (wx * speed - this.vel.x) * k;
       this.vel.z += (wz * speed - this.vel.z) * k;
     }
+    this.chuteInput(world,input.jumpPressed);
     if (input.jumpPressed && this.onGround) {
       if (this.prone) this.crouching = true;
       else if (this.crouching) this.crouching = false;
@@ -450,11 +459,6 @@ export class Player {
     }
     // 开伞后按目标速度阻尼，不再叠加自由落体重力或跑步加速。
     if (!this.chute) this.vel.y -= 18 * dt;
-    // 降落伞：离地 4.5m 以上、正在明显下坠时自动展开；开伞后缓降并可小幅操控
-    if (!this.onGround && !this.chute && this.vel.y < -5) {
-      const below = world.groundHeight(this.pos.x, this.pos.z, this.pos.y + 0.05, this.radius, 0.1);
-      if (this.pos.y - below > 4.5) this.deployChute();
-    }
     if (this.chute) {
       this.vel.y = damp(this.vel.y, -3.1, 5, dt);
       this.vel.x = damp(this.vel.x, wx * 4.25, 4.5, dt);
@@ -548,7 +552,7 @@ export class Player {
   updateCamera(dt) {
     const cam = this.game.camera, ws = this.ws;
     const eyeT = this.pos.y + this.curEye() - (this.sliding ? 0.25 : 0);
-    this.eyeSmooth = damp(this.eyeSmooth, eyeT, 18, dt);
+    this.eyeSmooth = this.ride?.type==='elevator' ? eyeT : damp(this.eyeSmooth, eyeT, 18, dt);
     if (Math.abs(this.eyeSmooth - eyeT) > 1) this.eyeSmooth = eyeT;
     this.landDip = damp(this.landDip, 0, 8, dt);
     this.punchV = damp(this.punchV, 0, 10, dt);
@@ -579,6 +583,16 @@ export class Player {
       _tpPivot.set(this.pos.x + rx * TP_SHOULDER, this.pos.y + pivotY, this.pos.z + rz * TP_SHOULDER);
       _tpBack.set(-fx, -fy, -fz);
       let dist = TP_DISTANCE;
+      if (this.ride?.type==='elevator') {
+        // The moving cabin isn't in the static ray index. Keep the shoulder
+        // camera inside its ceiling, glass and floor while looking up or down.
+        const car=this.ride.link.lift.car.position;
+        if(Math.abs(this.pos.z-car.z)<.98){
+          _tpPivot.x=this.pos.x;_tpPivot.z=this.pos.z;
+          dist=Math.min(dist,.94);
+          if(_tpBack.y>0)dist=Math.min(dist,(car.y+2.26-_tpPivot.y)/_tpBack.y);
+        }
+      }
       const world = this.game.world;
       if (world?.raycast) {
         const hit = world.raycast(_tpPivot, _tpBack, dist + 0.25);

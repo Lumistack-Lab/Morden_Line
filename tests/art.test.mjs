@@ -556,3 +556,53 @@ test('Neon: normal respawns use supported high interiors; cabins actually carry 
   assert.ok(drift[0]>0&&drift[1]<0);
   console.log({high,elevators:w.elevators.length,drift});w.dispose();
 });
+
+test('Neon 2.3 residences, public space and continuous transit',async()=>{
+  const {nearLink,startRide,advanceRide}=await import('../js/traversal.js');
+  const g=scene(MAPS.neon),w=g.world;MAPS.neon.build(w,g);w.finalize();
+  const core=w.towers.filter(t=>t.district==='core');
+  const belt=w.towers.filter(t=>t.district==='newtown');
+  assert.ok(new Set(belt.map(t=>t.galleryFloors.join(','))).size>=4,'stagger the open galleries');
+  const oldSpans=w.links.filter(l=>l.type==='walk'&&l.a.x<-220&&l.b.x<-220&&l.a.z===-62&&l.b.z===-62);
+  assert.ok(new Set(oldSpans.map(l=>l.a.y)).size>=6,'stagger old side bridges too');
+  const {data,width}=w.streetMap.image;
+  const wetness=(x,z)=>data[4*(Math.floor((.5-z/w.streetScale)*width)*width+Math.floor((.5+x/w.streetScale)*width))+1];
+  for(const t of [...core,...belt])assert.equal(wetness(t.x,t.z),255,'dry interior');
+  assert.ok(wetness(200,46)<200,'roads retain their wet mask');
+  for(const l of w.ziplines.filter(l=>l.express))for(const r of l.relays)for(const reverse of [false,true]){
+    const actor={pos:r.pad.clone(),vel:new V()};
+    startRide(actor,{...nearLink(w,r.pad),reverse});
+    for(let i=0;i<660&&actor.ride;i++)advanceRide(actor,1/60,{});
+    assert.ok(!actor.ride&&actor.pos.distanceTo(reverse?l.a:l.b)<.01,'pass every subsequent relay');
+  }
+  assert.equal(w.plazas?.length,3,'three civic squares');
+  for(const p of w.plazas)assert.ok(core.every(t=>Math.abs(t.x-p.x)>t.width/2+p.r||Math.abs(t.z-p.z)>t.depth/2+p.r));
+  assert.ok(w.playgrounds.length && w.playgrounds.every(p=>w.districtAt(p.x,p.z)==='newtown'));
+  assert.ok(w.outerBlocks>120 && new Set(core.map(t=>t.shape)).size>=3);
+  assert.ok(new Set(w.skySites.map(p=>Math.round(p.y/3.3))).size>=27);
+  assert.equal(w.elevators.length,core.length*2);
+  for(const t of core){
+    assert.equal(t.flats.length,4);assert.equal(t.liftXs.length,2);
+    for(const {x,z} of t.flats)assert.ok(!w.solidAt(x,t.fh+.95,z,.35),'flat entrance');
+  }
+  for(const e of w.elevators){
+    assert.equal(e.stops.length,e.levels.at(-1)+1);
+    for(const p of e.stops)assert.ok(!w.solidAt(p.x,p.y+.9,p.z,.35),'lift landing');
+  }
+  const e=w.elevators[0];
+  for(const dir of [1,-1]){
+    const actor={pos:e.stops[10].clone(),vel:new V()};
+    startRide(actor,{...nearLink(w,actor.pos),reverse:dir<0});
+    for(let i=0;i<400&&actor.ride?.phase!=='move';i++)advanceRide(actor,1/60,{});
+    for(let i=0;i<5;i++)advanceRide(actor,1/60,{});
+    const display=actor.ride.floor;
+    advanceRide(actor,1/60,{interactPressed:true});
+    for(let i=0;i<60&&actor.ride;i++)advanceRide(actor,1/60,{});
+    assert.ok(!actor.ride&&actor.pos.distanceTo(e.stops[display])<.01,'exit on displayed floor');
+  }
+  const relays=w.ziplines.filter(l=>l.express).flatMap(l=>l.relays);
+  assert.ok(relays.length>=20);
+  for(const r of relays){assert.equal(nearLink(w,r.pad)?.relay,r);assert.ok(!w.solidAt(r.pad.x,r.pad.y+.85,r.pad.z,.35));}
+  console.log({towers:w.towers.length,core:core.length,lifts:w.elevators.length,relays:relays.length,outer:w.outerBlocks,streets:w.skySites.length});
+  w.dispose();
+});

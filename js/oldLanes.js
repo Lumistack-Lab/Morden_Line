@@ -150,9 +150,11 @@ function northSkyline(w,highrise){
   for(const west of [true,false]){
     const inner=west?-37:36,outer=west?-62:62,side=west?'w':'e',other=west?'e':'w';
     const low=west?4:5;
-    const doors={[low]:{s:0},6:{[side]:1},8:{s:0},9:{[side]:1},13:{[other]:1,s:0},16:{s:0},19:{[other]:1,s:0}};
+    // Keep fixed roof connections; pair the side doors with staggered bridges.
+    const [first,last]=west?[5,9]:[4,7];
+    const doors={[low]:{s:0},[first]:{[side]:1},8:{s:0},[last]:{[side]:1},13:{[other]:1,s:0},16:{s:0},19:{[other]:1,s:0}};
     highrise(inner,-63,west?16:18,14,22,west?'concreteDark':'brickDark',side,-59.5,doors);
-    highrise(outer,-63,14,14,10,west?'brickDark':'plasterBlue',side,-59.5,{3:{s:0},6:{[other]:1},8:{s:0},9:{[other]:1}});
+    highrise(outer,-63,14,14,10,west?'brickDark':'plasterBlue',side,-59.5,{3:{s:0},[first]:{[other]:1},8:{s:0},[last]:{[other]:1}});
     for(const x of [inner,outer]){
       const top=floor(x===inner?22:10)+.3;
       w.lift(x+2,-70.2,'n',top);
@@ -160,7 +162,7 @@ function northSkyline(w,highrise){
     }
     for(const f of [8,13,16,19])balcony(inner,f,f!==16,west);
     for(const f of [3,8])balcony(outer,f,f===8,west);
-    for(const f of [6,9])span((west?-55:45)+skin,(west?-45:55)-skin,f);
+    for(const f of [first,last])span((west?-55:45)+skin,(west?-45:55)-skin,f);
     // Retain the two old-town connections. The old roof is a single step above the new landing.
     const len=-47.2-front;
     walkway(w,inner,front+len/2,true,len,floor(low));

@@ -12,6 +12,10 @@ export function nearLink(world, pos, range = 1.65) {
   }
   for (const link of world.ziplines || world.links) {
     if (link.type !== 'zip') continue;
+    for (const relay of link.relays || []) {
+      const d=pos.distanceTo(relay.pad);
+      if (d<range && Math.abs(pos.y-relay.pad.y)<.65) { range=d; chosen={link,relay,reverse:false}; }
+    }
     for (const reverse of [false,true]) {
       const p = reverse ? link.b : link.a;
       const d = pos.distanceTo(p);
@@ -46,7 +50,7 @@ export function catchLadder(world, actor, keys) {
   return hit;
 }
 
-export function startRide(actor, {link, reverse, index, manual=false}) {
+export function startRide(actor, {link, reverse, index, relay, manual=false}) {
   const {a,b,type}=link;
   if (actor.chute) actor.stowChute();
   actor.vel.set(0,0,0); actor.onGround=false;
@@ -60,7 +64,11 @@ export function startRide(actor, {link, reverse, index, manual=false}) {
   }
   // 无人角色使用相同路径，自动通过两端。
   const path=type!=='ladder' ? [...(link.path || [a,b])] : [a,a.clone().setY(b.y+0.25),b];
+  if (relay) {
+    if(reverse)path.splice(relay.index+1);else path.splice(0,relay.index);
+  }
   if (reverse) path.reverse();
+  if (relay) path.unshift(relay.pad);
   actor.ride={type,link,path,index:0,speed:link.speed || (type==='zip'?16:4.6)};
 }
 

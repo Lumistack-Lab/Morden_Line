@@ -1,4 +1,12 @@
-# Morden Line · Modern Frontline 2.2.0
+# Morden Line · Modern Frontline 2.3.0
+
+**2.3.0 · Neon City: courtyard homes** — 16 original Old Lanes buildings, 33 New Blocks buildings with two playgrounds, and 90 Downtown towers. The main avenues meet at the central plaza; two smaller squares and a non-playable 3D city beyond the fence complete the streetscape. No fixed guns.
+
+- The [Archgo four-unit plan](https://archgo.cn/show/archgo.cn_dwg_house_plan_20150530-102351) informs the mirrored units and central stair. Rooms are resized for play, with observation lifts at both ends and staggered skyways.
+- At cyan doors use **F** to ascend or **Shift + F** to descend. Tap **F** while moving to stop at the displayed floor. Board yellow rooftop relay pads with **F** or reverse with **Shift + F**. Riders pass through without stopping. Use **Space + movement** to release and steer.
+- Press **Space** more than 4.5 m above a landing to deploy, again to stow. Facing a valid window sill prioritizes vaulting. Mode switches keep your current position. Move the mouse after closing pause or the tactical map to look around.
+
+### Version history (older controls below are superseded)
 
 **2.2.0 · Neon City rebuilt** — The original 160×160 m Old Lanes (16 towers) join a rectangular 240×160 m New Blocks district (35 towers) and a 360×360 m Downtown (96 towers, 25–33 floors). Four sealed 20×20 m utility lots in Downtown leave 25,600 / 38,400 / 128,000 m² of district footprint, a 1:1.5:5 ratio before streets and buildings. No mounted guns.
 

@@ -937,11 +937,11 @@ export class World {
       (this.drains??=[]).push({x:cx+k*(w/2-.84),z:cz+s*(d/2+t/2+.028),y:H,nx:0,nz:s},
         {x:cx+s*(w/2+t/2+.028),z:cz+k*(d/2-.84),y:H,nx:s,nz:0});
     }
-    // 楼梯井贴东西侧：井宽 2 条楼梯（3.6m），相邻楼层分别在左右两条道上折返，
+    // 住宅中梯、其他楼梯井贴东西侧：井宽 2 条楼梯（3.6m），相邻楼层分别在左右两条道上折返，
     // 上下两段楼梯不重叠，爬楼时脑袋不会顶到上一层的踏步
     const lane = 1.8, hw = lane * 2, hd = Math.min(4.6, d * 0.34);
-    const hx0 = opt.eastCore ? x1-t-.2-hw : x0+t+.2;
-    const hz0 = z0 + t + 1.9, hx1 = hx0 + hw, hz1 = hz0 + hd;
+    const hx0 = opt.unitCore ? cx-hw/2 : opt.eastCore ? x1-t-.2-hw : x0+t+.2;
+    const hz0 = z0 + (opt.unitCore?3.1:t+1.9), hx1 = hx0 + hw, hz1 = hz0 + hd;
     const wins = opt.windows || {};
     for (let f = 0; f < floors; f++) {
       const y = f * fh;
@@ -949,9 +949,9 @@ export class World {
       const ops = (len, side, nx, nz) => {
         const arr = [];
         if (!f) for (const c of opt.doors?.[side] || []) arr.push({c:len/2+c,w:1.7,y0:0,y1:2.4});
-        if(side==='n'&&Number.isFinite(opt.liftOffset)&&opt.liftLevels.includes(f)){
-          arr.push({c:len/2+opt.liftOffset,w:2,y0:0,y1:2.45});
-          this.box(cx+opt.liftOffset,y-.14,z0,2,.14,t,'steel');
+        if(side==='n')for(const offset of opt.liftOffsets||[]){
+          arr.push({c:len/2+offset,w:2,y0:0,y1:2.45});
+          this.box(cx+offset,y-.14,z0,2,.14,t,'steel');
         }
         const offset = opt.landings?.[f]?.[side];
         if (offset != null) {
@@ -973,7 +973,7 @@ export class World {
       this.wall(x1,z0+t/2,x1,z1-t/2,fh,t,finish,ops(d-t,'e',1,0),y);
       // 折返平台留足转身空间，灯槽和横梁均避开楼梯井。
       const lightX = opt.eastCore ? (x0+hx0)/2 : (hx1+x1)/2;
-      for (const dz of [-d * 0.23, d * 0.23]) fixture(this, lightX, y + fh - 0.14, cz + dz, 3.6, f % 2 === 1);
+      if(!opt.unitCore)for (const dz of [-d * 0.23, d * 0.23]) fixture(this, lightX, y + fh - 0.14, cz + dz, 3.6, f % 2 === 1);
       const roof = f === floors - 1;
       if (!roof || opt.roofStairs) {
         const rise = roof ? fh + 0.3 : fh;
@@ -1643,7 +1643,7 @@ export class World {
     return null;
   }
   // 找玩家正前方、够得着的窗洞（返回翻过去之后的落点）。
-  // 窗户内外两侧均允许翻越；无地面的高处会进入下坠并自动开伞。
+  // 窗户内外两侧均允许翻越；无地面的高处会进入下坠，按空格开伞。
   // 但高层（窗外没有同层地面、掉下去能开伞）允许翻出跳伞。
   findVaultWindow(pos, yaw, gliding = false) {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);

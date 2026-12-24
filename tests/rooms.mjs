@@ -53,7 +53,7 @@ let browser,relay;try {
  const duo=[host,guest];
  if(process.env.MF_ROOM_MAP==='neon')for(const peer of duo){
    const state=await peer.evaluate(()=>[game.world.def.id,game.world.towers.length,game.mode.stations.items.length]);
-   assert.deepEqual(state,['neon',147,0]);console.log('room layout',state);
+   assert.deepEqual(state,['neon',139,0]);console.log('room layout',state);
  }
  for(const page of duo)await page.evaluate(()=>{const g=game;g.paused=false;g.menu.hide();g.ticks=0;g.signals=0;g.net.on('p',()=>g.signals++);
   if(g.net.isHost){const b=g.mode.aiBots[0].bot,run=b.update.bind(b);b.update=dt=>{g.ticks++;run(dt);};}
