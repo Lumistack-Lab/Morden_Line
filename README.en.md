@@ -1,4 +1,9 @@
-# Morden Line · Modern Frontline 2.3.0
+# Morden Line · Modern Frontline 2.3.1
+
+**2.3.1 · Neon City finishes and operator wardrobe**
+
+- Old Lanes, New Blocks and Downtown have their own scenery materials. Cream walls and stairs, distinct exterior panels and 1.2 × 0.6 m limestone tiles replace the old finishes.
+- In Loadouts → Operator · Colour, pick Rifleman, Ranger or Sentinel, choose a custom colour, rotate or preview a jump. Two additional silhouettes are hidden. Each kit saves its own look. Updated peers see it in multiplayer; armour and hit boxes are unchanged.
 
 **2.3.0 · Neon City: courtyard homes** — 16 original Old Lanes buildings, 33 New Blocks buildings with two playgrounds, and 90 Downtown towers. The main avenues meet at the central plaza; two smaller squares and a non-playable 3D city beyond the fence complete the streetscape. No fixed guns.
 

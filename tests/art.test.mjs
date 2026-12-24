@@ -606,3 +606,60 @@ test('Neon 2.3 residences, public space and continuous transit',async()=>{
   console.log({towers:w.towers.length,core:core.length,lifts:w.elevators.length,relays:relays.length,outer:w.outerBlocks,streets:w.skySites.length});
   w.dispose();
 });
+
+test('2.3.1 city surfaces are independent, warm and large-format',()=>{
+  const used=new Set(['brick','brickDark','plaster','tiles','concrete','sidewalk','wood'].map(k=>mat(k).map));
+  for(const k of ['cityTile','cityPlaster','cityPaving','cityOak'])assert.ok(!used.has(mat(k).map),k+' inherited weathered texture');
+  const m=mat('cityTile'),{width:n,data}=m.map.image;
+  const seams=(dx,dy)=>{let count=0,inside=false;for(let i=0;i<n;i++){
+    const x=dx?i:Math.floor(n*.23),y=dy?i:Math.floor(n*.13);
+    const gap=data[(x+y*n)*4]<180;if(gap&&!inside)count++;inside=gap;
+  }return count};
+  assert.deepEqual([m.userData.texScale,seams(1,0),seams(0,1)],[2.4,2,4]);
+  const w=scene(MAPS.neon).world;
+  w.tower(0,0,22,20,3,'cityBlack',{unitCore:true,roofStairs:true,floorMat:'cityTile'});
+  const stairs=[...w.cityPages.values()].flatMap(page=>{
+    const out=[];for(let i=0;i<page.solid.length;i+=8)if(page.solid[i+3]===1.8&&page.solid[i+5]<.5)out.push(page.m);return out;
+  });
+  assert.ok(stairs.length===34&&stairs.every(m=>m===mat('cityPlaster')));
+  w.dispose();
+});
+
+test('2.3.1 operator rigs have independent colours, silhouettes and spring motion',()=>{
+  const build=(model,tint)=>createSoldierModel('ally','m4',{},'none',{model,tint,helmet:'standard',vest:'standard'});
+  const base=build('standard','#257ada'),cat=build('cat','#ff7b50'),grub=build('grub','#eed088');
+  assert.equal(base.costume?.cloth.color.getHexString(),'257ada');
+  assert.equal(cat.costume.cloth.color.getHexString(),'ff7b50');
+  assert.notEqual(base.costume.cloth,cat.costume.cloth);
+  assert.ok(cat.costume.ears.length===2&&cat.costume.tail.length>=5);
+  const sample=p=>{p.root.updateMatrixWorld(true);return p.neck.getWorldPosition(new V()).toArray()};
+  const y=[];for(let i=0;i<100;i++){
+    const state={air:i>=10&&i<43,phase:i/18,speed:0};
+    for(const p of [base,cat,grub])animateSoldier(p,state,1/60);
+    assert.deepEqual(sample(cat),sample(base));assert.deepEqual(sample(grub),sample(base));
+    y.push(grub.costume.rings.at(-1).position.y);
+  }
+  assert.ok(Math.max(...y.slice(10,43))-Math.min(...y.slice(10,43))>.09);
+  assert.ok(Math.min(...y.slice(43,56))<y.at(-1)-.08&&Math.abs(y[0]-y.at(-1))<.025);
+  for(const id of ['scout','guard'])assert.ok(build(id).root.getObjectByName(id));
+});
+
+test('2.3.1 Neon and Dune share no scenery materials or texture layers',()=>{
+  function collect(id){
+    const g=scene(MAPS[id]),w=g.world,materials=new Set(),textures=new Set();
+    w.def.build(w,g);w.finalize();
+    function visit(m){
+      if(!m||materials.has(m))return;
+      materials.add(m);
+      for(const t of Object.values(m))if(t?.isTexture)textures.add(t);
+    }
+    w.root.traverse(n=>Array.isArray(n.material)?n.material.forEach(visit):visit(n.material));
+    for(const p of w.cityMeshes||[])visit(p.m);
+    w.dispose();return {materials,textures};
+  }
+  const dune=collect('dune'),neon=collect('neon');
+  for(const key of ['materials','textures']){
+    assert.ok(dune[key].size>5&&neon[key].size>5);
+    assert.equal([...neon[key]].filter(m=>dune[key].has(m)).length,0,key+' from the desert map');
+  }
+});

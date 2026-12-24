@@ -1,3 +1,4 @@
+import {releaseSuit} from './costume.js';
 import {hitActor,turnSlide} from './actorMotion.js';
 import {armorFactor,hideDevice} from './devices.js';
 import {carryFactor} from './field.js';
@@ -44,7 +45,7 @@ export class Player {
     this.lastAttacker = null;
     this.interactHold = 0;
     this.vault = null;
-    this.chute = null;     // 降落伞（从高处下落自动展开）
+    this.chute = null;     // 降落伞（高空主动开收）
     this.radius = 0.35;
   }
   hasPerk(id) { return this.perks.has(id); }
@@ -53,7 +54,7 @@ export class Player {
     this.perks = new Set(loadout.perks || []);
     const list = [loadout.primary];
     if (loadout.secondary) list.push(loadout.secondary);
-    this.ws.setLoadout(list);if(loadout.blade)this.ws.setBlade(loadout.blade);
+    this.ws.setLoadout(list,loadout.gear);if(loadout.blade)this.ws.setBlade(loadout.blade);
     const L = LETHALS.find(l => l.id === loadout.lethal), T = TACTICALS.find(t => t.id === loadout.tactical);
     // 投掷物：基础数量 + 配装加成 + 技能加成（军需官 +1 致命，战术投掷 +2 战术）
     const extraLethal = (loadout.extraLethal || 0) + (this.hasPerk('quartermaster') ? 1 : 0);
@@ -113,7 +114,7 @@ export class Player {
     if (!ws || !w) return '';
     const gear = (this.loadout && this.loadout.gear) || {};
     const style = this.game?.playerSleeve === 'fab_snowA' ? 'snowA' : 'ally';
-    return [style, gear.helmet || '', gear.vest || '', w.id, JSON.stringify(w.att || {}), w.camo || 'none', ws.skinId || ''].join('|');
+    return [style, gear.helmet || '', gear.vest || '',gear.model,gear.tint,w.id, JSON.stringify(w.att || {}), w.camo || 'none', ws.skinId || ''].join('|');
   }
   ensureAvatar() {
     if (!this.alive || this.mounted) return null;
@@ -142,7 +143,7 @@ export class Player {
   }
   disposeAvatar() {
     if (this.avatarBlade) { this.avatarBlade.userData.dispose?.(); this.avatarBlade = null; }
-    if (this.avatar) { this.avatar.root.removeFromParent(); this.avatar = null; }
+    if (this.avatar) { this.avatar.root.removeFromParent();releaseSuit(this.avatar); this.avatar = null; }
     this._avatarKey = ''; this._avatarAnim = null;
   }
   dispose() { this.disposeAvatar(); }

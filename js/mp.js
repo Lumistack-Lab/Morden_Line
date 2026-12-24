@@ -1,3 +1,4 @@
+import {costumeGear} from './operators.js';
 // 多人模式：团队死斗 / 占领 / 自由混战 + 连杀奖励
 import * as THREE from 'three';
 import { Player } from './player.js';
@@ -119,7 +120,7 @@ export class MPMatch {
       primary: { id: cls.primary, att: cls.patt || {}, camo: cls.pcamo },
       secondary: { id: cls.secondary, att: cls.satt || {}, camo: cls.scamo },
       lethal: cls.lethal, tactical: cls.tactical, perks: cls.perks,
-      gear: { helmet: cls.helmet, vest: cls.vest },
+      gear: costumeGear(cls),
     };
   }
   applyClass(idx) {

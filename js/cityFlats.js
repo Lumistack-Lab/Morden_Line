@@ -87,7 +87,7 @@ export function bays(w,t){
     if(shape==='L'&&s<0)continue;
     const a=width*(shape==='step'&&s<0?.19:.285),u=x+s*width*.292;
     const d=shape==='step'&&s>0?2.02:shape==='L'?1.82:1.15;
-    for(const k of [-1,1])w.box(u+k*(a/2-.09),0,z1+.18+d/2,.18,t.H,d,'cityBlack');
+    for(const k of [-1,1])w.box(u+k*(a/2-.09),0,z1+.18+d/2,.18,t.H,d,'cityPlaster');
     for(let f=0;f<floors;f++){
       const y=f*fh;
       w.box(u,y-.13,z1+.18+d/2,a,.13,d,'cityTile');

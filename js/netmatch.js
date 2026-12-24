@@ -1,3 +1,4 @@
+import {outfitKey} from './operators.js';
 import {cabinState,observeCabin} from './skyLift.js';
 import {stationRange} from './stations.js';
 import {acoustics} from './devices.js';
@@ -450,7 +451,7 @@ export class NetMatch extends MPMatch {
       !!pl.sliding,pl.maxHp,
       // Append-only: pre-1.2.17 clients keep the first 18 fields unchanged.
       pl.ws?.state||'',pl.ws?.stateDur?Math.round(pl.ws.stateT/pl.ws.stateDur*100):0,
-      Math.round((pl.ws?.adsT||0)*100),!!pl.sprinting,pl.onGround===false,cabinState(pl),
+      Math.round((pl.ws?.adsT||0)*100),!!pl.sprinting,pl.onGround===false,cabinState(pl),outfitKey(pl.loadout?.gear),
 
     ];
     this.net.bc({ e: 'p', d });

@@ -12,10 +12,10 @@ function furnish(w,t,f,kind){
   const {x,z,width,depth,east,accent}=t,y=t.fh*f;
   const side=east?-1:1,half=width/2-.18,back=depth/2-.18;
   const box=(u,v,h,a,b,c,m,solid=true)=>w.box(x+u,y+h,z+v,a,b,c,m,solid?{}:trim);
-  const screen=(u,v,a,b,m='cityPearl')=>box(u,v,0,a,3.16,b,t.district==='core'&&m!=='glass'?'cityBlack':m);
-  const door=(s,v,m)=>{
+  const screen=(u,v,a,b,m='cityPearl')=>box(u,v,0,a,3.16,b,m==='glass'?m:'cityPlaster');
+  const door=(s,v)=>{
     const a=x+s*1.52,b=x+s*half;
-    w.wall(a,z+v,b,z+v,3.16,.15,t.district==='core'?'cityBlack':m,[{c:s>0?1.42:half-2.94,w:1.55,y1:2.43}],y);
+    w.wall(a,z+v,b,z+v,3.16,.15,'cityPlaster',[{c:s>0?1.42:half-2.94,w:1.55,y1:2.43}],y);
   };
   const couch=(u,v,s)=>{
     box(u,v-s*.71,.012,3.06,.015,2.28,'cityFrit',false);
@@ -44,19 +44,19 @@ function furnish(w,t,f,kind){
     if(f)consoleTable(-side*(half-2.6),3.35,3.7);
     else {
       for(let i=0;i<5;i++)screen(side*(half-1.2-.3*i),-back+1.18,.14,.58,'cityChampagne');
-      box(0,0,.012,1.62,.012,depth-.45,'citySlate',false);
+      box(0,0,.036,1.62,.012,depth-.45,'cityChampagne',false);
     }
     return;
   }
   switch(kind){
     case 0: // Two independent suites, a shared breakfast nook and a central hall.
       for(const s of [-1,1]){
-        door(s,3.35,'cityPearl');screen(s*1.52,(back+3.35)/2,.14,back-3.35);
+        door(s,3.35);screen(s*1.52,(back+3.35)/2,.14,back-3.35);
         bed(s);
       }
       counter(side*(half-2.32),-3.48,3.02);break;
     case 1: // L-shaped kitchen, dining island, bedroom behind a return wall.
-      door(-side,3.45,'cityChampagne');bed(-side);
+      door(-side,3.45);bed(-side);
       screen(-side*1.58,back-1.25,.16,2.5,'cityChampagne');
       counter(side*(half-2.18),-back+1.2,3.75);
       box(side*(half-.74),-back+2.84,0,.73,1.04,2.32,'citySlate');

@@ -1,3 +1,4 @@
+import {modelId,tintOf} from './operators.js';
 import {beginTape,finishTape} from './replay.js';
 import {armCapture,recordFrame} from './record.js';
 import {store} from './storage.js';
@@ -84,6 +85,8 @@ function sanitizeProfile(p) {
     // 装备、头盔、防弹衣
     c.lethal = has(LETHALS, c.lethal) ? c.lethal : d.lethal;
     c.tactical = has(TACTICALS, c.tactical) ? c.tactical : d.tactical;
+    if(c.model!==undefined)c.model=modelId(c.model,p.secretSuits===true);
+    if(!tintOf(c.tint))delete c.tint;
     c.helmet = has(HELMETS, c.helmet) ? c.helmet : 'standard';
     c.vest = has(VESTS, c.vest) ? c.vest : 'standard';
     return c;

@@ -577,3 +577,21 @@ html[lang="en"] .logo .l1 { font-size: 46px; letter-spacing: 8px; }
 html[lang="en"] .logo .l2 { display: none; }
 html[lang="en"] .menu-title { font-size: 36px; letter-spacing: 4px; margin-bottom: 34px; }
 html[lang="en"] .menu-sub { display: none; }
+
+/* Operator studio shares the existing 3-D menu scene. */
+.wardrobe{width:100%;display:grid;grid-template-columns:40% 1fr;color:#f4f8f6;background:linear-gradient(90deg,#090f14 0%,#090f14d9 36%,transparent 62%)}
+.oprail{overflow:auto;min-height:0;padding:clamp(18px,4vh,50px) clamp(18px,4vw,68px);background:#091116b3;border-right:1px solid #a3c3cd21;scrollbar-width:thin}
+.oprail h1{font-size:clamp(23px,3vw,38px);letter-spacing:.11em;margin:10px 0 20px;font-weight:850}
+.opline,.opstamp{color:var(--acc);font-size:12px;font-weight:700;letter-spacing:.12em;display:flex;align-items:center;justify-content:space-between}
+.opline span,.opline button,.opview small,.oprail p{font:12px/1.6 system-ui;color:#b4c5cb;letter-spacing:.03em}
+.opline button{background:none;border:none;cursor:pointer}.opline button:hover{color:var(--acc)}
+.oplist{display:grid;gap:6px;margin-bottom:22px}.oplist button,.opmix,.opcontrols button{background:#172229c9;color:#f5f8f9;border:1px solid #acc4d12b;cursor:pointer}
+.oplist button{padding:10px 13px;display:flex;align-items:center;text-align:left;gap:15px;border-left:3px solid transparent}
+.oplist span{font:13px monospace;color:#98aeb6}.oplist b{font-size:16px}.oplist small{display:block;font-size:12px;font-weight:400;color:#afbfc7;margin-top:3px}
+.oplist button:hover,.opmix:hover,.opcontrols button:hover{background:#30414c}.oplist button[aria-pressed=true]{background:linear-gradient(95deg,#d4f24a25,#242f32);color:var(--acc);border-left-color:var(--acc)}
+.oplist i{margin-left:auto;width:8px;height:8px;border:1px solid #687780;transform:rotate(45deg)}.oplist [aria-pressed=true] i{background:var(--acc);border-color:var(--acc)}
+.opcolors{margin:12px 0;display:grid;grid-template-columns:repeat(10,1fr);gap:6px}.opcolors button{background:var(--swatch);height:29px;cursor:pointer;border:1px solid #ffffff2e}
+.opcolors button:hover,.opcolors [aria-pressed=true]{outline:2px solid white;outline-offset:2px}.opmix{display:flex;align-items:center;gap:12px;padding:8px 12px;font-size:14px}.opmix input{cursor:pointer;border:0;padding:0;background:none;width:36px;height:28px}.opmix output{margin-left:auto;color:#cad8df;font:14px monospace}
+.opfound{color:var(--acc);font-size:13px;margin-bottom:10px}.opview{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:3vh;cursor:grab;touch-action:none;background:linear-gradient(0deg,#080e14be,transparent 23%)}.opview:active{cursor:grabbing}.opstamp{position:absolute;top:5%;right:7%;color:#e6eef1;text-shadow:0 1px 4px black}.opcontrols{display:flex;gap:5px;margin-bottom:7px}.opcontrols button{padding:8px 18px;font:600 15px system-ui}.oprail>.btn{margin-top:8px}
+@media(max-height:730px){.oprail{padding-block:16px}.oplist button{padding:6px 12px}.oplist{margin-bottom:10px}.oprail h1{margin:6px 0 10px}.oplist small{margin-top:1px}.oprail p{margin:6px 0}.opcolors{margin:8px 0}}
+@media(max-width:760px){.oprail{padding:12px}.opcolors{grid-template-columns:repeat(5,1fr)}.opline span,.opmix span,.oplist span{display:none}.oplist button{gap:6px}.opcontrols button{padding:7px 12px}}

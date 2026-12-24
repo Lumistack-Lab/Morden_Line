@@ -1,3 +1,5 @@
+import {unpackOutfit} from './operators.js';
+import {releaseSuit} from './costume.js';
 import { buildBlade,finish } from './blade.js';
 // 远端玩家的本地实体：复制士兵模型 + 状态插值 + 命中上报（伤害由受害者本地结算）
 // 与 Bot / Player 共享 game.entities 接口：chestPos/eyePos/hitTest/pos/team/name/alive
@@ -26,7 +28,8 @@ export class NetPlayer {
     // 联机 AI 的镜像：伤害要投给房主（AI 真身所在端），而不是这个虚拟 cid
     this.hitTo = o.hitTo || null;
     this.hitBot = o.hitBot != null ? o.hitBot : null;
-    this.model = createSoldierModel(o.style || 'ally', this.weaponId, {}, 'none');
+    this.style=o.style||'ally';
+    this.model = createSoldierModel(this.style, this.weaponId, {}, 'none');
     applyFlashTex(this.model);
     this.model.root.visible = false;
     game.scene.add(this.model.root);
@@ -40,6 +43,7 @@ export class NetPlayer {
   }
   // 状态包: [x,y,z, yaw,pitch, crouch(0..1), hp, alive01, kills, deaths, score, weaponId]
   applyState(d) {
+    if(d[24]!==this.outfitKey&&this.hitBot==null)this.setOutfit(d[24]);
     this.tPos.set(d[0], d[1], d[2]);
     this.tYaw = d[3]; this.tPitch = d[4]; this.tCrouch = d[5]; this.tProne = Math.min(1, Math.max(0, +d[12] || 0)); this.anim.ride = d[13] || '';this.anim.slide=!!d[16];this.maxHp=d[17]===90?90:100; this.stationId = Number.isInteger(d[14]) ? d[14] : -1;
     const a=this.anim;
@@ -59,6 +63,16 @@ export class NetPlayer {
     else if (this.alive) this.die();
     this.hasState = true;
     this.tposT = this.game.time;
+  }
+  setOutfit(key){
+    const gear=unpackOutfit(key);if(!gear)return;
+    const old=this.model;
+    const next=createSoldierModel(this.style,this.weaponId,{},'none',gear);
+    applyFlashTex(next);next.root.position.copy(old.root.position);next.root.quaternion.copy(old.root.quaternion);
+    next.root.visible=old.root.visible;if(this.tag)next.root.add(this.tag);
+    if(this.blade)next.torso.add(this.blade);
+    old.root.removeFromParent();releaseSuit(old);this.model=next;this.gunGroup=null;
+    this.game.scene.add(next.root);this.outfitKey=key;
   }
   syncBlade(id) {
     const key=typeof id==='string' && id===finish(id).id?id:null;
@@ -184,5 +198,5 @@ export class NetPlayer {
     while (d < -Math.PI) d += Math.PI * 2;
     return a + d * (1 - Math.exp(-k * dt));
   }
-  dispose() { this.blade?.userData.dispose();this.game.scene.remove(this.model.root); }
+  dispose() { this.blade?.userData.dispose();this.game.scene.remove(this.model.root);releaseSuit(this.model); }
 }

@@ -1,3 +1,4 @@
+import {makeSuit} from './costume.js';
 import {acoustics,warmth,updateLock,hideDevice,updateDevices,pointOf} from './devices.js';
 import { buildBlade, buildGrip, finish, poseBlade } from './blade.js';
 import { advanceReload, reloadPose, reloadSpec, rigGun, resetRig } from './motion.js';
@@ -34,7 +35,7 @@ export class WeaponSystem {
     this.meleeHit = false;
   }
   dispose() {
-    this.knife?.userData.dispose();
+    this.knife?.userData.dispose();this.suit?.owned.forEach(m=>m.dispose());
     for(const w of this.slots)this.dropSlot(w);
     this.game.vmScene.remove(this.pivot);
   }
@@ -97,7 +98,7 @@ export class WeaponSystem {
     const entry=finish(skin);if(this.knife && entry.id===this.skinId)return;
     if(!this.knifeRig){
       this.knifeRig=new THREE.Group();this.pivot.add(this.knifeRig);this.knifeRig.visible=false;
-      this.knifeArm=buildGrip(this.knifeRig,mat('glove'),mat(this.game.playerSleeve||'fab_ally'));
+      this.knifeArm=buildGrip(this.knifeRig,mat('glove'),this.sleeve||mat(this.game.playerSleeve||'fab_ally'));
       this.pivot.add(this.knifeArm);
     }
     this.skinId=entry.id;this.knife?.userData.dispose();this.knife=buildBlade(entry.id);
@@ -115,7 +116,7 @@ export class WeaponSystem {
     const stats = computeStats(cfg.id, att);
     const info = buildGun(cfg.id, att, cfg.camo || 'none', { noShadow: true });
     if(this.game.quality?.id==='lite')info.group.traverse(o=>{if(o.userData.fineTrim)o.visible=false;});
-    const sleeve = mat(this.game.playerSleeve || 'fab_ally');
+    const sleeve = this.sleeve||mat(this.game.playerSleeve || 'fab_ally');
     const arms = buildArms(info, sleeve);
     const g = new THREE.Group();
     g.add(info.group); g.add(arms);
@@ -143,7 +144,11 @@ export class WeaponSystem {
     }
     return rigGun({ id:cfg.id,att,pairedFeed,tube:0,leftCount:Math.ceil(stats.mag/2),aux:stats.auxiliary?1:0, camo:cfg.camo,stats,info,arms,bull:!!WEAPONS[cfg.id].model.bullpup, group:g,flash,mag:stats.mag,reserve:stats.reserve,laserDot,lamp,heat:0 },arms);
   }
-  setLoadout(list) {
+  setLoadout(list,gear={}) {
+    const old=this.sleeve;
+    this.suit?.owned.forEach(m=>m.dispose());this.suit=makeSuit(gear);
+    this.sleeve=this.suit?.cloth||mat(this.game.playerSleeve||'fab_ally');
+    if(old)for(const group of [this.knifeArm,this.nadeHand])group?.traverse(o=>{if(o.material===old)o.material=this.sleeve;});
     this.cancelThrow();this.hideNade();this.clearZoom();this.grenade=null;
     this.setBlade(this.game.profile?.classes?.[this.game.profile.selClass||0]?.blade);
     for (const s of this.slots)this.dropSlot(s);
@@ -473,7 +478,7 @@ export class WeaponSystem {
   buildNadeHand() {
     const g = new THREE.Group();
     const glove = mat('glove');
-    const sleeve = mat(this.game.playerSleeve || 'fab_ally');
+    const sleeve = this.sleeve||mat(this.game.playerSleeve || 'fab_ally');
     const fist = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), glove);
     fist.scale.set(0.95, 1.18, 1.0);
     fist.position.set(0, -0.012, 0.015);
