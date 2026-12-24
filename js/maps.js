@@ -1,4 +1,5 @@
 import {airport} from './airport.js';
+import {layout,districtAt,playableAt} from './neonLayout.js';
 import { expandNeon } from './neonCity.js';
 import { refinery } from './districts.js';
 import { freightYard } from './freightYard.js';
@@ -93,16 +94,13 @@ export const MAPS = {
 
   // ================= 霓虹都市 =================
   neon: {
-    id: 'neon', name: '霓虹都市', size: 240, seed: 31, surface: 'wet', night: false, styles: ['ally', 'urbanB'],
+    id: 'neon', name: '霓虹都市', size: 800, layout, districtAt, playableAt, seed: 31, surface: 'wet', night: false, styles: ['ally', 'urbanB'],
     env: { sky: 'night', sunDir: [-0.35, 0.65, -0.45], sunColor: 0xb4c6ff, sun: 1.04, hemi: 1.48, sky2: 0x9aa2c8, ground: 0x7a6a5c, fog: 0x21233d, fogDensity: 0.0084, exposure: 1.16, envIntensity: 0.83, weather: 'rain', skyTop: 0x0e1226, skyHorizon: 0x38345c, cityGlow: 0x4a3058, ambient: 'rain', nightBoost: true },
     build(w) {
       w.ground('asphaltWet');
       w.bounds();
       // Infantry only. One contiguous map, with no fixed gun stations.
       expandNeon(w);
-      w.spawns.A = [-110,-76,-49,-21,3,35,64,79,111].map(z=>V(-118,z));
-      w.spawns.B = [-110,-76,-49,-21,3,35,64,79,111].map(z=>V(117,z));
-      w.flagPos = [V(49,0), V(-73,-46), V(0,-94)];
     },
   },
 

@@ -1,7 +1,7 @@
 import { wetMap } from './rain.js';
 import { localLandmarks } from './localLandmarks.js';
 import { surfaceTier } from './surfaceTiers.js';
-import { cityBox, flushCity } from './cityBatch.js';
+import { cityBox, flushCity, cityTier } from './cityBatch.js';
 import { setHorizon, updateSkyline } from './horizon.js';
 import { qualityOf } from './quality.js';
 // 世界：几何构建、碰撞、射线、导航网格、光照天空
@@ -122,10 +122,10 @@ export class World {
     const key=[cx,y0,cz,w,h,d,opt.rotY||0].join('/');
     if (opt.visible !== false && !this.staticBoxes.has(key)) {
       this.staticBoxes.add(key);
-      if(this.def.id==='neon' && !opt.rotY && !opt.panel && !this.staticReady){
+      if(this.def.id==='neon' && !opt.panel && !this.staticReady && matName!=='asphaltWet'){
         const trim=opt.collide===false && Math.max(w,h,d)<=3.5 && ((w<=.14)+(h<=.14)+(d<=.14)>=2) && /^(metal|steel|darkMetal|wood|concreteDark|container)/.test(matName);
         cityBox(this,m,cx,y0+h/2,cz,w,h,d,opt.texScale||m.userData.texScale||2,
-          opt.worldUV||/^(brick|plaster|concrete|tiles|sidewalk|city)/.test(matName),trim);
+          !opt.rotY&&(opt.worldUV||/^(brick|plaster|concrete|tiles|sidewalk|city)/.test(matName)),trim,opt.rotY);
       }else{
       const g = opt.panel ? freightShell(w,h,d,opt.panel) : boxGeo(w, h, d, opt.texScale || m.userData.texScale || 2);
       if (opt.rotY) g.rotateY(opt.rotY);
@@ -864,7 +864,7 @@ export class World {
     if (light) this.spotLight(x + ax, 5.3, z + az, color, intensity);
   }
   pointLight(x, y, z, color, intensity, dist, flicker = false) {
-    if (this.lights.length >= 96) return null;
+    if (this.lights.length >= (this.def.layout?300:96)) return null;
     const l = new THREE.PointLight(color, intensity*(this.def.id==='neon' ? .74 : 1), dist, 2);
     l.position.set(x, y, z);
     this.root.add(l); this.lights.push(l);
@@ -872,7 +872,7 @@ export class World {
     return l;
   }
   spotLight(x, y, z, color, intensity) {
-    if (this.lights.length >= 96) return null;
+    if (this.lights.length >= (this.def.layout?300:96)) return null;
     const l = new THREE.SpotLight(color, intensity * 3, 24, 0.9, 0.6, 1.6);
     l.position.set(x, y, z); l.target.position.set(x, 0, z);
     this.root.add(l, l.target); this.lights.push(l);
@@ -949,6 +949,10 @@ export class World {
       const ops = (len, side, nx, nz) => {
         const arr = [];
         if (!f) for (const c of opt.doors?.[side] || []) arr.push({c:len/2+c,w:1.7,y0:0,y1:2.4});
+        if(side==='n'&&Number.isFinite(opt.liftOffset)&&opt.liftLevels.includes(f)){
+          arr.push({c:len/2+opt.liftOffset,w:2,y0:0,y1:2.45});
+          this.box(cx+opt.liftOffset,y-.14,z0,2,.14,t,'steel');
+        }
         const offset = opt.landings?.[f]?.[side];
         if (offset != null) {
           arr.push({c:len/2+offset,w:2.1,y0:0,y1:2.52});
@@ -1142,7 +1146,7 @@ export class World {
     sun.shadow.intensity=desert?.49:snow?.54:id==='yard'?.8:1;
     this.scene.fog.color.set(airport?0xd1d2ce:env.fog);
     if(this.staticReady){
-      surfaceTier(this,q.surface);updateSkyline(this,q);localLandmarks(this,q);
+      cityTier(this,q.surface);surfaceTier(this,q.surface);updateSkyline(this,q);localLandmarks(this,q);
     }
     this.sun.castShadow=q.id!=='lite';
     const s=this.sun.shadow, sc=s.camera;
@@ -1169,7 +1173,7 @@ export class World {
     }
     this.lights.sort((a,b)=>a.userData.rank-b.userData.rank);
     // WebGL keys programs by light TYPE counts. Keep both constant across blocks.
-    const n=this.lights.length, budget=Math.min(this.lightBudget,n);
+    const n=this.lights.length, budget=Math.min(this.lightBudget??8,n);
     let spots=0;
     for(const l of this.lights) if(l.isSpotLight) spots++;
     let spotSlots=Math.min(spots,Math.max(budget-(n-spots),Math.round(budget/4)));
@@ -1259,6 +1263,18 @@ export class World {
       }
       this.spawnSectors=sectors.filter(s=>s.length);
     }
+    if(this.def.layout){
+      this.selectLights(this.game.camera.position);
+      this.cityStarts={old:[],newtown:[],core:[]};
+      for(const t of this.towers){
+        const lo=t.district==='core'?19:t.district==='newtown'?4:1;
+        for(let f=lo;f<t.floors;f++)for(const k of [-1,1]){
+          const x=t.x+k*.84,z=t.z-.72,y=f*t.fh;
+          if(this.solidAt(x,y+.9,z,.5)||Math.abs(this.groundHeight(x,z,y,.4)-y)>.03||this.ceilingHeight(x,z,y,.4)<y+2)continue;
+          this.cityStarts[t.district].push(new THREE.Vector3(x,y,z));
+        }
+      }
+    }
     this.buildTopDown();
   }
 
@@ -1308,6 +1324,10 @@ export class World {
   }
 
   update(dt, t, camPos, focus=camPos) {
+    if(this.cityMeshes&&camPos){
+      // Beyond this distance the exponential night fog has already reached 99.7%.
+      for(const {mesh} of this.cityMeshes)mesh.visible=mesh.boundingBox.distanceToPoint(camPos)<295;
+    }
     for (const f of this.animated) f(t, dt);
     // 受损油罐冒黑烟（血量越低越浓），给"还能打"的视觉反馈
     if (this.tanks.length && this.game.effects) {
@@ -1696,6 +1716,9 @@ export class World {
         if (wx >= d.x0 - ex && wx <= d.x1 + ex && wz >= d.z0 - ez && wz <= d.z1 + ez) this.grid[z * n + x] = 0;
       }
     }
+    if(this.def.playableAt)for(let z=0;z<n;z++)for(let x=0;x<n;x++){
+      if(!this.def.playableAt((x+.5)*cs-this.half,(z+.5)*cs-this.half))this.grid[z*n+x]=1;
+    }
     // 收集建筑内部的可行走格子，供 AI 进屋搜索/巡逻时选点
     this.indoorCells = [];
     for (const r of this.indoorRects) {
@@ -1793,7 +1816,7 @@ export class World {
     const ex = e[0], ez = e[1];
     // Prefer progress over exploring thousands of equivalent detours on the dense city grid.
     const weight=this.def.id==='neon'?1.12:1;
-    const maxIter = n > 250 ? 24000 : 12000;
+    const maxIter = n > 500 ? 90000 : n > 250 ? 24000 : 12000;
     let iter = 0, found = false;
     while (hs > 0 && iter++ < maxIter) {
       const c = hpop();
@@ -1850,13 +1873,14 @@ export class World {
     }
     if(this.districtAt){
       // Tint the same ground regions used by the district lookup, once per build.
-      const ink={old:'#f08d4127',newtown:'#ffd04a33',core:'#2398ce30'};
+      const ink={null:'#07111fe6',old:'#f08d4127',newtown:'#ffd04a33',core:'#2398ce30'};
       for(let row=0;row<this.def.size;row++){
         let left=0;
         while(left<this.def.size){
-          const district=this.districtAt(left-this.half+.5,row-this.half+.5);
+          const region=x=>this.def.playableAt(x-this.half+.5,row-this.half+.5)?this.districtAt(x-this.half+.5,row-this.half+.5):null;
+          const district=region(left);
           let right=left+1;
-          while(right<this.def.size&&this.districtAt(right-this.half+.5,row-this.half+.5)===district)right++;
+          while(right<this.def.size&&region(right)===district)right++;
           const x=Math.round(left*k),y=Math.round(row*k);
           ctx.fillStyle=ink[district];ctx.fillRect(x,y,Math.round(right*k)-x,Math.round((row+1)*k)-y);
           left=right;

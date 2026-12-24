@@ -1,7 +1,7 @@
-现代战线 / MODERN FRONTLINE 2.1.0 — Windows x64
+现代战线 / MODERN FRONTLINE 2.2.0 — Windows x64
 
-霓虹都市：沿老城巷 → 新幢 → 主城区推进。F 搭乘索道；开伞贴近外窗时面向窗户按空格（跳跃）翻入。联机所有人请使用相同版本。
-Neon City: F to ride cables. While gliding, face an open window and press Space (Jump) near the sill. Use the same version on all peers.
+霓虹都市：沿老城巷 → 新幢 → 主城区推进。F 搭乘滑索，途中按空格脱索，配合方向键选落点。主城北侧青色门框为电梯：F 上行，后退键 + F 下行，途中再按 F 在下一站出梯；开伞贴近外窗时面向窗户按空格（跳跃）翻入。联机所有人请使用相同版本。
+Neon City: F rides cables, Space releases, WASD steers. At cyan lift doors, press F for up, Back + F for down, F again for the next stop. While gliding, face an open window and press Space (Jump) near the sill. Use the same version on all peers.
 
 1. 便携包：右键 ZIP → 全部解压，打开解压目录，双击 launch.cmd。不要单独拖出启动器，也不要双击 index.html。
    MSI：安装后从开始菜单打开 Modern Frontline。两者任选其一。Windows x64 包内置 Node.js，不用安装开发工具。

@@ -1,51 +1,60 @@
 import * as T from 'three';
 
-// Bake axis-aligned city boxes straight into non-indexed material pages. No per-box
-// BufferGeometry, matrix clone or second merge. Cells still use normal frustum and shadow tests.
-const unit=new T.BoxGeometry().toNonIndexed().attributes;
-const P=unit.position.array,N=unit.normal.array,U=unit.uv.array;
-const PAGE=192;
-function emit(stream,x,y,z,w,h,d,scale,worldUV){
-  const slot=stream.count++%PAGE;
-  if(!slot)stream.pages.push({p:new Float32Array(PAGE*108),uv:new Float32Array(PAGE*72)});
-  const {p,uv}=stream.pages.at(-1);
-  for(let k=0,j=0;k<108;k+=3,j+=2){
-    const a=slot*108+k,b=slot*72+j;
-    const X=x+P[k]*w,Y=y+P[k+1]*h,Z=z+P[k+2]*d;
-    p[a]=X;p[a+1]=Y;p[a+2]=Z;
-    uv[b]=(worldUV?(N[k]?-N[k]*Z:(N[k+2]||1)*X):U[j]*(N[k]?d:w))/scale;
-    uv[b+1]=(worldUV?(N[k+1]?-N[k+1]*Z:Y):U[j+1]*(N[k+1]?d:h))/scale;
-  }
+// A matrix per box, not 36 copies of its position, normal and UV. The grid is
+// unbounded: numeric keys for the former four columns aliased distant streets.
+const transform=new T.Matrix4();
+export function cityBox(world,m,x,y,z,w,h,d,scale,worldUV,trim,angle=0){
+  const pages=world.cityPages??=new Map();
+  const cell=Math.floor(x/72)+','+Math.floor(z/72),key=cell+':'+m.id;
+  let page=pages.get(key);
+  if(!page){page={cell,m,solid:[],detail:[]};pages.set(key,page);}
+  (trim?page.detail:page.solid).push(x,y,z,w,h,d,angle,worldUV?scale:-scale);
 }
-export function cityBox(world,m,x,y,z,w,h,d,scale,worldUV,trim){
-  const groups=world.cityPages??=new Map();
-  const cell=Math.floor((x+120)/60)+4*Math.floor((z+120)/60);
-  const key=cell+':'+m.id;
-  let pair=groups.get(key);
-  if(!pair){pair={m,cell,solid:{pages:[],count:0},detail:{pages:[],count:0}};groups.set(key,pair);}
-  emit(trim?pair.detail:pair.solid,x,y,z,w,h,d,scale,worldUV);
+
+// Project onto the actual face plane. Window cuts share a world origin;
+// rotated trim uses local metres and therefore never stretches with yaw.
+function cityUV(shader){
+  const uv=T.ShaderChunk.uv_vertex.replace(/\b(?:MAP|NORMALMAP|ROUGHNESSMAP|METALNESSMAP|EMISSIVEMAP|ALPHAMAP)_UV\b/g,'boxUV');
+  shader.vertexShader='attribute float boxScale;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+    vec3 dim=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+    vec3 pos=boxScale>0.?(instanceMatrix*vec4(position,1.)).xyz:position*dim;
+    vec2 boxUV=vec2(normal.x!=0.?-normal.x*pos.z:(normal.z!=0.?normal.z:1.)*pos.x,
+                    normal.y!=0.?-normal.y*pos.z:pos.y)/abs(boxScale);
+    ${uv}`);
+}
+function material(w,source,tier){
+  const key=source.id+':'+tier, bank=w.cityMaterials??=new Map();
+  if(bank.has(key))return bank.get(key);
+  const simple=source.isMeshStandardMaterial&&!source.transparent&&!source.emissive.getHex()&&!source.alphaTest;
+  const m=simple&&tier==='flat'?new T.MeshBasicMaterial({map:source.map,color:source.color}):
+    simple&&tier==='diffuse'?new T.MeshLambertMaterial({map:source.map,color:source.color}):source.clone();
+  m.onBeforeCompile=(shader,r)=>{cityUV(shader);if(tier==='pbr')source.onBeforeCompile(shader,r);};
+  m.customProgramCacheKey=()=>`cityUV/${tier}/${source.customProgramCacheKey()}`;
+  w.ownedArt.push(m);bank.set(key,m);return m;
+}
+export function cityTier(world,tier){
+  for(const page of world.cityMeshes||[]){
+    page.mesh.material=material(world,page.m,tier);
+    page.mesh.count=tier==='pbr'?page.count:page.solid;
+  }
 }
 export function flushCity(world){
   if(!world.cityPages)return;
-  for(const {m,cell,solid,detail} of world.cityPages.values()){
-    const boxes=solid.count+detail.count;
-    const p=new Float32Array(boxes*108),uv=new Float32Array(boxes*72),normal=new Float32Array(p.length);
-    let i=0;
-    for(const stream of [solid,detail]){
-      let left=stream.count;
-      for(const page of stream.pages){
-        const n=Math.min(PAGE,left);p.set(page.p.subarray(0,n*108),i*108);uv.set(page.uv.subarray(0,n*72),i*72);left-=n;i+=n;
-      }
-      stream.pages.length=0;
+  world.cityMeshes=[];
+  for(const {cell,m,solid,detail} of world.cityPages.values()){
+    const count=(solid.length+detail.length)/8,g=new T.BoxGeometry(),scales=new Float32Array(count);
+    const mesh=new T.InstancedMesh(g,material(world,m,'pbr'),count);
+    let j=0;
+    for(const data of [solid,detail])for(let i=0;i<data.length;i+=8){
+      const c=Math.cos(data[i+6]),s=Math.sin(data[i+6]),w=data[i+3],h=data[i+4],d=data[i+5];
+      transform.set(c*w,0,s*d,data[i],0,h,0,data[i+1],-s*w,0,c*d,data[i+2],0,0,0,1);
+      scales[j]=data[i+7];mesh.setMatrixAt(j++,transform);
     }
-    for(let j=0;j<boxes;j++)normal.set(N,j*108);
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('normal',new T.BufferAttribute(normal,3));
-    g.setAttribute('uv',new T.BufferAttribute(uv,2));g.computeBoundingSphere();
-    const mesh=new T.Mesh(g,m);mesh.castShadow=mesh.receiveShadow=true;
+    g.setAttribute('boxScale',new T.InstancedBufferAttribute(scales,1));
+    mesh.computeBoundingBox();mesh.computeBoundingSphere();mesh.castShadow=mesh.receiveShadow=true;
     mesh.userData.cityCell=cell;
-    if(detail.count)mesh.userData.trim=[0,boxes*36,detail.count*36];
-    world.root.add(mesh);
+    world.cityMeshes.push({mesh,m,count,solid:solid.length/8});world.root.add(mesh);
+    world.ownedArt.push(mesh);
   }
   world.cityPages.clear();
 }

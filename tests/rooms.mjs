@@ -53,11 +53,29 @@ let browser,relay;try {
  const duo=[host,guest];
  if(process.env.MF_ROOM_MAP==='neon')for(const peer of duo){
    const state=await peer.evaluate(()=>[game.world.def.id,game.world.towers.length,game.mode.stations.items.length]);
-   assert.deepEqual(state,['neon',52,0]);console.log('room layout',state);
+   assert.deepEqual(state,['neon',147,0]);console.log('room layout',state);
  }
  for(const page of duo)await page.evaluate(()=>{const g=game;g.paused=false;g.menu.hide();g.ticks=0;g.signals=0;g.net.on('p',()=>g.signals++);
   if(g.net.isHost){const b=g.mode.aiBots[0].bot,run=b.update.bind(b);b.update=dt=>{g.ticks++;run(dt);};}
  });
+ if(process.env.MF_ROOM_MAP==='neon'){
+   const result=await host.evaluate(async()=>{
+     const g=game,p=g.player,lift=g.world.elevators[0];
+     const {startRide,advanceRide,nearLink}=await import('./js/traversal.js');
+     const pos=p.pos.clone();p.pos.copy(lift.stops[0]);startRide(p,nearLink(g.world,p.pos));
+     for(let i=0;i<150;i++)advanceRide(p,1/60,{});
+     g.mode.sendState();return {y:lift.car.position.y,pos:pos.toArray()};
+   });
+   assert.ok(result.y>20);
+   await guest.waitForFunction(y=>Math.abs(game.world.elevators[0].car.position.y-y)<.1,result.y,{timeout:4500});
+   const floor=await host.evaluate(async xyz=>{
+     const g=game,p=g.player,{advanceRide}=await import('./js/traversal.js');
+     for(let i=0;i<300&&p.ride;i++)advanceRide(p,1/60,{interactPressed:true});
+     const y=p.pos.y;p.pos.set(...xyz);g.mode.sendState();return y;
+   },result.pos);
+   await guest.waitForFunction(y=>Math.abs(game.world.elevators[0].car.position.y-y)<.1,floor,{timeout:4500});
+   console.log('shared lift',result.y,floor);
+ }
  for(const pausedPage of duo){
   const result=await Promise.all(duo.map(page=>page.evaluate(paused=>{
     const g=game;g.paused=false;g.menu.hide();if(paused)g.pause(true);

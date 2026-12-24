@@ -326,11 +326,12 @@ export class Player {
       this.updateVault(dt); return;
     }
     this.ladderLock=Math.max(0,(this.ladderLock||0)-dt);
-    const link = !this.ride && this.onGround && nearLink(world,this.pos);
+    const link = !this.ride && this.onGround ? nearLink(world,this.pos) : null;
     const grab = catchLadder(world,this,input);
     const stations = game.mode?.stations;
     const nearby = !this.mounted && !this.ride && !this.chute && this.onGround && stations?.near(this.pos);
-    this.travelHint=link ? (link.link.vertical ? (link.reverse?'快速下降':'快速上升') : '搭乘滑索') : '';
+    if(link?.link.type==='elevator'&&link.index>0&&input.back)link.reverse=true;
+    this.travelHint=link?.link.type==='elevator'?(link.reverse?'乘电梯下行':'乘电梯上行 · 后退键切换下行'):link ? (link.link.vertical ? (link.reverse?'快速下降':'快速上升') : '搭乘滑索') : '';
     if (this.mounted) {
       const s = this.mounted;
       if (input.interactPressed || input.jumpPressed) {
@@ -364,7 +365,7 @@ export class Player {
     if (this.ride) {
       const zip=this.ride.type==='zip';
       advanceRide(this,dt,input);
-      this.travelHint=this.ride ? (zip?'滑行中':'攀爬中') : '';
+      this.travelHint=this.ride ? (zip?'滑行中':this.ride.type==='elevator'?'电梯运行中':'攀爬中') : '';
       this.stunT=Math.max(0,(this.stunT||0)-dt);
       this.updateAvatar(dt);
       this.updateSupplies(dt);

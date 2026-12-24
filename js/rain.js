@@ -17,7 +17,7 @@ export function poolAt(x,z){
 // Top face UV is (x,-z)/5 + halfWidth/5. SSR uses the same linear mask.
 export function wetMap(width,span=168){
  // Retain the original texel density over traversable ground, not the distant apron.
- const n=Math.ceil(span/84)*512,bytes=new Uint8Array(n*n*4);
+ const n=Math.min(4,Math.ceil(span/84))*512,bytes=new Uint8Array(n*n*4);
  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
   const p=poolAt(((i+.5)/n-.5)*span,(.5-(j+.5)/n)*span),k=(j*n+i)*4;
   bytes[k]=Math.round(255*p);bytes[k+1]=Math.round(186-149*p);bytes[k+3]=255;
@@ -46,11 +46,11 @@ export function rain(scene,world,tier){
  const span=Math.ceil((world.half||80)+30)*2,side=span*2;
  const roofs=new Float32Array(side*side).fill(-1),progress=new Float32Array(3900);
  function roof(x,z){
-  if(!world.def)return world.groundHeight(x,z,100,.025,0);
+  if(!world.def)return world.groundHeight(x,z,150,.025,0);
   const u=Math.floor(x*2)+span,v=Math.floor(z*2)+span;
   if(u<0||v<0||u>=side||v>=side)return 0;
   const k=u+v*side;
-  if(roofs[k]<0)roofs[k]=world.groundHeight((u-span+.5)*.5,(v-span+.5)*.5,100,.025,0);
+  if(roofs[k]<0)roofs[k]=world.groundHeight((u-span+.5)*.5,(v-span+.5)*.5,150,.025,0);
   return roofs[k];
  }
  let cursor=0,action=0,clock=0,lastX,lastZ,vx=0,vz=0;
@@ -61,7 +61,7 @@ export function rain(scene,world,tier){
   h.x=x;h.z=z;h.y=y+.012;h.age=0;h.wet=wet;h.type=type;h.angle=angle;h.seed=rng();
  }
  function splash(p,kind,yaw=0){
-  if(Math.abs(p.y)>.025||world.groundHeight(p.x,p.z,100,.025,0)>.025)return false;
+  if(Math.abs(p.y)>.025||world.groundHeight(p.x,p.z,150,.025,0)>.025)return false;
   const wet=poolAt(p.x,p.z);if(wet<.18)return false;
   contact(p.x,0,p.z,wet,kind==='bullet'?3:2,yaw);return true;
  }
@@ -80,7 +80,7 @@ export function rain(scene,world,tier){
    for(let j=0;j<2;j++){
     const age=(t%1+j)*period;
     if(age>=fall){
-     if(age-dt<fall){const h=world.groundHeight(X,Z,100,.025,0);if(h<.2)contact(X,h,Z,.68,1);}
+     if(age-dt<fall){const h=world.groundHeight(X,Z,150,.025,0);if(h<.2)contact(X,h,Z,.68,1);}
      continue;
     }
     if(drips.count>=240)break;

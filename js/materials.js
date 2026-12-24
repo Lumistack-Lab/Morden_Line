@@ -61,6 +61,7 @@ function buildMaterials() {
   MATS.asphaltWet = std('asphaltWet', 5, { roughness:.96, normalScale:.47, color:0xbfc3d1 });
   MATS.sidewalk = std('tiles', 3, { color: 0xa9a8a4 });
   const panel=(color,metalness,roughness)=>std('porcelain',3.3,{color,metalness,roughness,normalScale:.29});
+  MATS.cityBlack=panel(0x111319,.17,.76);
   MATS.cityPearl=panel(0xe2eaf0,.12,.85);
   MATS.citySlate=panel(0x455f78,.38,.74);
   MATS.cityChampagne=panel(0xcda786,.27,.78);

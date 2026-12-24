@@ -835,7 +835,8 @@ class Game {
     this.tacCtx = this.tacCv.getContext('2d');
     this.zoneDial = new ZoneDial(this.tacCv, (x,z,request) => {
       if (!this.tacOpen || request!==this.pendingSupport || !this.player?.alive || this.ending) return;
-      const p=new THREE.Vector3(x,this.world.groundHeight(x,z,100,.25)+.08,z);
+      if(this.world.def.playableAt?.(x,z)===false){this.tacHint('超出战场边界');return;}
+      const p=new THREE.Vector3(x,this.world.groundHeight(x,z,this.world.def.layout?140:100,.25)+.08,z);
       if (this.mode.useStreak(request.index,p)) this.closeTacMap();
       else this.tacHint('落点不可用或积分不足 · 请重新选点');
     });
@@ -927,6 +928,7 @@ class Game {
     const w = this.world;
     const x = u * w.def.size - w.half, z = v * w.def.size - w.half;
     if (this.pendingSupport) return;
+    if(w.def.playableAt?.(x,z)===false){this.tacHint('超出战场边界');return;}
     if (this.tacMode === 'redeploy') { this.pickRedeploy(x, z); return; }
     const y = w.groundHeight(x, z, 2, 0.3);   // 取地面层，不要标到屋顶上
     const pos = new THREE.Vector3(x, y + 0.6, z);
@@ -1196,7 +1198,7 @@ class Game {
     if (this.mode)this.mode.update(dt,this.playMode==='spectator'?{mdx:0,mdy:0,streak:-1}:inp);
     if (pl?.alive && pl.travelHint) {
       const up=this.bindLabel('fwd'),down=this.bindLabel('back');
-      const text=pl.ride ? (pl.ride.type==='ladder'?`<b>${up} / ${down}</b>上下 · `:'滑行中 · ')+`<b>${this.bindLabel('jump')}</b>跳离` : `<b>${this.bindLabel('interact')}</b>${pl.travelHint}`;
+      const text=pl.ride?.type==='elevator' ? (pl.ride.phase==='call'?'电梯到站中':pl.ride.phase==='exit'?'电梯已到站':pl.ride.stop?'下一站停靠':`电梯 · <b>${this.bindLabel('interact')}</b> 下一站停靠`) : pl.ride ? (pl.ride.type==='ladder'?`<b>${up} / ${down}</b>上下 · `:'滑行中 · ')+`<b>${this.bindLabel('jump')}</b>跳离` : `<b>${this.bindLabel('interact')}</b>${pl.travelHint}`;
       this.hud.prompt(text);
     }
     if (this.world.storm) {

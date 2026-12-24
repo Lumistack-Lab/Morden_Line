@@ -10,7 +10,7 @@ export function unrestricted(game){
 }
 export function deploy(game,x,z,layer='roof',team=game.player?.team) {
   const w=game.world,r=.36;
-  if (!w || !Number.isFinite(x+z) || Math.max(Math.abs(x),Math.abs(z))>w.half-2) return {error:'超出战场边界'};
+  if (!w || !Number.isFinite(x+z) || Math.max(Math.abs(x),Math.abs(z))>w.half-2 || w.def?.playableAt?.(x,z)===false) return {error:'超出战场边界'};
   const inside=layer==='inside', boxes=w.boxes.filter(b=>at(b,x,z,r));
   const floors=boxes.filter(b=>b.y1>=.025 && at(b,x,z,-.25) && !b.hitProp && !b.hitTank);
   // Never silently substitute a rooftop for a room, or spawn on a railing.
