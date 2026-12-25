@@ -604,7 +604,6 @@ export class WeaponSystem {
     const extra = st.type === 'pistol' ? 0.26 : st.type === 'launcher' ? 0.12 : w.info.optic === 'iron' ? 0.03 : 0.0;
     const ads = _v.set(-w.info.sight.x, -w.info.sight.y, -w.info.sight.z - extra);
     const pos = _v3.copy(hip).lerp(ads, ae);
-    const baseX = pos.x, baseY = pos.y;
     const bx = Math.sin(this.bobPhase) * 0.012 * bobAmt, by = -Math.abs(Math.cos(this.bobPhase)) * 0.012 * bobAmt;
     pos.x += bx + this.sway.x * (1 - ae * 0.8); pos.y += by + this.sway.y * (1 - ae * 0.8);
     pos.z += this.vmKick * (1 - ae * 0.5);
@@ -640,14 +639,7 @@ export class WeaponSystem {
     if (st.fire === 'pump' && this.cycleT > 0) { const e = Math.sin((1 - this.cycleT / (60 / st.rpm)) * Math.PI); pos.z += e * 0.04; }
     this.holder.position.copy(pos);
     this.holder.rotation.set(rx, ry, rz);
-    // 高倍镜的镜圈/准星/镜内画面跟随枪身摆动：位移取自枪模在 ADS 基准上的偏移，
-    // 再叠加枪口俯仰/偏航与侧倾，保证开镜后镜体不是钉死在屏幕中心。
-    const ppm = innerHeight * 2.6;
-    const focal = innerHeight * 0.5 / Math.tan((game.vmCamera.fov || 40) * DEG * 0.5);
-    const maxOff = innerHeight * 0.075;
-    this.scopeSwayX = clamp((pos.x - baseX) * ppm - ry * focal * 0.45, -maxOff, maxOff);
-    this.scopeSwayY = clamp(-(pos.y - baseY) * ppm - rx * focal * 0.45, -maxOff, maxOff);
-    this.scopeRoll = -(rz + this.sway.x * 0.22);
+    // 高倍镜的镜圈/准星随枪身一起运动；下面在更新完 vmCamera 后按实际投影计算屏幕偏移。
     // 瞄具遮罩：高倍镜在 ADS 时收起瞄具体、保留枪身导轨，由镜内通道重绘放大画面；
     // 红点/全息/备用机瞄保持原版：不进入镜内通道，备用机瞄沿用原版遮罩。
     const third = !!(pl.thirdPerson && !pl.mounted);
@@ -700,6 +692,20 @@ export class WeaponSystem {
       if (this._gapStr !== gapStr) { this._gapStr = gapStr; sc.style.setProperty('--gap', gapStr); }
     }
     const fov = lerp(52, st.type === 'pistol' ? 45 : 40, ae);
-    if (game.vmCamera.fov !== fov) { game.vmCamera.fov = fov; game.vmCamera.updateProjectionMatrix(); }
+    const vmCam = game.vmCamera;
+    if (vmCam.fov !== fov) { vmCam.fov = fov; vmCam.updateProjectionMatrix(); }
+    // 高倍镜镜口与枪身刚性绑定：直接投影枪模上沿瞄准轴的点，得到镜圈中心/倾角，
+    // 使摆动、行走起伏与开火后坐时镜框和枪身的位移完全一致。
+    if (game.scopeState && this.usesOpticLens && w.info?.sight) {
+      this.pivot.updateMatrixWorld(true);
+      vmCam.updateMatrixWorld(true);
+      const s = w.info.sight, D = 0.5, R = 0.05;
+      _v2.set(s.x, s.y, s.z - D).applyMatrix4(this.holder.matrixWorld).project(vmCam);
+      _v3.set(s.x + R, s.y, s.z - D).applyMatrix4(this.holder.matrixWorld).project(vmCam);
+      const hw = innerWidth * 0.5, hh = innerHeight * 0.5;
+      this.scopeSwayX = clamp(_v2.x * hw, -innerWidth * 0.12, innerWidth * 0.12);
+      this.scopeSwayY = clamp(-_v2.y * hh, -innerHeight * 0.12, innerHeight * 0.12);
+      this.scopeRoll = Math.atan2(-(_v3.y - _v2.y) * hh, (_v3.x - _v2.x) * hw);
+    }
   }
 }

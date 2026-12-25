@@ -109,9 +109,9 @@ const _lensV = new THREE.Vector3(), _deathTgt = new THREE.Vector3(), _deathUp = 
 // 调色与输出合并为一个全屏通道：线性调色后直接做 ACES 色调映射与 sRGB 转换，
 // 省去中间缓冲往返；普通视野在 lite 档仅执行输出转换（gradeOn=0）。
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, roll: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, gradeOn: { value: 1 }, lensMask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) }, lensFeather: { value: 0.02 }, lensFade: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, roll: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, gradeOn: { value: 1 }, lensMask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) }, lensFeather: { value: 0.02 }, lensFade: { value: 0 }, weaponMask: { value: null }, weaponMaskOn: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, nvg, thermal, hurt, vig, shock, roll, wp, gradeOn, lensFeather, lensFade; uniform vec2 res; uniform vec4 lensMask; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, weaponMask; uniform float time, nvg, thermal, hurt, vig, shock, roll, wp, gradeOn, lensFeather, lensFade, weaponMaskOn; uniform vec2 res; uniform vec4 lensMask; varying vec2 vUv;
     #include <tonemapping_pars_fragment>
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
@@ -140,6 +140,8 @@ const GradeShader = {
       if (thermal > 0.5 && lensFade > 0.001) {
         vec2 q = (vUv - lensMask.xy) / max(lensMask.zw, vec2(1e-5));
         lensMix = (1.0 - smoothstep(1.0 - lensFeather, 1.0, length(q))) * lensFade;
+        // 枪身/导轨盖在镜片前方，不属于热像镜内画面；用武器蒙版从镜内调色中剔除。
+        if (weaponMaskOn > 0.5) lensMix *= 1.0 - texture2D(weaponMask, vUv).r;
       }
       // 普通视野不采样噪点哈希，也跳过零强度去饱和；夜视/热像/受伤时保持原计算。
       if (hurt > 0.0 || nvg > 0.5 || (thermal > 0.5 && lensMix > 0.001)) {
@@ -290,6 +292,57 @@ class OpticPass extends Pass {
   }
   dispose() {
     this.target?.dispose(); this.material.dispose(); this.fsQuad.dispose();
+  }
+}
+
+// 第一人称枪模独立通道：可叠加在镜内放大结果之上，绘制前只清深度，保证枪身/导轨压住镜内画面且不被旧深度遮挡。
+class ViewModelPass extends Pass {
+  constructor(scene, camera) {
+    super();
+    this.scene = scene; this.camera = camera;
+    this.enabled = false; this.needsSwap = false;
+    this.game = null;
+    this.maskTarget = null;
+    this.maskMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  }
+  ensureMask(readBuffer) {
+    const w = readBuffer.width, h = readBuffer.height;
+    if (!this.maskTarget || this.maskTarget.width !== w || this.maskTarget.height !== h) {
+      this.maskTarget?.dispose();
+      this.maskTarget = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true, stencilBuffer: false, generateMipmaps: false });
+      this.maskTarget.texture.minFilter = this.maskTarget.texture.magFilter = THREE.NearestFilter;
+    }
+    return this.maskTarget;
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    if (!this.enabled || !this.scene || !this.camera) return;
+    const prevAuto = renderer.autoClear, prevTarget = renderer.getRenderTarget();
+    renderer.autoClear = false;
+    renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
+    renderer.clearDepth();
+    renderer.render(this.scene, this.camera);
+    // 热像只在镜片内的世界画面生效：生成枪模剪影蒙版，供调色通道剔除导轨/枪身。
+    const gu = this.game?.grade?.uniforms;
+    const thermalLens = !!(this.game?.opticPass?.enabled && this.game.opticPass.thermal);
+    if (thermalLens) {
+      const target = this.ensureMask(readBuffer);
+      const prevOverride = this.scene.overrideMaterial;
+      const prevColor = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
+      renderer.setRenderTarget(target);
+      renderer.setClearColor(0x000000, 1);
+      renderer.clear(true, true, false);
+      this.scene.overrideMaterial = this.maskMaterial;
+      renderer.render(this.scene, this.camera);
+      this.scene.overrideMaterial = prevOverride;
+      renderer.setClearColor(prevColor, prevAlpha);
+      if (gu) { gu.weaponMask.value = target.texture; gu.weaponMaskOn.value = 1; }
+    } else if (gu) gu.weaponMaskOn.value = 0;
+    renderer.autoClear = prevAuto;
+    renderer.setRenderTarget(prevTarget);
+  }
+  dispose() {
+    this.maskTarget?.dispose();
+    this.maskMaterial.dispose();
   }
 }
 
@@ -509,8 +562,8 @@ class Game {
     const comp = this.composer = new EffectComposer(r);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.lightField=new LightField(comp);
-    this.vmPass = new RenderPass(this.vmScene, this.vmCamera);
-    this.vmPass.clear = false; this.vmPass.clearDepth = true;
+    this.vmPass = new ViewModelPass(this.vmScene, this.vmCamera);
+    this.vmPass.game = this;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.35, 0.5, 0.92);
     this.grade = new ShaderPass(GradeShader);
     this.grade.material.toneMapped = false; // 着色器内自行执行 ACES 与 sRGB 输出转换
@@ -518,8 +571,9 @@ class Game {
     this.lensPass = new ClearLensPass();
     this.opticPass = new OpticPass();
     this.opticPass.game = this;
-    // 先画枪身导轨，再用 OpticPass 在镜口内盖入放大世界，导轨只留在镜外、不会遮挡镜内画面。
-    comp.addPass(this.renderPass); comp.addPass(this.lensPass); comp.addPass(this.lightField); comp.addPass(this.vmPass); comp.addPass(this.opticPass); comp.addPass(this.bloom); comp.addPass(this.grade); comp.addPass(this.fxaa);
+    // 先在镜口内盖入放大世界，再画第一人称枪身：导轨/枪体自然压在镜片内下缘，
+    // 与镜外枪身连成一体；镜片镀膜与准星仍由上层 DOM 覆盖。
+    comp.addPass(this.renderPass); comp.addPass(this.lensPass); comp.addPass(this.lightField); comp.addPass(this.opticPass); comp.addPass(this.vmPass); comp.addPass(this.bloom); comp.addPass(this.grade); comp.addPass(this.fxaa);
     this.applyQuality();
   }
   onResize() {
