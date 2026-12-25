@@ -67,6 +67,7 @@ function paintSkyline(id,seed,width,q) {
 
 export function setHorizon(w) {
   const id=w.def.id, half=w.half, q=qualityOf(w.game.settings.quality),rng=mulberry32(w.def.seed+402);
+  if(id==='neon')return; // full 3D streets and roofs instead of the flat ring
   const radius=half*Math.SQRT2+75, height=radius*Math.PI/2;
   const map=paintSkyline(id,w.def.seed,Math.min(w.game.renderer.capabilities.maxTextureSize,q.skyWidth),q);
   const backdrop=new THREE.MeshBasicMaterial({map,side:THREE.BackSide,alphaTest:.32,fog:id==='frost',depthWrite:true,color:id==='neon'?0xc1cae0:0xf0f0f0});
@@ -81,36 +82,6 @@ export function setHorizon(w) {
     function block(t,d,y,length,thick,rise,m,solid=false) {
       const n=(half+d)*sign;
       w.box(along?n:t,y,along?t:n,along?thick:length,rise,along?length:thick,m,solid?{}:trim);
-    }
-    if(id==='neon') {
-      // 街口不放一堵墙：路面穿过路障，向远处消失。两侧街巷由建筑立面收口。
-      for(const s of [-1,1]) {
-        for(let u=8;u<half;u+=12) {
-          const len=Math.min(12,half-u),mid=s*(u+len/2),h=17+Math.floor(rng()*8)*3;
-          block(mid,5.97,0,len-.035,12,h,rng()<.5?'concreteDark':'brickDark');
-          block(mid,-.12,0,len,.16,3.45,'windowDark');
-          block(mid,-.25,3.49,len,.46,.21,'metalRoof');
-          for(let j=0;j<4;j++) {
-            const tx=mid+(j-1.5)*len/4;
-            block(tx,-.22,.04,.16,.12,3.4,'darkMetal');
-            for(let yy=5;yy<h-1.65;yy+=3)block(tx,-.09,yy,len*.185,.085,1.48,rng()<.28?'windowLit':'windowDark');
-          }
-          block(mid,-.36,3.76,len*.84,.15,.13,rng()<.5?'lampCold':'lamp');
-        }
-      }
-      for(let j=-3;j<=3;j++) {
-        block(j*2.28,-.45,0,2.22,.7,.88,'concrete',true);
-        block(j*2.28,-.45,.88,2.14,.36,.25,'yellowPaint');
-        for(let k=-1;k<=1;k++)block(j*2.28+.61*k,-.642,.9,.29,.04,.21,'darkMetal');
-        if(j%2===0)block(j*2.28,-.45,1.14,.17,.13,.16,'lamp');
-      }
-      for(let j=0;j<10;j++)block(0,j*6+2,.006,.14,3,.018,'yellowPaint');
-      for(let j=-4;j<=4;j++) {
-        const h=21+rng()*58, t=j*21+(rng()-.5)*8;
-        const depth=28+rng()*10;block(t,depth,0,16,15,h,'concreteDark');
-        for(let y=4;y<h-2;y+=3.8) block(t,depth-7.59,y,13,.12,.19,'windowLit');
-      }
-      continue;
     }
     if(id==='airfield') {
       for(let t=-half+8;t<half-2;t+=16) {

@@ -78,10 +78,10 @@ export class Director {
  city(){
   // Pairs face each other across continuous lanes, tower windows and walkable roofs.
   const pair=(zone,p,q)=>{const a=this.actor(zone,...p,0,this.cast.length),b=this.actor(zone,...q,1,this.cast.length);a.other=b;b.other=a;};
-  pair('street',[-4,0,2],[4,0,-12]);pair('street',[-1,0,3.8],[5.6,0,-6]);
+  pair('street',[-4,0,2],[4,0,-12]);pair('street',[-1,0,3.8],[4.6,0,-4.3]);
   pair('street',[-6,0,-6],[2,0,-19]);pair('street',[-8,0,1.3],[15,0,-3.6]);
-  pair('roof',[-13,16.8,-28],[12,13.5,-17]);pair('roof',[-11,16.8,-35],[16,13.5,-12]);
-  pair('window',[10.58,3.3,-13.59],[-5,0,-13.59]);pair('window',[10.66,6.6,-13.59],[-4.5,0,-10.65]);
+  pair('roof',[-10,49.8,-24],[12,56.4,-23]);pair('roof',[-11,49.8,-15],[15,56.4,-16]);
+  pair('window',[10.58,3.3,-14.33],[-5,0,-14.33]);pair('window',[10.66,6.6,-14.33],[-4.5,0,-10.65]);
  }
  key(code){
   if(code==='Escape'){const g=this.g;g.exitToMenu();return;}

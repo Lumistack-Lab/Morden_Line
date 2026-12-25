@@ -1,3 +1,4 @@
+import {costumeGear} from './operators.js';
 // 多人模式：团队死斗 / 占领 / 自由混战 + 连杀奖励
 import * as THREE from 'three';
 import { Player } from './player.js';
@@ -88,7 +89,7 @@ export class MPMatch {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.2, 8), mat('steel')); pole.position.y = 1.6; g.add(pole);
     const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.7), new THREE.MeshStandardMaterial({ color: 0xffffff, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.2 }));
     cloth.position.set(0.56, 2.8, 0); g.add(cloth);
-    g.position.set(p.x, this.game.world.groundHeight(p.x, p.z, 1, 0.3), p.z);
+    g.position.set(p.x, this.game.world.groundHeight(p.x, p.z, p.y+0.1, 0.3), p.z);
     this.game.world.root.add(g);
     g.userData = { ring, cloth };
     return g;
@@ -119,7 +120,7 @@ export class MPMatch {
       primary: { id: cls.primary, att: cls.patt || {}, camo: cls.pcamo },
       secondary: { id: cls.secondary, att: cls.satt || {}, camo: cls.scamo },
       lethal: cls.lethal, tactical: cls.tactical, perks: cls.perks,
-      gear: { helmet: cls.helmet, vest: cls.vest },
+      gear: costumeGear(cls),
     };
   }
   applyClass(idx) {
@@ -168,6 +169,26 @@ export class MPMatch {
   }
   spawnPoint(team) {
     const w = this.game.world;
+    if(w.cityStarts){
+      const n=this.citySpawnIndex??0;this.citySpawnIndex=n+1;
+      const sector=n%9===3?'old':n%9===6||n%9===8?'newtown':'core';
+      const actors=this.game.entities.filter(e=>e.alive&&e.pos);
+      // Pick a neighbouring block, away from direct fire, rather than putting
+      // successive waves on opposite corners of the 760 m wide city.
+      const center=actors.find(e=>e.isPlayer)?.pos||this.cityFocus;
+      let best,score=Infinity;
+      for(let i=0;i<32;i++){
+        const p=pick(w.cityStarts[sector]);if(!p)break;
+        const risk=actors.some(e=>p.distanceToSquared(e.pos)<(e.team===team?5:196));
+        if(risk)continue;
+        const cost=(center?Math.abs(p.distanceTo(center)-41):0)+Math.random()*28;
+        if(cost<score){best=p;score=cost;}
+      }
+      if(best){
+        if(!this.cityFocus)this.cityFocus=best.clone();
+        return {pos:best.clone(),yaw:Math.atan2(best.x-(center?.x??200),best.z-(center?.z??0))};
+      }
+    }
     if(w.spawnSectors?.length)return this.yardSpawn(team,w.spawnSectors);
     const fixed = this.ffa ? [...w.spawns.A, ...w.spawns.B]
       : team === 'A' ? w.spawns.A : team === 'B' ? w.spawns.B : [...w.spawns.A, ...w.spawns.B];
@@ -210,6 +231,10 @@ export class MPMatch {
       list.sort((a, b) => a.pos.distanceTo(bot.pos) - b.pos.distanceTo(bot.pos));
       const f = Math.random() < 0.7 ? list[0] : pick(list);
       return f.pos.clone().add(new THREE.Vector3(rand(-2.5, 2.5), 0, rand(-2.5, 2.5)));
+    }
+    if(w.cityStarts&&bot.pos.y>3){
+      const routes=w.routeEntries(bot.pos.y).filter(e=>e.link.type==='walk'&&Math.abs(e.pos.y-bot.pos.y)<.7&&e.pos.distanceToSquared(bot.pos)<400);
+      if(routes.length){const e=pick(routes);return (e.reverse?e.link.a:e.link.b).clone();}
     }
     // 巡屋：有一定概率把下一个目标设在建筑内部，逼 AI 进屋清人
     if (Math.random() < 0.28) {
@@ -522,22 +547,22 @@ export class MPMatch {
           const t = teams[0];
           if (f.capTeam !== t) { f.capTeam = t; f.prog = 0; }
           f.prog += dt * (0.18 + 0.07 * Math.min(3, cnt[t]));
-          if (pl.alive && t === pl.team && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5) game.hud.progress(f.prog);
+          if (pl.alive && t === pl.team && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5 && Math.abs(pl.pos.y-f.pos.y)<3) game.hud.progress(f.prog);
           if (f.prog >= 1) {
             f.owner = t; f.prog = 0; f.capTeam = null;
             const mine = t === pl.team;
             game.hud.announce(`${mine ? '已占领' : '失去'} ${f.name} 点`, '', 2);
             game.audio.say(mine ? `已占领${f.name}点` : `${f.name}点已失守`);
-            if (mine && pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5) { pl.stats.score += 200; pl.stats.captures++; game.hud.popup('+200 占领', '', true); }
-            for (const b of game.bots) if (b.team === t && b.alive && Math.hypot(b.pos.x - f.pos.x, b.pos.z - f.pos.z) < 4.5) { b.score += 200; b.captures++; }
+            if (mine && pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5 && Math.abs(pl.pos.y-f.pos.y)<3) { pl.stats.score += 200; pl.stats.captures++; game.hud.popup('+200 占领', '', true); }
+            for (const b of game.bots) if (b.team === t && b.alive && Math.hypot(b.pos.x - f.pos.x, b.pos.z - f.pos.z) < 4.5 && Math.abs(b.pos.y-f.pos.y)<3) { b.score += 200; b.captures++; }
             game.hud.progress(null);
           }
         } else if (teams.length !== 1) {
           if (f.capTeam && teams.length === 0) f.prog = Math.max(0, f.prog - dt * 0.1);
-          if (pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5 && teams.length > 1) game.hud.progress(f.prog);
-        } else if (f.owner === teams[0] && pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5) game.hud.progress(null);
+          if (pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5 && Math.abs(pl.pos.y-f.pos.y)<3 && teams.length > 1) game.hud.progress(f.prog);
+        } else if (f.owner === teams[0] && pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5 && Math.abs(pl.pos.y-f.pos.y)<3) game.hud.progress(null);
         if (pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) >= 4.5 && this.nearFlag === f) game.hud.progress(null);
-        if (pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5) this.nearFlag = f; else if (this.nearFlag === f) this.nearFlag = null;
+        if (pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5 && Math.abs(pl.pos.y-f.pos.y)<3) this.nearFlag = f; else if (this.nearFlag === f) this.nearFlag = null;
         const col = f.owner === pl.team ? 0x4fb4ff : f.owner ? 0xff4a3d : 0xffffff;
         f.mesh.userData.ring.material.color.setHex(col);
         f.mesh.userData.cloth.material.color.setHex(col); f.mesh.userData.cloth.material.emissive.setHex(col);

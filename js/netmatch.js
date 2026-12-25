@@ -1,3 +1,5 @@
+import {outfitKey} from './operators.js';
+import {cabinState,observeCabin} from './skyLift.js';
 import {stationRange} from './stations.js';
 import {acoustics} from './devices.js';
 import { Comms } from './comms.js';
@@ -182,6 +184,7 @@ export class NetMatch extends MPMatch {
     let np = this.players.get(cid);
     if (!np) { np = this.ensureNP(cid); if (!np) return; }
     np.applyState(m.d);
+    observeCabin(this.game.world,m.d[23]);
   }
   on_shot(m) {
     const cid = m.s===this.hostCid && this.botCfg.some(b=>b.c===m.botCid) ? m.botCid : m.s;
@@ -298,7 +301,7 @@ export class NetMatch extends MPMatch {
   on_supportAsk({s,id,p,seq}) {
     if(!this.isHost || this.over || !this.supportLimit(id) || !this.teamOf(s) || !Number.isSafeInteger(seq))return;
     if(id!=='uav' && id!=='heli' && (!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite)||
-      Math.max(Math.abs(p[0]),Math.abs(p[2]))>this.game.world.half||Math.abs(p[1])>150))return;
+      Math.max(Math.abs(p[0]),Math.abs(p[2]))>this.game.world.half||this.game.world.def?.playableAt?.(p[0],p[2])===false||Math.abs(p[1])>150))return;
     if(this.seenSupport.has(`${s}:${seq}`))return;
     const reply={e:'supportReply',cid:s,id,p,seq,ok:!this.supportFull(id,s)};
     if(!reply.ok)return this.net.dm(s,reply);
@@ -448,7 +451,7 @@ export class NetMatch extends MPMatch {
       !!pl.sliding,pl.maxHp,
       // Append-only: pre-1.2.17 clients keep the first 18 fields unchanged.
       pl.ws?.state||'',pl.ws?.stateDur?Math.round(pl.ws.stateT/pl.ws.stateDur*100):0,
-      Math.round((pl.ws?.adsT||0)*100),!!pl.sprinting,pl.onGround===false,
+      Math.round((pl.ws?.adsT||0)*100),!!pl.sprinting,pl.onGround===false,cabinState(pl),outfitKey(pl.loadout?.gear),
 
     ];
     this.net.bc({ e: 'p', d });
@@ -465,7 +468,7 @@ export class NetMatch extends MPMatch {
         Math.round(b.hp), b.alive ? 1 : 0,
         b.kills, b.deaths, b.score,
         b.weaponId || 'm4', 0, b.ride?.type || (b.vaultMove?'vault':''), b.mounted?.id ?? -1, null, !!b.sliding, b.maxHp,
-        b.anim?.action||'',Math.round((b.anim?.progress||0)*100),b.anim?.aim?100:0,!!b.anim?.sprint,b.onGround===false,
+        b.anim?.action||'',Math.round((b.anim?.progress||0)*100),b.anim?.aim?100:0,!!b.anim?.sprint,b.onGround===false,cabinState(b),
       ] });
     }
   }
@@ -480,7 +483,7 @@ export class NetMatch extends MPMatch {
     if(m.kind!=='veil' && this.hostCid!=null && m.s!==this.hostCid)return;
     if (!['comet','veil','wp'].includes(m.kind) || !Array.isArray(m.p) || m.p.length!==3 || !m.p.every(Number.isFinite)) return;
     const pos=V3(m.p), w=this.game.world;
-    if(this.over || !w || Math.abs(pos.x)>w.half || Math.abs(pos.z)>w.half || Math.abs(pos.y)>150)return;
+    if(this.over || !w || Math.abs(pos.x)>w.half || Math.abs(pos.z)>w.half || w.def?.playableAt?.(pos.x,pos.z)===false || Math.abs(pos.y)>150)return;
     this.areaEffect(m.kind,pos,this.who({c:m.s}),true);
   }
   spawnHeliVis(team, fromCid, airId) {
@@ -602,22 +605,22 @@ export class NetMatch extends MPMatch {
           const t = teams[0];
           if (f.capTeam !== t) { f.capTeam = t; f.prog = 0; }
           f.prog += dt * (0.18 + 0.07 * Math.min(3, cnt[t]));
-          if (pl.alive && t === pl.team && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5) game.hud.progress(f.prog);
+          if (pl.alive && t === pl.team && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5 && Math.abs(pl.pos.y-f.pos.y)<3) game.hud.progress(f.prog);
           if (f.prog >= 1) {
             f.owner = t; f.prog = 0; f.capTeam = null;
             const mine = t === pl.team;
             game.hud.announce(`${mine ? '已占领' : '失去'} ${f.name} 点`, '', 2);
             game.audio.say(mine ? `已占领${f.name}点` : `${f.name}点已失守`);
-            if (mine && pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5) { pl.stats.score += 200; pl.stats.captures++; game.hud.popup('+200 占领', '', true); }
-            for (const b of game.bots) if (b.team === t && b.alive && Math.hypot(b.pos.x - f.pos.x, b.pos.z - f.pos.z) < 4.5) { b.score += 200; b.captures++; }
+            if (mine && pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5 && Math.abs(pl.pos.y-f.pos.y)<3) { pl.stats.score += 200; pl.stats.captures++; game.hud.popup('+200 占领', '', true); }
+            for (const b of game.bots) if (b.team === t && b.alive && Math.hypot(b.pos.x - f.pos.x, b.pos.z - f.pos.z) < 4.5 && Math.abs(b.pos.y-f.pos.y)<3) { b.score += 200; b.captures++; }
             game.hud.progress(null);
           }
         } else if (teams.length !== 1) {
           if (f.capTeam && teams.length === 0) f.prog = Math.max(0, f.prog - dt * 0.1);
-          if (pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5 && teams.length > 1) game.hud.progress(f.prog);
-        } else if (f.owner === teams[0] && pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5) game.hud.progress(null);
+          if (pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5 && Math.abs(pl.pos.y-f.pos.y)<3 && teams.length > 1) game.hud.progress(f.prog);
+        } else if (f.owner === teams[0] && pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5 && Math.abs(pl.pos.y-f.pos.y)<3) game.hud.progress(null);
         if (pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) >= 4.5 && this.nearFlag === f) game.hud.progress(null);
-        if (pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5) this.nearFlag = f; else if (this.nearFlag === f) this.nearFlag = null;
+        if (pl.alive && Math.hypot(pl.pos.x - f.pos.x, pl.pos.z - f.pos.z) < 4.5 && Math.abs(pl.pos.y-f.pos.y)<3) this.nearFlag = f; else if (this.nearFlag === f) this.nearFlag = null;
         const col = f.owner === pl.team ? 0x4fb4ff : f.owner ? 0xff4a3d : 0xffffff;
         f.mesh.userData.ring.material.color.setHex(col);
         f.mesh.userData.cloth.material.color.setHex(col); f.mesh.userData.cloth.material.emissive.setHex(col);

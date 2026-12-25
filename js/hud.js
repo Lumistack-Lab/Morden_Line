@@ -282,7 +282,7 @@ export class HUD {
       let wname=ws.bladeEquipped?'战术刀 · '+finish(ws.skinId).name:w.stats.name+(w.stats.suppressed?' · 消音':'');
       let mag=w.mag, magLow=w.mag <= Math.ceil(w.stats.mag * 0.25);
       let res=ws.bladeEquipped?'近战':'/ '+w.reserve;
-      if(ws.bladeEquipped){mag='35';magLow=false;}
+      if(ws.bladeEquipped){mag='35';res='/ 75';magLow=false;}
       if(pl.mounted){
         const s=pl.mounted;
         wname=s.name;

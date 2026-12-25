@@ -6,7 +6,7 @@ const TEX = {};
 const MATS = {};
 const CAMO = {};
 
-const TEX_KINDS = ['concrete', 'plaster', 'brick', 'sand', 'snow', 'asphalt', 'metal', 'wood', 'crate', 'dirt', 'grass', 'rock', 'sandbag', 'tiles', 'brushed', 'polymer', 'canvas', 'bark', 'foliage'];
+const TEX_KINDS = ['concrete', 'plaster', 'brick', 'sand', 'snow', 'asphalt', 'metal', 'wood', 'crate', 'dirt', 'grass', 'rock', 'sandbag', 'tiles', 'limewash', 'veneer', 'limestone', 'cityDeck', 'canopy', 'plainWeave', 'enamel', 'porcelain', 'brushed', 'polymer', 'canvas', 'bark', 'foliage'];
 
 export async function initTextures(progress) {
   let i = 0;
@@ -20,7 +20,7 @@ export async function initTextures(progress) {
     else if (k === 'asphalt') {
       TEX.asphalt = genTexture('asphalt', {normal:2.2});
       TEX.asphaltWet = genTexture('asphaltWet', {normal:2.2});
-    } else if (['brushed','polymer','canvas','foliage','bark'].includes(k)) {
+    } else if (['brushed','polymer','canvas','foliage','bark','canopy','plainWeave','enamel'].includes(k)) {
       TEX[k] = genTexture(k, {size:256, normal:1.9});
     } else TEX[k] = genTexture(k, {normal:k === 'metal' ? 2.8 : 2.15});
     i++;
@@ -60,6 +60,45 @@ function buildMaterials() {
   MATS.asphalt = std('asphalt', 6, { roughness: .91 });
   MATS.asphaltWet = std('asphaltWet', 5, { roughness:.96, normalScale:.47, color:0xbfc3d1 });
   MATS.sidewalk = std('tiles', 3, { color: 0xa9a8a4 });
+  const panel=(color,metalness,roughness)=>std('porcelain',3.3,{color,metalness,roughness,normalScale:.29});
+  MATS.cityBlack=panel(0x364455,.17,.76);
+  MATS.cityPearl=panel(0xe2eaf0,.12,.85);
+  MATS.citySlate=panel(0x455f78,.38,.74);
+  MATS.cityChampagne=panel(0xcda786,.27,.78);
+  const enamel=(color,metalness=.26,roughness=.78)=>std('enamel',1.5,{color,metalness,roughness,normalScale:.26});
+  MATS.cityAlloy=enamel(0xa0b2bd,.62,.54);
+  MATS.cityFrame=enamel(0x535d66,.47,.69);
+  MATS.cityTire=enamel(0x212730,0,.94);
+  MATS.cityChar=enamel(0x302c31,.12,.94);
+  MATS.cityMark=enamel(0xffca42,.05);
+  MATS.cityLamp=new THREE.MeshStandardMaterial({color:0xd3cdbf,emissive:0xffe4b8,emissiveIntensity:1.24});
+  for(const [id,color] of Object.entries({Red:0xad4942,Blue:0x396694,Green:0x3b7867,Orange:0xd07934,Gray:0x828f9a,Yellow:0xcca142})){
+    MATS['cityCargo'+id]=enamel(color,.15);
+  }
+  for(const [id,color] of Object.entries({Red:0xad4a44,Blue:0x39728f,Yellow:0xe6ad40,Green:0x4c8463})){
+    const fabric=std('plainWeave',1.6,{color});fabric.side=THREE.DoubleSide;MATS['cityFabric'+id]=fabric;
+  }
+  MATS.cityRoad=std('asphaltWet',5,{color:0x89939e,normalScale:.3});
+  MATS.cityGlass=new THREE.MeshStandardMaterial({color:0x7397a2,roughness:.21,metalness:.23,depthWrite:false,transparent:true,opacity:.44});
+  MATS.cityFrit=new THREE.MeshStandardMaterial({color:0x123653,metalness:.58,roughness:.22,emissive:0x102538});
+  MATS.cityJade=new THREE.MeshStandardMaterial({color:0x04515a,emissive:0x46babb,emissiveIntensity:.72});
+  MATS.cityPlaster=std('limewash',2.4,{color:0xffe6bf,normalScale:.18});
+  MATS.cityPlaster.userData.paintInside=true;
+  MATS.cityTile=std('limestone',2.4,{color:0xffebcf,normalScale:.32,roughness:.98});
+  MATS.cityLinen=std('plainWeave',1.6,{color:0xb4b8ae});
+  MATS.cityOak=std('veneer',2.2,{color:0xbb946f,normalScale:.19});
+  MATS.cityWarm=new THREE.MeshStandardMaterial({color:0xdfcba9,emissive:0xfadaaf,emissiveIntensity:.65});
+  MATS.cityLeaf=std('canopy',1.8,{color:0x80ac6b});
+  MATS.cityBark=std('veneer',1.8,{color:0x785747});
+  // Diffuse bounce from the recessed lamps. Modulate by the original texture
+  // so the wood grain and grout remain visible, without a light per apartment.
+  for(const [m,tint,gain] of [[MATS.cityTile,0xffebcf,.15],[MATS.cityPlaster,0xffdfaf,.14],
+    [MATS.cityLinen,0xcbd5d0,.13],[MATS.cityOak,0xcaa377,.14]]){
+    m.emissiveMap=m.map;m.emissive.setHex(tint);m.emissiveIntensity=gain;
+  }
+  MATS.cityPaving=std('cityDeck',3.6,{color:0xa9b5ba,normalScale:.35});
+  MATS.cityPaving.emissiveMap=MATS.cityPaving.map;
+  MATS.cityPaving.emissive.setHex(0xa9c5cf);MATS.cityPaving.emissiveIntensity=.13;
   MATS.tiles = std('tiles', 2, { color: 0xd8cfc0 });
   const mk = (c) => std('metal', 2.5, { color: c, metalness: 0.39, roughness: 0.9 });
   MATS.metal = mk(0xb8bcc0);
@@ -233,3 +272,17 @@ export function tuneMaterials(q,limit) {
     m.polygonOffset=true; m.polygonOffsetFactor=-1; m.polygonOffsetUnits=-1;
   }
 }
+
+// The first map and Neon can coexist in memory. Remap the render surfaces only;
+// collision/penetration tags, weather and other maps keep their own identities.
+const finishes={rubber:'cityTire',burnt:'cityChar',yellowPaint:'cityMark',lamp:'cityLamp',
+  containerRed:'cityCargoRed',containerBlue:'cityCargoBlue',containerGreen:'cityCargoGreen',
+  containerOrange:'cityCargoOrange',containerGray:'cityCargoGray',containerYellow:'cityCargoYellow',
+  clothRed:'cityFabricRed',clothBlue:'cityFabricBlue',clothGreen:'cityFabricGreen',clothYellow:'cityFabricYellow',
+  tarp:'cityLinen',palm:'cityLeaf',pine:'cityLeaf',brick:'cityPlaster',brickDark:'cityPlaster',plaster:'cityPlaster',
+  plasterBlue:'cityPlaster',plasterWhite:'cityPlaster',plasterRed:'cityPlaster',
+  concrete:'cityPlaster',concreteDark:'cityChampagne',tiles:'cityTile',sidewalk:'cityPaving',
+  wood:'cityOak',crate:'citySlate',metalRoof:'citySlate',metal:'cityAlloy',
+  darkMetal:'cityFrame',steel:'cityAlloy',grass:'cityLeaf',leaves:'cityLeaf',trunk:'cityBark',
+  glass:'cityGlass',windowDark:'cityFrit',rust:'cityFrame',sandbag:'cityLinen',asphalt:'cityRoad'};
+export function citySurface(name){return finishes[name]||name;}

@@ -46,16 +46,19 @@ function cable(w, path, rise, speed, vertical=false) {
     bead.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),curve.getTangentAt(u));
   }
 }
-export function zip(w,x1,z1,x2,z2,y,{end=y,bend=0,bow=0,speed=18}={}) {
+export function zip(w,x1,z1,x2,z2,y,{end=y,bend=0,bow=0,speed=18,cruise=false}={}) {
   const dx=x2-x1,dz=z2-z1, span=Math.hypot(dx,dz);
   const steps=Math.max(18,Math.ceil(span/1.9)), path=[];
   for(let i=0;i<=steps;i++) {
     const t=i/steps, arc=4*t*(1-t);
     // Keep a clear run-out above each roof before descending.
-    const u=THREE.MathUtils.smoothstep(t,.08,.92);
-    path.push(new THREE.Vector3(x1+dx*t-dz/span*bend*arc,y+(end-y)*u+bow*arc,z1+dz*t+dx/span*bend*arc));
+    const approach=cruise?Math.min(.38,12/span):.08;
+    const u=THREE.MathUtils.smoothstep(t,approach,1-approach);
+    const lift=cruise?THREE.MathUtils.smoothstep(Math.min(t,1-t)*span,0,5.2):arc;
+    path.push(new THREE.Vector3(x1+dx*t-dz/span*bend*arc,y+(end-y)*u+bow*lift,z1+dz*t+dx/span*bend*arc));
   }
   cable(w,path,path,speed);
+  if(cruise)w.links.at(-1).cruise=true;
   for (const [p,q] of [[path[0],path[1]],[path[steps],path[steps-1]]]) {
     const angle=-Math.atan2(q.z-p.z,q.x-p.x), opt={collide:false,rotY:angle};
     for(const s of [-1,1]) {

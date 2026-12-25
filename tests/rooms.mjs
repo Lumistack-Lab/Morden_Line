@@ -46,14 +46,36 @@ let browser,relay;try {
   await page.waitForFunction(()=>game.net.cid>0);return page;
  }
  const host=await make('Alpha'),guest=await make('Bravo');
- const id=await host.evaluate(async()=>{const room=new Promise(resolve=>game.net.on('lobby',r=>resolve(r.id)));game.net.create('Private check',{mode:'ffa',map:'yard',timeLimit:789,ai:1,diff:1});return room;});
+ const id=await host.evaluate(async map=>{const room=new Promise(resolve=>game.net.on('lobby',r=>resolve(r.id)));game.net.create('Private check',{mode:'ffa',map,timeLimit:789,ai:1,diff:1});return room;},process.env.MF_ROOM_MAP||'yard');
  await guest.locator(`.netroom[data-id="${id}"] button`).click({timeout:10000});await host.waitForFunction(()=>game.net.room?.players.length===2);
  await host.evaluate(async()=>{const {buildNetCfg}=await import('./js/netmatch.js');const cfg=buildNetCfg(game.net.room,game.net.room.cfg);game.net.start(cfg);await game.startGame('net',cfg);});
  await guest.waitForFunction(()=>game.state==='play');
  const duo=[host,guest];
+ if(process.env.MF_ROOM_MAP==='neon')for(const peer of duo){
+   const state=await peer.evaluate(()=>[game.world.def.id,game.world.towers.length,game.mode.stations.items.length]);
+   assert.deepEqual(state,['neon',139,0]);console.log('room layout',state);
+ }
  for(const page of duo)await page.evaluate(()=>{const g=game;g.paused=false;g.menu.hide();g.ticks=0;g.signals=0;g.net.on('p',()=>g.signals++);
   if(g.net.isHost){const b=g.mode.aiBots[0].bot,run=b.update.bind(b);b.update=dt=>{g.ticks++;run(dt);};}
  });
+ if(process.env.MF_ROOM_MAP==='neon'){
+   const result=await host.evaluate(async()=>{
+     const g=game,p=g.player,lift=g.world.elevators[0];
+     const {startRide,advanceRide,nearLink}=await import('./js/traversal.js');
+     const pos=p.pos.clone();p.pos.copy(lift.stops[0]);startRide(p,nearLink(g.world,p.pos));
+     for(let i=0;i<150;i++)advanceRide(p,1/60,{});
+     g.mode.sendState();return {y:lift.car.position.y,pos:pos.toArray()};
+   });
+   assert.ok(result.y>20);
+   await guest.waitForFunction(y=>Math.abs(game.world.elevators[0].car.position.y-y)<.1,result.y,{timeout:4500});
+   const floor=await host.evaluate(async xyz=>{
+     const g=game,p=g.player,{advanceRide}=await import('./js/traversal.js');
+     for(let i=0;i<300&&p.ride;i++)advanceRide(p,1/60,{interactPressed:true});
+     const y=p.pos.y;p.pos.set(...xyz);g.mode.sendState();return y;
+   },result.pos);
+   await guest.waitForFunction(y=>Math.abs(game.world.elevators[0].car.position.y-y)<.1,floor,{timeout:4500});
+   console.log('shared lift',result.y,floor);
+ }
  for(const pausedPage of duo){
   const result=await Promise.all(duo.map(page=>page.evaluate(paused=>{
     const g=game;g.paused=false;g.menu.hide();if(paused)g.pause(true);
@@ -76,17 +98,29 @@ let browser,relay;try {
    game.callLimit=id=>game.mode.useStreak(game.mode.streakDefs.findIndex(d=>d.id===id),game.player.pos.clone().set(20,0,20));
  });
  for(const [kind,limit,price] of [['uav',3,600],['comet',2,5000],['wp',3,1800]]){
-   const spent=async()=> (await Promise.all(duo.map(p=>p.evaluate(()=>game.mode.spent)))).reduce((a,b)=>a+b);
-   const before=await spent();
+   const wallet=()=>Promise.all(duo.map(p=>p.evaluate(id=>({
+     spent:game.mode.spent,uses:game.mode.supportUses[id]||0
+   }),kind)));
+   const before=await wallet();
+   assert.deepEqual(before.map(s=>s.uses),[0,0]);
    assert.equal(await guest.evaluate(k=>game.callLimit(k),kind),true);
    await guest.waitForFunction(()=>!game.mode.supportRequest,null,{timeout:5000});
-   assert.equal(await spent(),before+price);
+   assert.deepEqual(await wallet(),[before[0],{uses:1,spent:before[1].spent+price}]);
    for(let i=1;i<limit-1;i++)assert.ok(await host.evaluate(k=>game.callLimit(k),kind));
    await Promise.all(duo.map(p=>p.evaluate(k=>game.callLimit(k),kind)));
    for(const p of duo)await p.waitForFunction(k=>!game.mode.supportRequest&&game.mode.supportFull(k),kind,{timeout:5000});
-   assert.equal(await spent(),before+limit*price);
+   const after=await wallet();
+   assert.equal(after[0].uses+after[1].uses,limit);
+   // Since 1.8.2 the cap is shared but each pilot pays their own +25% ladder.
+   // Either peer may win the race, so check each debit against its own successes.
+   for(const [i,{spent,uses}] of after.entries()){
+     let cost=0;
+     for(let use=0;use<uses;use++)cost+=price*(1+use*.25);
+     assert.equal(spent-before[i].spent,cost,kind+' peer '+i);
+   }
    for(const p of duo)assert.equal(await p.evaluate(k=>game.callLimit(k),kind),false);
-   console.log(kind,'shared cap',limit,'cost',await spent()-before);
+   assert.deepEqual(await wallet(),after,'rejected support was charged');
+   console.log(kind,'shared cap',limit,'wallets',after);
  }
  // Host browser leaves but the relay stays online: the survivor must simulate FFA bots.
  await guest.waitForFunction(()=>game.mode.players.has(game.mode.botCfg[0].c));

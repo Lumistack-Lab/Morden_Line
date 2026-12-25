@@ -21,6 +21,10 @@ export function drum(world,x,z,y0,y1,r,material) {
 export function intersects(f,x,z,r) {
   if (!f) return true;
   x-=f.cx; z-=f.cz;
+  if(f.shear){
+    const u=f.along?z:x,v=(f.along?x:z)-f.shear*u;
+    return Math.abs(u)<=f.x1+r && Math.abs(v)<=f.z1+r*f.norm;
+  }
   if (f.r) return x*x+z*z <= (f.r+r)**2;
   const dx=Math.max(0,Math.abs(x*f.c-z*f.s)-f.x1);
   const dz=Math.max(0,Math.abs(x*f.s+z*f.c)-f.z1);
@@ -33,6 +37,10 @@ export function rayCover(ox,oy,oz,dx,dy,dz,b,limit) {
   if (t<0 || !b.frame) return t;
   const f=b.frame;
   ox-=f.cx; oz-=f.cz;
+  if(f.shear){
+    const u=f.along?oz:ox,du=f.along?dz:dx;
+    return rayAABB(u,oy,(f.along?ox:oz)-u*f.shear,du,dy,(f.along?dx:dz)-du*f.shear,f,limit);
+  }
   if (!f.r) return rayAABB(ox*f.c-oz*f.s,oy,ox*f.s+oz*f.c,
     dx*f.c-dz*f.s,dy,dx*f.s+dz*f.c,f,limit);
   // t is already clipped to the slab in Y. It may land on a cap or inside the body.
@@ -54,6 +62,11 @@ export function coverNormal(b,p,n) {
     return n.set(0,0,Math.abs(p.z-b.z0)<e ? -1 : 1);
   }
   const x=p.x-f.cx,z=p.z-f.cz;
+  if(f.shear){
+    const u=f.along?z:x,v=(f.along?x:z)-f.shear*u;
+    if(Math.abs(Math.abs(u)-f.x1)<e)return n.set(+!f.along,0,+f.along).multiplyScalar(Math.sign(u));
+    return n.set(f.along?1:-f.shear,0,f.along?-f.shear:1).normalize().multiplyScalar(Math.sign(v));
+  }
   if (f.r) return n.set(x,0,z).normalize();
   const u=x*f.c-z*f.s,v=x*f.s+z*f.c;
   if (Math.abs(Math.abs(u)-f.x1)<e) return n.set(f.c,0,-f.s).multiplyScalar(Math.sign(u));
@@ -63,7 +76,14 @@ export function coverNormal(b,p,n) {
 export function resolveCover(f,p,velocity,r) {
   const x=p.x-f.cx,z=p.z-f.cz;
   let nx,nz,depth;
-  if (f.r) {
+  if(f.shear){
+    const u=f.along?z:x,v=(f.along?x:z)-f.shear*u;
+    const a=f.x1+r-Math.abs(u),b=r+(f.z1-Math.abs(v))/f.norm;
+    depth=Math.min(a,b);if(depth<=0)return;
+    const du=a<b?Math.sign(u)||1:-f.shear*(Math.sign(v)||1)/f.norm;
+    const dv=a<b?0:(Math.sign(v)||1)/f.norm;
+    nx=f.along?dv:du;nz=f.along?du:dv;
+  }else if (f.r) {
     const d=Math.sqrt(x*x+z*z);
     if (d>=r+f.r) return;
     nx=d ? x/d : 1; nz=d ? z/d : 0; depth=r+f.r-d;

@@ -1,3 +1,4 @@
+import {releaseSuit} from './costume.js';
 import {hitActor,turnSlide} from './actorMotion.js';
 import {armorFactor,hideDevice} from './devices.js';
 import {carryFactor} from './field.js';
@@ -13,7 +14,7 @@ import { buildBlade } from './blade.js';
 
 // 滑铲结束后到下一次可滑铲的最短间隔（秒）；滑铲本身持续 SLIDE_DURATION 秒。
 export const SLIDE_DURATION = 0.82;
-export const SLIDE_INTERVAL = 1.2;
+export const SLIDE_INTERVAL = 0;
 const TP_DISTANCE = 3.2, TP_SHOULDER = 0.55;
 const _tpPivot = new THREE.Vector3(), _tpBack = new THREE.Vector3();
 
@@ -44,7 +45,7 @@ export class Player {
     this.lastAttacker = null;
     this.interactHold = 0;
     this.vault = null;
-    this.chute = null;     // 降落伞（从高处下落自动展开）
+    this.chute = null;     // 降落伞（高空主动开收）
     this.radius = 0.35;
   }
   hasPerk(id) { return this.perks.has(id); }
@@ -53,7 +54,7 @@ export class Player {
     this.perks = new Set(loadout.perks || []);
     const list = [loadout.primary];
     if (loadout.secondary) list.push(loadout.secondary);
-    this.ws.setLoadout(list);if(loadout.blade)this.ws.setBlade(loadout.blade);
+    this.ws.setLoadout(list,loadout.gear);if(loadout.blade)this.ws.setBlade(loadout.blade);
     const L = LETHALS.find(l => l.id === loadout.lethal), T = TACTICALS.find(t => t.id === loadout.tactical);
     // 投掷物：基础数量 + 配装加成 + 技能加成（军需官 +1 致命，战术投掷 +2 战术）
     const extraLethal = (loadout.extraLethal || 0) + (this.hasPerk('quartermaster') ? 1 : 0);
@@ -113,7 +114,7 @@ export class Player {
     if (!ws || !w) return '';
     const gear = (this.loadout && this.loadout.gear) || {};
     const style = this.game?.playerSleeve === 'fab_snowA' ? 'snowA' : 'ally';
-    return [style, gear.helmet || '', gear.vest || '', w.id, JSON.stringify(w.att || {}), w.camo || 'none', ws.skinId || ''].join('|');
+    return [style, gear.helmet || '', gear.vest || '',gear.model,gear.tint,w.id, JSON.stringify(w.att || {}), w.camo || 'none', ws.skinId || ''].join('|');
   }
   ensureAvatar() {
     if (!this.alive || this.mounted) return null;
@@ -142,7 +143,7 @@ export class Player {
   }
   disposeAvatar() {
     if (this.avatarBlade) { this.avatarBlade.userData.dispose?.(); this.avatarBlade = null; }
-    if (this.avatar) { this.avatar.root.removeFromParent(); this.avatar = null; }
+    if (this.avatar) { this.avatar.root.removeFromParent();releaseSuit(this.avatar); this.avatar = null; }
     this._avatarKey = ''; this._avatarAnim = null;
   }
   dispose() { this.disposeAvatar(); }
@@ -220,6 +221,12 @@ export class Player {
     return false;
   }
   shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); this.shakeT = 0.6; }
+  chuteInput(world,pressed) {
+    if (!pressed || this.onGround) return;
+    if (this.chute) { this.stowChute(); return; }
+    const below=world.groundHeight(this.pos.x,this.pos.z,this.pos.y+.05,this.radius,.1);
+    if (this.pos.y-below>4.5) this.deployChute();
+  }
   deployChute() {
     if (this.chute) return;
     const game = this.game;
@@ -259,14 +266,16 @@ export class Player {
   }
   // 翻越窗洞：从窗外直接跨进屋内（近窗按跳跃触发）
   tryVault() {
-    if (this.vault || !this.onGround) return false;
-    const w = this.game.world.findVaultWindow(this.pos, this.yaw);
+    const gliding = !this.onGround && !!this.chute;
+    if (this.vault || this.ride || (!this.onGround && !gliding)) return false;
+    const w = this.game.world.findVaultWindow(this.pos, this.yaw, gliding);
     if (!w) return false;
+    if (gliding) this.stowChute();
     this.vault = {
-      t: 0, dur: 0.42,
+      t: 0, dur: 0.42, air: w.air,
       from: this.pos.clone(),
       to: new THREE.Vector3(w.x, w.y, w.z),
-      arc: Math.max(0.35, w.sill - this.pos.y + 0.25),
+      arc: Math.max(0.35, w.sill - (this.pos.y + w.y) * .5 + 0.25),
     };
     this.vel.set(0, 0, 0);
     this.sprinting = false; this.sliding = false; this.crouching = false;
@@ -293,7 +302,7 @@ export class Player {
       this.vault = null;
       this.onGround = !v.air;
       if (v.air) {
-        // 从高楼窗翻出：带一点向外的初速，随后自由落体，落地前自动开伞
+        // 从高楼窗翻出：带一点向外的初速，随后自由落体，空格手动开伞
         const dx = v.to.x - v.from.x, dz = v.to.z - v.from.z;
         const l = Math.hypot(dx, dz) || 1;
         this.vel.set(dx / l * 1.6, -1.2, dz / l * 1.6);
@@ -320,13 +329,18 @@ export class Player {
     this.yaw -= input.mdx * sens;
     this.pitch -= input.mdy * sens * (game.settings.invertY ? -1 : 1);
     this.pitch = clamp(this.pitch, -1.5, 1.5);
-    if (this.vault) { this.updateVault(dt); return; }
+    if (this.vault || (this.chute && input.jumpPressed && this.tryVault())) {
+      this.updateVault(dt); return;
+    }
     this.ladderLock=Math.max(0,(this.ladderLock||0)-dt);
-    const link = !this.ride && this.onGround && nearLink(world,this.pos);
+    const link = !this.ride && this.onGround ? nearLink(world,this.pos) : null;
     const grab = catchLadder(world,this,input);
     const stations = game.mode?.stations;
     const nearby = !this.mounted && !this.ride && !this.chute && this.onGround && stations?.near(this.pos);
-    this.travelHint=link ? (link.link.vertical ? (link.reverse?'快速下降':'快速上升') : '搭乘滑索') : '';
+    if(link?.link.type==='elevator'&&link.index>0&&input.shift)link.reverse=true;
+    if(link?.relay)link.reverse=!!input.shift;
+    this.travelHint=link?.relay?'中继上索 · Shift + F 反向':link?.link.type==='elevator'?(link.reverse?'乘电梯下行':'乘电梯上行 · Shift + F 下行'):link ? (link.link.vertical ? (link.reverse?'快速下降':'快速上升') : '搭乘滑索') : '';
+    if(link?.link.type==='elevator')this.travelHint=(link.index===link.link.lift.stops.length-1?'RF':(link.index+1)+'F')+' · '+this.travelHint;
     if (this.mounted) {
       const s = this.mounted;
       if (input.interactPressed || input.jumpPressed) {
@@ -360,7 +374,7 @@ export class Player {
     if (this.ride) {
       const zip=this.ride.type==='zip';
       advanceRide(this,dt,input);
-      this.travelHint=this.ride ? (zip?'滑行中':'攀爬中') : '';
+      this.travelHint=this.ride ? (zip?'滑行中':this.ride.type==='elevator'?'电梯运行中':'攀爬中') : '';
       this.stunT=Math.max(0,(this.stunT||0)-dt);
       this.updateAvatar(dt);
       this.updateSupplies(dt);
@@ -384,12 +398,13 @@ export class Player {
     const fx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const fz = (input.fwd ? 1 : 0) - (input.back ? 1 : 0);
     this.sprintLock = (this.sprintLock || 0) - dt;
-    const wantSprint = !this.prone && input.sprint && fz > 0 && this.sprintLock <= 0 && ws.adsT < 0.3 && !this.sliding && !input.fire && !input.ads;
+    const sprintIntent = !this.prone && input.sprint && fz > 0 && this.sprintLock <= 0 && ws.adsT < 0.3 && !input.fire && !input.ads;
+    const wantSprint = sprintIntent && !this.sliding;
     const lowRoof = (this.crouching || this.crouchT > .1) && world.ceilingHeight(this.pos.x,this.pos.z,this.pos.y,this.radius) < this.pos.y + 1.85;
-    // Buffer a single tap through acceleration, landing or the last part of cooldown.
-    this.slideBuffer = wantSprint && !lowRoof ? (input.crouchPressed ? .22 : Math.max(0,(this.slideBuffer || 0)-dt)) : 0;
+    // Carry one tap through acceleration, landing or the end of a slide; never restart mid-slide.
+    this.slideBuffer = sprintIntent && !lowRoof ? (input.crouchPressed ? .22 : Math.max(0,(this.slideBuffer || 0)-dt)) : 0;
     if (input.crouchPressed && !wantSprint && !this.sliding) this.crouching = !this.crouching;
-    if (this.slideBuffer > 0 && this.onGround && !this.slideCooldown && Math.hypot(this.vel.x,this.vel.z) >= 1.8) {
+    if (!this.sliding && this.slideBuffer > 0 && this.onGround && !this.slideCooldown && Math.hypot(this.vel.x,this.vel.z) >= 1.8) {
       this.slideBuffer = 0;
       this.slideYaw = previousYaw; this.slideTurn = 0;
       this.sliding = true; this.slideT = SLIDE_DURATION; this.crouching = true; this.sprinting = false;
@@ -431,28 +446,24 @@ export class Player {
       const k = 1 - Math.exp(-14 * dt);
       this.vel.x += (wx * speed - this.vel.x) * k;
       this.vel.z += (wz * speed - this.vel.z) * k;
-    } else {
+    } else if (!this.chute) {
       const k = 1 - Math.exp(-2 * dt);
       this.vel.x += (wx * speed - this.vel.x) * k;
       this.vel.z += (wz * speed - this.vel.z) * k;
     }
+    this.chuteInput(world,input.jumpPressed);
     if (input.jumpPressed && this.onGround) {
       if (this.prone) this.crouching = true;
       else if (this.crouching) this.crouching = false;
       else if (this.tryVault()) { /* 翻窗：位置由 updateVault 接管 */ }
       else { this.vel.y = 5.6; this.onGround = false; this.sliding = false; }
     }
-    this.vel.y -= 18 * dt;
-    // 降落伞：离地 4.5m 以上、正在明显下坠时自动展开；开伞后缓降并可小幅操控
-    if (!this.onGround && !this.chute && this.vel.y < -5) {
-      const below = world.groundHeight(this.pos.x, this.pos.z, this.pos.y + 0.05, this.radius, 0.1);
-      if (this.pos.y - below > 4.5) this.deployChute();
-    }
+    // 开伞后按目标速度阻尼，不再叠加自由落体重力或跑步加速。
+    if (!this.chute) this.vel.y -= 18 * dt;
     if (this.chute) {
-      this.vel.y = damp(this.vel.y, -4.2, 5, dt);
-      const k2 = 1 - Math.exp(-2.5 * dt);
-      this.vel.x += (wx * 6.5 - this.vel.x) * k2;
-      this.vel.z += (wz * 6.5 - this.vel.z) * k2;
+      this.vel.y = damp(this.vel.y, -3.1, 5, dt);
+      this.vel.x = damp(this.vel.x, wx * 4.25, 4.5, dt);
+      this.vel.z = damp(this.vel.z, wz * 4.25, 4.5, dt);
       this.sprinting = false;
       this.updateChute();
     }
@@ -524,7 +535,7 @@ export class Player {
     if (input.slot1) ws.switchTo(0);
     if (input.slot2) ws.switchTo(1);
     if (input.blade) ws.drawBlade();
-    if (input.meleePressed) ws.melee();
+    else if (input.meleePressed) ws.melee();
     if (input.throwSlot) {
       const previous = ws.grenade?.kind;
       ws.cancelThrow();
@@ -542,7 +553,7 @@ export class Player {
   updateCamera(dt) {
     const cam = this.game.camera, ws = this.ws;
     const eyeT = this.pos.y + this.curEye() - (this.sliding ? 0.25 : 0);
-    this.eyeSmooth = damp(this.eyeSmooth, eyeT, 18, dt);
+    this.eyeSmooth = this.ride?.type==='elevator' ? eyeT : damp(this.eyeSmooth, eyeT, 18, dt);
     if (Math.abs(this.eyeSmooth - eyeT) > 1) this.eyeSmooth = eyeT;
     this.landDip = damp(this.landDip, 0, 8, dt);
     this.punchV = damp(this.punchV, 0, 10, dt);
@@ -573,6 +584,16 @@ export class Player {
       _tpPivot.set(this.pos.x + rx * TP_SHOULDER, this.pos.y + pivotY, this.pos.z + rz * TP_SHOULDER);
       _tpBack.set(-fx, -fy, -fz);
       let dist = TP_DISTANCE;
+      if (this.ride?.type==='elevator') {
+        // The moving cabin isn't in the static ray index. Keep the shoulder
+        // camera inside its ceiling, glass and floor while looking up or down.
+        const car=this.ride.link.lift.car.position;
+        if(Math.abs(this.pos.z-car.z)<.98){
+          _tpPivot.x=this.pos.x;_tpPivot.z=this.pos.z;
+          dist=Math.min(dist,.94);
+          if(_tpBack.y>0)dist=Math.min(dist,(car.y+2.26-_tpPivot.y)/_tpBack.y);
+        }
+      }
       const world = this.game.world;
       if (world?.raycast) {
         const hit = world.raycast(_tpPivot, _tpBack, dist + 0.25);

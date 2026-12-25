@@ -270,7 +270,7 @@ export const DEFAULT_STREAKS = ['uav', 'cluster', 'heli'];
 export const MP_MAPS = [
   { id: 'dune', name: '边狱小镇', desc: '推荐 8 人 · 多层巷道、矮墙与室内短距交锋', style: '沙漠 · 白昼', grad: 'linear-gradient(135deg,#d9a55b,#7a4f25)' },
   { id: 'frost', name: '寒霜炼厂', desc: '压缩机车间、蒸馏塔群与跨场检修桥', style: '雪地 · 阴天', grad: 'linear-gradient(135deg,#c9d6e3,#4f6275)' },
-  { id: 'neon', name: '霓虹都市', desc: '环城夜市、换乘广场、五座天桥与屋顶索网', style: '都市 · 雨夜', grad: 'linear-gradient(135deg,#ff3fa4,#1b1f5e)' },
+  { id: 'neon', name: '霓虹都市', desc: '老城巷、新幢与主城区 · 异层连廊、屋顶索网和金融广场', style: '都市 · 雨夜', grad: 'linear-gradient(135deg,#ff3fa4,#1b1f5e)' },
   { id: 'yard', name: '集装箱', desc: '推荐 4–5 人 · 交错堆场、七处穿箱通路和三座高架栈桥', style: '港口 · 黄昏', grad: 'linear-gradient(135deg,#ff9a3c,#5a2a3a)' },
   { id: 'airfield', name: '边境机场', desc: '推荐 10 人以上 · 长跑道、哨塔、贯通机库与滑索', style: '戈壁 · 黎明', grad: 'linear-gradient(135deg,#f3c58d,#4a3a32)' },
 ];

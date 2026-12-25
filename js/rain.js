@@ -15,8 +15,9 @@ export function poolAt(x,z){
  return T.MathUtils.smoothstep(f,.49,.625);
 }
 // Top face UV is (x,-z)/5 + halfWidth/5. SSR uses the same linear mask.
-export function wetMap(width){
- const n=1024,span=168,bytes=new Uint8Array(n*n*4);
+export function wetMap(width,span=168){
+ // Retain the original texel density over traversable ground, not the distant apron.
+ const n=Math.min(4,Math.ceil(span/84))*512,bytes=new Uint8Array(n*n*4);
  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
   const p=poolAt(((i+.5)/n-.5)*span,(.5-(j+.5)/n)*span),k=(j*n+i)*4;
   bytes[k]=Math.round(255*p);bytes[k+1]=Math.round(186-149*p);bytes[k+3]=255;
@@ -41,6 +42,17 @@ export function rain(scene,world,tier){
  const all=[obj,rings,jets,runoff,drips];for(const a of all){a.frustumCulled=false;scene.add(a);}
  const hits=Array.from({length:288},()=>({age:2,wet:0})),m=new T.Matrix4(),color=new T.Color();
  const pipes=(world.drains||[]).map(d=>({...d,phase:rng(),period:.94+rng()*.91}));
+ // Cache the exposed surface in half-metre cells, not one tower query per streak per frame.
+ const span=Math.ceil((world.half||80)+30)*2,side=span*2;
+ const roofs=new Float32Array(side*side).fill(-1),progress=new Float32Array(3900);
+ function roof(x,z){
+  if(!world.def)return world.groundHeight(x,z,150,.025,0);
+  const u=Math.floor(x*2)+span,v=Math.floor(z*2)+span;
+  if(u<0||v<0||u>=side||v>=side)return 0;
+  const k=u+v*side;
+  if(roofs[k]<0)roofs[k]=world.groundHeight((u-span+.5)*.5,(v-span+.5)*.5,150,.025,0);
+  return roofs[k];
+ }
  let cursor=0,action=0,clock=0,lastX,lastZ,vx=0,vz=0;
  function budget(id){tier=id;[N,cap]=tiers[id];geo.setDrawRange(0,N*2);}
  budget(tier);
@@ -49,7 +61,7 @@ export function rain(scene,world,tier){
   h.x=x;h.z=z;h.y=y+.012;h.age=0;h.wet=wet;h.type=type;h.angle=angle;h.seed=rng();
  }
  function splash(p,kind,yaw=0){
-  if(Math.abs(p.y)>.025||world.groundHeight(p.x,p.z,100,.025,0)>.025)return false;
+  if(Math.abs(p.y)>.025||world.groundHeight(p.x,p.z,150,.025,0)>.025)return false;
   const wet=poolAt(p.x,p.z);if(wet<.18)return false;
   contact(p.x,0,p.z,wet,kind==='bullet'?3:2,yaw);return true;
  }
@@ -68,7 +80,7 @@ export function rain(scene,world,tier){
    for(let j=0;j<2;j++){
     const age=(t%1+j)*period;
     if(age>=fall){
-     if(age-dt<fall){const h=world.groundHeight(X,Z,100,.025,0);if(h<.2)contact(X,h,Z,.68,1);}
+     if(age-dt<fall){const h=world.groundHeight(X,Z,150,.025,0);if(h<.2)contact(X,h,Z,.68,1);}
      continue;
     }
     if(drips.count>=240)break;
@@ -82,7 +94,7 @@ export function rain(scene,world,tier){
   const r=i%3===0?10:27;
   const j=i*6,exposure=.024+.009*(i%7)/6;
   dropR[i]=r;dropE[i]=exposure;
-  pos[j]=(rng()*2-1)*r;pos[j+1]=rng()*25;pos[j+2]=(rng()*2-1)*r;
+  pos[j]=(rng()*2-1)*r;pos[j+1]=progress[i]=rng()*25;pos[j+2]=(rng()*2-1)*r;
   // Paused frames may draw the expanded range before the first simulation tick.
   pos[j+3]=pos[j]+.65*exposure;pos[j+4]=pos[j+1]-22*exposure;pos[j+5]=pos[j+2];
  }
@@ -93,23 +105,22 @@ export function rain(scene,world,tier){
   let dx=c.x-(lastX??c.x),dz=c.z-(lastZ??c.z);lastX=c.x;lastZ=c.z;
   if(Math.hypot(dx,dz)>Math.max(2,dt*32)){dx=dz=vx=vz=0;for(const hit of hits)hit.age=1;}
   const s=1-Math.exp(-dt*16);vx+=s*(T.MathUtils.clamp(dx/dt,-16,16)-vx);vz+=s*(T.MathUtils.clamp(dz/dt,-16,16)-vz);
-  obj.position.set(c.x,0,c.z);streams(c,dt);
+  const base=Math.max(0,c.y-8);
+  obj.position.set(c.x,base,c.z);streams(c,dt);
   for(let i=0;i<N;i++){
    const j=i*6,r=dropR[i],exposure=dropE[i];
-   let x=pos[j]+dt*.65-dx,z=pos[j+2]-dz,y=pos[j+1]-22*exposure-dt*22;
+   let x=pos[j]+dt*.65-dx,z=pos[j+2]-dz,y=progress[i]-22*exposure-dt*22;
    if(x>r)x-=2*r;else if(x<-r)x+=2*r;
    if(z>r)z-=2*r;else if(z<-r)z+=2*r;
-   if(y<=0){
-    if(x*x+z*z<100){
-     const X=c.x+x+(.65-vx)*exposure,Z=c.z+z-vz*exposure,h=world.groundHeight(X,Z,100,.025,0);
-     if(h<.2){
-      contact(X,h,Z,h<.01?poolAt(X,Z):0,0);
-     }
-    }
-    y+=25;x=(rng()*2-1)*r;z=(rng()*2-1)*r;
+   const X=c.x+x+(.65-vx)*exposure,Z=c.z+z-vz*exposure,h=roof(X,Z);
+   if(y+base<=h && y+base+dt*22>h && Math.abs(h-c.y)<5 && x*x+z*z<100){
+    contact(X,h,Z,h<.01?poolAt(X,Z):0,0);
    }
-   pos[j]=x;pos[j+1]=y+22*exposure;pos[j+2]=z;
-   pos[j+3]=x+(.65-vx)*exposure;pos[j+4]=y;pos[j+5]=z-vz*exposure;
+   if(y<=0){y+=25;x=(rng()*2-1)*r;z=(rng()*2-1)*r;}
+   progress[i]=y+22*exposure;
+   const covered=y+base<=(y>25-dt*22?roof(c.x+x,c.z+z):h);
+   pos[j]=x;pos[j+1]=progress[i];pos[j+2]=z;
+   pos[j+3]=covered?x:x+(.65-vx)*exposure;pos[j+4]=covered?progress[i]:y;pos[j+5]=covered?z:z-vz*exposure;
   }
   const pa=geo.attributes.position;pa.clearUpdateRanges();pa.addUpdateRange(0,N*6);pa.needsUpdate=true;
   rings.count=jets.count=0;

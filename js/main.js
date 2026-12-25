@@ -1,3 +1,4 @@
+import {modelId,tintOf} from './operators.js';
 import {beginTape,finishTape} from './replay.js';
 import {armCapture,recordFrame} from './record.js';
 import {store} from './storage.js';
@@ -84,6 +85,8 @@ function sanitizeProfile(p) {
     // 装备、头盔、防弹衣
     c.lethal = has(LETHALS, c.lethal) ? c.lethal : d.lethal;
     c.tactical = has(TACTICALS, c.tactical) ? c.tactical : d.tactical;
+    if(c.model!==undefined)c.model=modelId(c.model,p.secretSuits===true);
+    if(!tintOf(c.tint))delete c.tint;
     c.helmet = has(HELMETS, c.helmet) ? c.helmet : 'standard';
     c.vest = has(VESTS, c.vest) ? c.vest : 'standard';
     return c;
@@ -459,6 +462,7 @@ class Game {
         return;
       }
       if (menuAction(e.code, e)) return;
+      if(!e.repeat && e.code!=='Escape' && !this.dead && this.state==='play' && document.pointerLockElement!==cv)this.lock();
       if (e.code === 'Tab') e.preventDefault();
       if (e.code === 'Escape' && this.tacOpen) { e.preventDefault(); this.closeTacMap(); return; }
       if (this.tacOpen) return;
@@ -485,7 +489,12 @@ class Game {
     // 表现为视角"闪现"。这里丢弃锁定后最初的事件，并剔除相对近期平均值异常巨大的单次跳变。
     const MF = this.mouseFilter = { since: 0, avg: 0, strikes: 0, lastT: 0 };
     window.addEventListener('mousemove', e => {
-      if (document.pointerLockElement !== cv) return;
+      if (document.pointerLockElement !== cv) {
+        if(this.state!=='play'||this.paused||this.dead||this.ending||this.tacOpen||this.menu.overlayOpen||!this.player?.alive)return;
+        if(performance.now()>(this.lookRetry||0)&&navigator.userActivation?.isActive){
+          this.lookRetry=performance.now()+500;this.lock();
+        }
+      }
       const now = performance.now();
       if (now - MF.since < 120) return;                       // 锁定刚生效：丢弃
       const dx = e.movementX || 0, dy = e.movementY || 0;
@@ -505,7 +514,7 @@ class Game {
       if (e.button === 1) e.preventDefault();
       // 地图会释放指针锁；保留左键给地图标点和按钮。
       if ((document.pointerLockElement === cv || (this.tacOpen && e.button !== 0)) && menuAction('Mouse' + e.button, e)) return;
-      if (this.state === 'play' && !this.paused && document.pointerLockElement !== cv && !this.menu.overlayOpen && e.target === cv) { this.lock(); return; }
+      if (this.state === 'play' && !this.paused && document.pointerLockElement !== cv && !this.menu.overlayOpen && e.target === cv && !this.tacOpen) { this.lock(); return; }
       if (document.pointerLockElement === cv) { I.buttons |= (1 << e.button); I.pressed['Mouse' + e.button] = true; }
     });
     window.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
@@ -516,11 +525,9 @@ class Game {
       const locked = document.pointerLockElement === cv;
       if(locked&&(this.menu.overlayOpen||this.paused||this.tacOpen||this.dead)){document.exitPointerLock();return;}
       MF.since = performance.now(); MF.avg = 0; MF.strikes = 0; I.mdx = 0; I.mdy = 0;
-      document.getElementById('clickToPlay').classList.add('hidden');
       if (!locked && this.state === 'play' && !this.paused && !this.dead && !this.menu.overlayOpen && !this.ending) this.pause(true);
       if (!locked) { I.buttons = 0; }
     });
-    document.getElementById('clickToPlay').addEventListener('click', () => this.lock());
     document.getElementById('btnChangeClass').addEventListener('click', () => this.menu.showClassSelect());
   }
   lock() {
@@ -530,10 +537,9 @@ class Game {
     // 优先请求原始输入（unadjustedMovement）：绕过系统鼠标加速，也能避开 Chrome 的位移跳变 bug；
     // 不支持时回退到普通指针锁定
     const cv = this.canvas;
-    const retry=()=>{
-      if (this.state==='play' && !this.paused && !this.ending && !this.menu.overlayOpen && this.player?.alive && document.pointerLockElement!==cv)
-        document.getElementById('clickToPlay').classList.remove('hidden');
-    };
+    // ESC can impose a browser cooldown. Keep relative look live until the
+    // next permitted user gesture grants pointer lock again.
+    const retry=()=>{this.lookRetry=performance.now()+350;};
     const plain = () => { try { const q = cv.requestPointerLock(); if (q && q.catch) q.catch(retry); } catch (e) { retry(); } };
     try {
       const p = cv.requestPointerLock({ unadjustedMovement: true });
@@ -560,15 +566,18 @@ class Game {
     const I = this.input;
     const ws=this.player?.ws;
     const focus=ws?.adjustable && ws.adsT>.15;
-    const quick=this.tapped('melee');
+    // Older profiles may have 3 bound to quick melee with no separate knife slot.
+    const legacyBlade=!this.settings.binds?.blade && this.settings.binds?.melee==='Digit3' && !!I.pressed.Digit3;
+    const blade=this.tapped('blade') || legacyBlade;
+    const quick=!blade && this.tapped('melee');
     const s = {
       zoomStep:focus?(I.wheel?-Math.sign(I.wheel):quick?0:null):null,
       fwd: this.down('fwd'), back: this.down('back'), left: this.down('left'), right: this.down('right'),
-      sprint: this.down('sprint'), deployPressed:!!I.pressed.deploy,jumpPressed: this.tapped('jump'), crouchPressed: this.tapped('crouch'),
+      shift: !!(I.keys.ShiftLeft||I.keys.ShiftRight), sprint: this.down('sprint'), deployPressed:!!I.pressed.deploy,jumpPressed: this.tapped('jump'), crouchPressed: this.tapped('crouch'),
       pronePressed: this.tapped('prone'), throwSlot: this.tapped('throwSlot'),
       fire: this.down('fire'), ads: this.down('ads'),
       reloadPressed: this.tapped('reload'), swapPressed: !focus && I.wheel !== 0 || this.tapped('swap'),
-      slot1:this.tapped('slot1'),slot2:this.tapped('slot2'),blade:this.tapped('blade'),
+      slot1:this.tapped('slot1'),slot2:this.tapped('slot2'),blade,
       meleePressed: !focus && quick,
       lethalPressed: this.tapped('lethal'), lethal: this.down('lethal'),
       tacticalPressed: this.tapped('tactical'), tactical: this.down('tactical'),
@@ -673,7 +682,6 @@ class Game {
       r.compile(this.vmScene, this.vmCamera);
     } finally { r.setRenderTarget(target); }
     this.menu.hide();
-    document.getElementById('clickToPlay').classList.remove('hidden');
     this.lock();
   }
   exitToMenu() {
@@ -835,7 +843,8 @@ class Game {
     this.tacCtx = this.tacCv.getContext('2d');
     this.zoneDial = new ZoneDial(this.tacCv, (x,z,request) => {
       if (!this.tacOpen || request!==this.pendingSupport || !this.player?.alive || this.ending) return;
-      const p=new THREE.Vector3(x,this.world.groundHeight(x,z,100,.25)+.08,z);
+      if(this.world.def.playableAt?.(x,z)===false){this.tacHint('超出战场边界');return;}
+      const p=new THREE.Vector3(x,this.world.groundHeight(x,z,this.world.def.layout?140:100,.25)+.08,z);
       if (this.mode.useStreak(request.index,p)) this.closeTacMap();
       else this.tacHint('落点不可用或积分不足 · 请重新选点');
     });
@@ -927,6 +936,7 @@ class Game {
     const w = this.world;
     const x = u * w.def.size - w.half, z = v * w.def.size - w.half;
     if (this.pendingSupport) return;
+    if(w.def.playableAt?.(x,z)===false){this.tacHint('超出战场边界');return;}
     if (this.tacMode === 'redeploy') { this.pickRedeploy(x, z); return; }
     const y = w.groundHeight(x, z, 2, 0.3);   // 取地面层，不要标到屋顶上
     const pos = new THREE.Vector3(x, y + 0.6, z);
@@ -966,7 +976,12 @@ class Game {
       ctx.moveTo(u,0); ctx.lineTo(u,S); ctx.moveTo(0,u); ctx.lineTo(S,u); ctx.stroke();
       ctx.fillStyle='#c2e3e9'; ctx.fillText(String.fromCharCode(65+i),u+S/16,13);ctx.fillText(i+1,9,u+S/16);
     }
-    for(const l of w.links) if(l.type==='zip') {
+    if(w.districts)for(const l of w.links)if(l.type==='walk'||l.type==='skyStairs'){
+      ctx.strokeStyle=l.type==='skyStairs'?'#ffcb67':'#90bce9';ctx.lineWidth=l.type==='skyStairs'?2.4:1.6;
+      ctx.beginPath();ctx.moveTo(px(l.a.x),pz(l.a.z));ctx.lineTo(px(l.b.x),pz(l.b.z));ctx.stroke();
+    }
+    ctx.lineWidth=1;
+    for(const l of w.ziplines || w.links) if(l.type==='zip') {
       ctx.strokeStyle='#8ce0d2ad';ctx.setLineDash([3,3]);ctx.beginPath();
       for(const v of l.path || [l.a,l.b])ctx.lineTo(px(v.x),pz(v.z));ctx.stroke();
       ctx.setLineDash([]);ctx.fillStyle='#a9f4e4';
@@ -982,6 +997,7 @@ class Game {
       ctx.fillRect(px(x) - tw / 2 - 3, pz(z) - 22, tw + 6, 14);
       ctx.fillStyle = color; ctx.fillText(text, px(x), pz(z) - 11);
     };
+    if(w.districts)for(const d of w.districts)label(d.x,d.z,d.name,d.color);
     if (this.mode && this.mode.flags) for (const f of this.mode.flags) {
       ctx.fillStyle = f.owner === (pl && pl.team) ? '#4fb4ff' : f.owner ? '#ff4a3d' : '#e8e8e8';
       ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center';
@@ -1190,8 +1206,9 @@ class Game {
     if (this.mode)this.mode.update(dt,this.playMode==='spectator'?{mdx:0,mdy:0,streak:-1}:inp);
     if (pl?.alive && pl.travelHint) {
       const up=this.bindLabel('fwd'),down=this.bindLabel('back');
-      const text=pl.ride ? (pl.ride.type==='ladder'?`<b>${up} / ${down}</b>上下 · `:'滑行中 · ')+`<b>${this.bindLabel('jump')}</b>跳离` : `<b>${this.bindLabel('interact')}</b>${pl.travelHint}`;
-      this.hud.prompt(text);
+      const text=pl.ride?.type==='elevator' ? (pl.ride.phase==='call'?'电梯到站中':pl.ride.phase==='exit'?'电梯已到站':pl.ride.stop?'本层停靠':`电梯 · <b>${this.bindLabel('interact')}</b> 本层停靠`) : pl.ride ? (pl.ride.type==='ladder'?`<b>${up} / ${down}</b>上下 · `:'滑行中 · ')+`<b>${this.bindLabel('jump')}</b>跳离` : `<b>${this.bindLabel('interact')}</b>${pl.travelHint}`;
+      const r=pl.ride;
+      this.hud.prompt(r?.type==='elevator'?`<b>${r.floor===r.link.lift.stops.length-1?'RF':(r.floor+1)+'F'}</b> ${r.delta<0?'↓':'↑'} · ${text}`:text);
     }
     if (this.world.storm) {
       const clear = !!(pl?.alive && (this.time < this.mode?.clearUntil || pl.hasPerk('snowSight')));

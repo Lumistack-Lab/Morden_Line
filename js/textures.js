@@ -277,6 +277,52 @@ const GEN = {
     setC(o, col[0] + weave, col[1] + weave, col[2] + weave);
     o.h = .5 + weave * .014 - seam*.05; o.rough = .89 + weave*.01;
   },
+  // 3.3 m module: smooth ceramic rain screen, rebated joints, no weathered plaster.
+  porcelain(x, y, o) {
+    const u = (x*2)%1, v = (y*3)%1;
+    const edge = Math.min(u,1-u,v*.67,(1-v)*.67);
+    const joint = edge < .008, bevel = edge < .019;
+    const c = joint ? 98 : (bevel ? 200 : 227) + 9*(n1.fbm(x,y,8,2)-.5);
+    setC(o,c,c+2,c+4);o.h=joint?.22:bevel?.44:.5;o.rough=joint?.88:.53;
+  },
+  // Neon residences: smooth lime paint, rift-cut veneer and honed limestone.
+  // No cracked masonry, exposed substrate or timber planks from the desert map.
+  limewash(x,y,o){
+    const c=239+10*(n2.fbm(x,y,5,3)-.5),dust=n1.fbm(x,y,47,2)-.5;
+    setC(o,c+dust*6,c-3+dust*6,c-7+dust*6);o.h=.5+dust*.017;o.rough=.84+dust*.08;
+  },
+  veneer(x,y,o){
+    const wave=n2.fbm(x,y,4,3),grain=Math.sin(6.283185*(x*43+wave*2.2));
+    const c=213+18*(n1.fbm(x*8,y,8,3)-.5)+grain*6;
+    setC(o,c,c-14,c-27);o.h=.5+grain*.012;o.rough=.69;
+  },
+  // One 2.4 m repeat contains two columns and four rows, with narrow warm joints.
+  limestone(x,y,o){
+    const u=x*2,v=y*4,joint=Math.min(u%1,(v%1)*.5)<.006;
+    const cloud=n1.fbm(x,y,5,3),vein=n2.fbm(x,y,11,2);
+    const line=Math.max(0,1-Math.abs(cloud+vein*.19-.62)*56);
+    const c=joint?157:224+15*(cloud-.5)-line*10+4*Math.sin(Math.floor(u)*4+Math.floor(v)*2);
+    setC(o,c,c-9,c-21);o.h=joint?.42:.5+.013*(vein-.5);o.rough=joint?.94:.76+cloud*.09;
+  },
+  // City-only landscaping, matte woven seats and powder-coated street furniture.
+  canopy(x,y,o){
+    const fleck=n1.fbm(x,y,16,3),shadow=n2.fbm(x,y,5,3),c=154+fleck*65+shadow*32;
+    setC(o,c-19,c,c-28);o.h=.43+.12*fleck;o.rough=.81;
+  },
+  plainWeave(x,y,o){
+    const thread=Math.cos(x*2*Math.PI*48)*Math.cos(y*2*Math.PI*48);
+    const c=223+thread*9+10*(n2.fbm(x,y,13,3)-.5);
+    setC(o,c,c-1,c-3);o.h=.5+thread*.043;o.rough=.89;
+  },
+  enamel(x,y,o){
+    const flake=n2.fbm(x,y,46,2),c=235+13*(flake-.5);
+    setC(o,c-2,c,c+1);o.h=.5+.026*(flake-.5);o.rough=.65+.13*flake;
+  },
+  cityDeck(x,y,o){
+    const v=y*6,u=x*3+Math.floor(v)%2*.5,joint=Math.min(u%1,v%1*.5)<.011;
+    const c=joint?98:179+23*(n2.fbm(x,y,14,3)-.5);
+    setC(o,c-3,c,c+3);o.h=joint?.34:.5;o.rough=.9;
+  },
   tiles(x, y, o) {
     const fx = (x * 8) % 1, fy = (y * 8) % 1;
     const f = n1.fbm(x, y, 16, 3);

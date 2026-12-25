@@ -68,6 +68,13 @@ def build(args):
         work=Path(tmp);stage=work/'payload';stage.mkdir();inputs={}
         for name in ['index.html','style.css','server.mjs','package.json','package-lock.json','README.md','README.en.md','LICENSE','START.txt','launch.cmd','launch.ps1','quiet.ps1']:
             inputs[name]=ROOT/name
+        bank=json.loads((ROOT/'packaging/audio-sha256.json').read_text('utf8'))
+        check(len(bank)==188,'Incomplete sound bank manifest')
+        for rel,digest in bank.items():
+            check(re.fullmatch(r'sfx/cs2/[a-z0-9_]+[.]ogg',rel),rel)
+            src=ROOT/rel
+            check(src.is_file() and sha(src)==digest,'Missing or changed release audio: '+rel)
+            inputs[rel]=src
         for folder in ['js','lib']:
             for src in (ROOT/folder).rglob('*'):
                 if src.is_file() and src.suffix.lower() in ('.js','.txt','.webp','.png','.ogg','.mp3','.wav','.glb','.woff2'):

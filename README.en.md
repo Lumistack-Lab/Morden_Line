@@ -1,4 +1,33 @@
-# Morden Line · Modern Frontline 1.8.2
+# Morden Line · Modern Frontline 2.3.1
+
+**2.3.1 · Neon City finishes and operator wardrobe**
+
+- Old Lanes, New Blocks and Downtown have their own scenery materials. Cream walls and stairs, distinct exterior panels and 1.2 × 0.6 m limestone tiles replace the old finishes.
+- In Loadouts → Operator · Colour, pick Rifleman, Ranger or Sentinel, choose a custom colour, rotate or preview a jump. Two additional silhouettes are hidden. Each kit saves its own look. Updated peers see it in multiplayer; armour and hit boxes are unchanged.
+
+**2.3.0 · Neon City: courtyard homes** — 16 original Old Lanes buildings, 33 New Blocks buildings with two playgrounds, and 90 Downtown towers. The main avenues meet at the central plaza; two smaller squares and a non-playable 3D city beyond the fence complete the streetscape. No fixed guns.
+
+- The [Archgo four-unit plan](https://archgo.cn/show/archgo.cn_dwg_house_plan_20150530-102351) informs the mirrored units and central stair. Rooms are resized for play, with observation lifts at both ends and staggered skyways.
+- At cyan doors use **F** to ascend or **Shift + F** to descend. Tap **F** while moving to stop at the displayed floor. Board yellow rooftop relay pads with **F** or reverse with **Shift + F**. Riders pass through without stopping. Use **Space + movement** to release and steer.
+- Press **Space** more than 4.5 m above a landing to deploy, again to stow. Facing a valid window sill prioritizes vaulting. Mode switches keep your current position. Move the mouse after closing pause or the tactical map to look around.
+
+### Version history (older controls below are superseded)
+
+**2.2.0 · Neon City rebuilt** — The original 160×160 m Old Lanes (16 towers) join a rectangular 240×160 m New Blocks district (35 towers) and a 360×360 m Downtown (96 towers, 25–33 floors). Four sealed 20×20 m utility lots in Downtown leave 25,600 / 38,400 / 128,000 m² of district footprint, a 1:1.5:5 ratio before streets and buildings. No mounted guns.
+
+Most standard spawns are now high indoors. Manual deployments still take priority. Downtown adds black walls, furnished rooms, observation elevators, high capture points and gardens. The 19 skyway types include slanted enclosed corridors, stair bridges, markets and grandstands. At a cyan lift entrance press **F** to go up, **Back + F** to descend and **F** underway to exit at the next stop. Roof express cables run at 42 m/s. Press **Space** with a movement key to release and steer.
+
+**2.1.0 · From Old Lanes to the skyline** — Neon City runs west to east through Old Lanes (15%), New Blocks (10%) and Downtown (75%). No fixed guns. Five gates and selected roof cables lead out of 14 old apartment buildings into New Blocks, not straight downtown. The 10 mid-rises have walkable U-shaped balconies, staggered stairs and glazed bridges. The 28 Downtown towers mix apartments, offices and shared garden terraces, linked by corridors, plates and pipe bridges.
+
+Gliding is slower both horizontally and vertically. Face an open window under canopy and press **Space (Jump)** close to the sill to vault inside. Blocked windows and unsafe landings are ignored. Walk across bridges; press **F** for vertical lifts or rooftop cables. Update all peers together. Use the original build for older replays.
+
+**2.0.1** · Windows portable and MSI builds include 188 clips. Supply matching files in `sfx/cs2/` before packaging. SHA-256 is enforced; public source excludes the clips.
+
+**2.0.0 · Neon City** — One continuous 240 × 240 m map, no fixed guns. Old Lanes retains the night market and 14 four- to five-storey apartment blocks with weathered balconies. New Blocks connects 12 nine- to eleven-storey buildings with split-level crossings. Downtown has 28 towers of 15–22 storeys, fenced rooftops and the terraced Exchange Square.
+
+On the tactical map gold lines mark split-level crossings, light blue lines mark level bridges and dashed teal lines mark ziplines. Walk across bridges or press **F** at either end of a cable. Update all peers together. Open older Neon replays with their original version.
+
+**1.9.0** · 3 equips the knife; left slash (35), right thrust (75), V quick melee. Tap slide late in a sprint slide to chain it. Neon: twin 10- and 22-storey towers with bridges on floors 7, 10, 14 and 20. Press F at the north lifts. Update all peers; use the original version for older Neon replays.
 
 **1.8.2** · Three active attack helicopters per player. Each successful call adds 25% of that support’s initial price for that player this match. Deduplicated shoot-down alerts and corrected aircraft/vehicle clearance. Update all peers.
 
@@ -22,7 +51,7 @@
 
 English | [简体中文](README.md)
 
-A first-person shooter for modern Chromium browsers, built with Three.js. Textures, weapon and soldier models, maps, particle effects and Web Audio sound are generated procedurally at runtime, with no external art or audio asset packs.
+A first-person shooter for modern Chromium browsers, built with Three.js. Textures, weapon and soldier models, maps and particle effects are procedural. Audio combines samples and Web Audio synthesis.
 
 The repository is named **Morden Line**; the game is titled 现代战线 (Modern Frontline) in Chinese and Modern Frontline in English. The project builds on the **OPUS 5.5-COD single-player snapshot**: it keeps the seven-stage campaign and core multiplayer modes, reworks the armory, equipment, throwables, AI, maps and rendering pipeline, and adds LAN multiplayer, a shooting range, rebindable keys and hot updates.
 

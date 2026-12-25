@@ -1,3 +1,4 @@
+import {costumeGear} from './operators.js';
 import {store} from './storage.js';
 // 训练场：没有敌人，只有固定靶和移动靶
 import * as THREE from 'three';
@@ -199,7 +200,7 @@ export class TrainingRange {
       primary: { id: cls.primary, att: cls.patt || {}, camo: cls.pcamo },
       secondary: { id: cls.secondary, att: cls.satt || {}, camo: cls.scamo },
       lethal: cls.lethal, tactical: cls.tactical, perks: cls.perks,
-      gear: { helmet: cls.helmet, vest: cls.vest },
+      gear: costumeGear(cls),
     };
   }
 

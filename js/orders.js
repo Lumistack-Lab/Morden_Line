@@ -7,7 +7,7 @@ const modes={'0':'survival','1':'creative','3':'spectator','生存':'survival','
 const help='/gamemode creative | spectator | survival　 /god on|off　 /health infinite|normal　 /fly on|off　 /weapon 型号 [1|2]　 /attach 槽位 配件ID|off　 /perk 技能ID　 /kit　 /ammo　 /summon enemy|ally|heli [数量]　 /points 或 /score 数值（+增加、-减少、无符号设定）';
 export function resetOrders(g){
   g.godMode=g.manualGod=g.infiniteHealth=g.flyMode=g.editingKit=false;
-  g.playMode='survival';g.originBeforeFlight=null;
+  g.playMode='survival';
   if(g.player)g.player.targetable=true;
   if(typeof document!=='undefined')document.getElementById('orderStatus')?.replaceChildren();
 }
@@ -16,11 +16,7 @@ function setMode(g,mode) {
   const p=g.player;
   if(p.mounted)g.mode.stations?.leave(p);
   p.stowChute?.();p.ws.cancelThrow();p.ws.clearZoom();p.ride=null;p.vault=null;
-  if(mode!=='survival'&&!g.originBeforeFlight)g.originBeforeFlight={pos:p.pos.clone(),ground:p.onGround};
-  if(g.originBeforeFlight && (g.playMode==='spectator'||mode==='survival')){
-    p.pos.copy(g.originBeforeFlight.pos);p.onGround=g.originBeforeFlight.ground;p.eyeSmooth=p.pos.y+1.62;
-  }
-  if(mode==='survival')g.originBeforeFlight=null;
+  p.eyeSmooth=p.pos.y+1.62;
   p.sprinting=p.sliding=p.crouching=p.prone=false;p.vel.setScalar(0);
   g.playMode=mode;g.flyMode=mode!=='survival';g.godMode=g.manualGod||g.flyMode;
   p.targetable=mode!=='spectator';

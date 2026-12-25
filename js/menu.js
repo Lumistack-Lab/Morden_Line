@@ -1,3 +1,6 @@
+import {openOutfit,secretKeys,outfitFrame} from './wardrobe.js';
+import {costumeGear} from './operators.js';
+import {releaseSuit} from './costume.js';
 import {replayMenu} from './replay.js';
 import {capturePicker} from './record.js';
 import {directorMenu} from './director.js';
@@ -87,6 +90,7 @@ export class Menu {
     this.el.addEventListener('click', e => { if (e.target.closest('.mbtn,.btn,.pick,.cls,.slotc,.gs-att,.gs-slot,.mode,.mapc,.diff,.seg div,.camo')) game.audio.ui('click'); });
     window.addEventListener('keydown', e => {
       if (this._keybindCapture) return;
+      secretKeys(this,e);
       if (e.code !== 'Escape' || e.repeat) return;
       if (this.back()) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
@@ -163,11 +167,11 @@ export class Menu {
     this.setSoldier(this.game.profile.classes[this.selClass]);
   }
   setSoldier(cls) {
-    const key = [cls.primary, JSON.stringify(cls.patt), cls.pcamo, cls.helmet, cls.vest].join('|');
-    if (this.soldierKey === key) return;
+    const key = [cls.primary, JSON.stringify(cls.patt), cls.pcamo, cls.helmet, cls.vest,cls.model||'standard',!!cls.tint].join('|');
+    if (this.soldierKey === key) {this.soldier.costume?.paint(cls.tint);return;}
     this.soldierKey = key;
-    if (this.soldier) this.scene3d.remove(this.soldier.root);
-    const p = this.soldier = createSoldierModel('ally', cls.primary, cls.patt, cls.pcamo, { helmet: cls.helmet, vest: cls.vest });
+    if (this.soldier) {this.scene3d.remove(this.soldier.root);releaseSuit(this.soldier);}
+    const p = this.soldier = createSoldierModel('ally', cls.primary, cls.patt, cls.pcamo, costumeGear(cls));
     p.root.position.set(0.95, 0, 0.2);
     p.root.rotation.y = Math.PI - 0.95;
     this.scene3d.add(p.root);
@@ -206,6 +210,7 @@ export class Menu {
   }
   update(dt) {
     const t = performance.now() * 0.001;
+    if(this.soldier)outfitFrame(this,dt);
     const cam = this.camera3d, T = this.camTarget;
     cam.position.x = damp(cam.position.x, T.pos.x + Math.sin(t * 0.3) * 0.04, 4, dt);
     cam.position.y = damp(cam.position.y, T.pos.y + Math.sin(t * 0.4) * 0.02, 4, dt);
@@ -268,7 +273,7 @@ export class Menu {
     this._dismissAi?.();
     this._releaseCapture && this._releaseCapture();   // 换页时结束正在监听的改键
     this._pickerClose = null;
-    this.screen = screen;
+    this.suitCount=0;this.screen = screen;
     this.el.innerHTML = `<div class="screen ${cls}">${html}</div>`;
     const page=this.el.firstChild;
     this.bindBack(page);
@@ -306,6 +311,7 @@ export class Menu {
     }
     if (screen === 'loadout') { this.backFromLoadout(); return true; }
     if (screen === 'gunsmith') { this.gsSlot = null; this.showLoadouts(); return true; }
+    if (screen === 'outfit') {this.game.saveProfile();this.showLoadouts();return true;}
     if (screen === 'locker') { this.showLoadouts(); return true; }
     if (screen === 'settings') { if (this.settingsFrom === 'pause') this.showPause(); else this.showMain(); return true; }
     if (screen === 'keybinds') { this._releaseCapture?.(); this.showSettings(this.keybindFrom || 'main'); return true; }
@@ -332,7 +338,7 @@ export class Menu {
     if(apply){
       const c=g.profile.classes[this.selClass];g.profile.selClass=this.selClass;g.saveProfile();
       g.player.equip({primary:{id:c.primary,att:c.patt,camo:c.pcamo},secondary:{id:c.secondary,att:c.satt,camo:c.scamo},
-        lethal:c.lethal,tactical:c.tactical,gear:{helmet:c.helmet,vest:c.vest},blade:c.blade,perks:[...c.perks]});
+        lethal:c.lethal,tactical:c.tactical,gear:costumeGear(c),blade:c.blade,perks:[...c.perks]});
       if(g.mode.nextLoadout)g.mode.nextLoadout=g.player.loadout;
     }
     g.hud.show(true);g.renderPass.scene=g.scene;g.renderPass.camera=g.camera;
@@ -389,7 +395,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v1.8.2 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v2.3.1 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r,'[data-replays]',()=>replayMenu(this));
     this.on(r,'[data-last-clip]',()=>this.game.lastClip?.save());
@@ -861,7 +867,7 @@ export class Menu {
     const streaks = P.streaks.map(id => KILLSTREAKS.find(k => k.id === id));
     const r = this.render(`
       <div class="loadout">
-        <div class="hdr">武器装备<small>自定义配装 · ${P.selClass === ci ? '当前使用中' : '未装备'}</small> <button class="btn small" data-a="shareKit">改枪码 · 导入 / 导出</button></div>
+        <div class="hdr">武器装备<small>自定义配装 · ${P.selClass === ci ? '当前使用中' : '未装备'}</small> <button class="btn small" data-i18n-skip data-a="outfit">${this.game.settings.language==='en'?'Operator · Colour':'人物外观 · 配色'}</button> <button class="btn small ghost" data-a="shareKit">改枪码 · 导入 / 导出</button></div>
         <div style="display:flex;gap:24px;margin-top:26px;flex:1;min-height:0">
           <div class="classes">${P.classes.map((k, i) => `<div class="cls ${i === ci ? 'sel' : ''}" data-i="${i}">${esc(k.name)}${i === P.selClass ? ' <span style="color:var(--acc)">●</span>' : ''}<small>${WEAPONS[k.primary].name} · ${WEAPONS[k.secondary].name}</small></div>`).join('')}
             <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">
@@ -872,7 +878,7 @@ export class Menu {
           <div class="cls-detail" style="max-width:640px">
             <div class="slotc" data-s="primary"><div class="sl">主武器 · ${WEAPONS[c.primary].cls}</div><div class="sv">${WEAPONS[c.primary].name}</div><div class="ss">${attNames(c.primary, c.patt)}</div><div style="margin-top:10px;display:flex;gap:8px"><button class="btn small" data-g="primary">枪匠</button><button class="btn small ghost" data-w="primary">更换武器</button></div></div>
             <div class="slotc" data-s="secondary"><div class="sl">副武器 · ${WEAPONS[c.secondary].cls}</div><div class="sv">${WEAPONS[c.secondary].name}</div><div class="ss">${attNames(c.secondary, c.satt)}</div><div style="margin-top:10px;display:flex;gap:8px"><button class="btn small" data-g="secondary">枪匠</button><button class="btn small ghost" data-w="secondary">更换武器</button></div></div>
-            <button class="slotc wide knifeEntry" type="button" data-knife><span class="sl">近战刀　[${this.game.bindLabel('blade')}] · 35 伤害</span><b>${finish(c.blade).name}　›</b></button>
+            <button class="slotc wide knifeEntry" type="button" data-knife><span class="sl">近战刀　[${this.game.bindLabel('blade')}] · 轻击 35 / 重击 75</span><b>${finish(c.blade).name}　›</b></button>
             <div class="slotc" data-p="lethal"><div class="sl">致命装备</div><div class="sv">${L ? L.name : '无'}</div><div class="ss">${L ? L.desc : ''}</div></div>
             <div class="slotc" data-p="tactical"><div class="sl">战术装备</div><div class="sv">${T ? T.name : '无'}</div><div class="ss">${T ? T.desc : ''}</div></div>
             <div class="slotc" data-p="helmet"><div class="sl">头盔</div><div class="sv">${H.icon} ${H.name}</div><div class="ss">${H.desc}</div><div class="ss" style="color:var(--acc)">头部减伤 ${Math.round(H.headArmor * 100)}% · 机动 ${Math.round(H.mobility * 100)}%</div></div>
@@ -885,6 +891,7 @@ export class Menu {
         <button class="btn ghost back" data-a="back">返回</button>
       </div>`, 'dim', 'loadout');
     this.on(r, '[data-a=applyKit]',()=>this.closeFieldKit(true));
+    this.on(r,'[data-a=outfit]',()=>openOutfit(this));
     this.on(r,'[data-a=shareKit]',()=>this.shareKit(ci));
     this.on(r, '.cls', el => { this.selClass = +el.dataset.i; this.showLoadouts(); });
     this.on(r, '[data-a=equip]', () => { P.selClass = ci; this.game.saveProfile(); this.showLoadouts(); });
@@ -934,6 +941,7 @@ export class Menu {
     };
     apply.onclick=()=>{
       let v;try{v=decodeKit(area.value);}catch{area.oninput();return;}
+      if(c.model)v.model=c.model;if(c.tint)v.tint=c.tint;
       g.profile.classes[ci]=v;g.saveProfile();this._pickerClose();this.showLoadouts();
     };
     area.focus();
@@ -1276,7 +1284,6 @@ export class Menu {
   resume() {
     const g = this.game;
     g.pause(false);
-    setTimeout(() => { if (g.state === 'play' && !g.paused && document.pointerLockElement !== g.canvas) document.getElementById('clickToPlay').classList.remove('hidden'); }, 400);
   }
 
   // ---------------- 局内更换配装 ----------------

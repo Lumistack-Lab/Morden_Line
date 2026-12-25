@@ -124,7 +124,7 @@ const shader={
               if(diff<.16+f*.37){
                 vec2 blur=texel*(.24+rough*rough*(1.7+f*2.));
                 vec3 bounce=(texture2D(tDiffuse,uv).rgb*2.+texture2D(tDiffuse,uv+blur).rgb+texture2D(tDiffuse,uv-blur).rgb)*.25;
-                float gain=(.19+.56*fres*fres)*(.3+.7*pool)*vignette(uv)*(1.-smoothstep(.54,1.,f))*(1.-smoothstep(26.,49.,distanceZ));
+                float gain=(1.-smoothstep(.76,.92,rough))*(.19+.56*fres*fres)*(.3+.7*pool)*vignette(uv)*(1.-smoothstep(.54,1.,f))*(1.-smoothstep(26.,49.,distanceZ));
                 color=mix(color,min(bounce,vec3(3.2)),gain);
               }
               break;
