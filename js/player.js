@@ -612,7 +612,12 @@ export class Player {
     const base = this.game.settings.fov;
     const f = 2 * Math.atan(Math.tan(base * DEG / 2) / zoom) / DEG;
     this.sprintFov = damp(this.sprintFov, this.sprinting ? 4 : 0, 8, dt);
-    cam.fov = f + this.sprintFov * (1 - ws.adsT);
+    const aimFov = f + this.sprintFov * (1 - ws.adsT);
+    this.aimFov = aimFov;
+    // 第一人称光学瞄具只在镜片区域内放大；主场景维持原 FOV，镜外仍显示枪身与导轨。
+    const lensView = !this.thirdPerson && !this.mounted && ws.usesOpticLens;
+    cam.fov = lensView ? base + this.sprintFov * (1 - ws.adsT) : aimFov;
+    this.game.scopeFov = lensView ? aimFov : cam.fov;
     cam.updateProjectionMatrix();
     this.game.audio.setListener(cam.position, this.yaw);
   }

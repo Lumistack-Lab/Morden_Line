@@ -215,26 +215,47 @@ html, body { position: fixed; inset: 0; }
 #hitmarker i:nth-child(3) { transform: translate(-8px,4px) rotate(45deg); }
 #hitmarker i:nth-child(4) { transform: translate(6px,4px) rotate(-45deg); }
 #hitmarker.kill i { background: #ff3b30; }
-#scope { position: absolute; inset: 0; --arm: 44vh; --gap: 0vh; --ret: #000; }
-.scope-hole { position: absolute; left: 50%; top: 50%; width: 88vh; height: 88vh; transform: translate(-50%,-50%); border-radius: 50%; box-shadow: 0 0 0 200vmax #000, inset 0 0 60px 30px rgba(0,0,0,.9); }
+/* 第一人称高倍光学瞄具：镜内放大、统一十字准星与简洁金属外框；红点/全息沿用原版实模。 */
+#scope { position: absolute; inset: 0; --arm: 34vh; --gap: 1.2vh; --ret: rgba(6,10,12,.86); --hole: min(70vh, 76vw); --ring: clamp(22px, 4.6vh, 38px); transform-origin: 50% 50%; will-change: transform; }
+/* 镜口矩形严格等于镜内放大区域，外框只画在口径外侧，不会产生黑边或错位。 */
+.scope-hole { position: absolute; left: 50%; top: 50%; width: var(--hole); height: var(--hole); transform: translate(-50%,-50%); border-radius: 50%; pointer-events: none; }
+/* 外框：哑光阳极氧化镜筒，宽幅机身、内沿倒角与柔和高光，简洁但有体积感。 */
+.scope-hole::before { content: ""; position: absolute; inset: calc(-1 * var(--ring)); border-radius: 50%; pointer-events: none;
+  background:
+    radial-gradient(circle closest-side, transparent calc(100% - var(--ring) - 1px), rgba(200,228,236,.48) calc(100% - var(--ring) + .5px), rgba(3,6,8,.98) calc(100% - var(--ring) + 2px), rgba(10,14,17,.94) calc(100% - var(--ring) + 5px), transparent calc(100% - var(--ring) + 10px)),
+    radial-gradient(circle closest-side, transparent calc(100% - 4px), rgba(165,194,204,.34) calc(100% - 1.8px), rgba(5,8,10,.96) calc(100% - .4px)),
+    linear-gradient(132deg, rgba(255,255,255,.10), transparent 32%, rgba(0,0,0,.16) 74%),
+    conic-gradient(from 208deg, #0b0f12 0deg, #1b2227 28deg, #344047 50deg, #141a1e 86deg, #090c0f 132deg, #1e262b 174deg, #0b1013 220deg, #2c363d 262deg, #11161a 304deg, #222c32 336deg, #0b0f12 360deg);
+  -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - var(--ring) - 1px), #000 calc(100% - var(--ring) + 1px));
+  mask: radial-gradient(circle closest-side, transparent calc(100% - var(--ring) - 1px), #000 calc(100% - var(--ring) + 1px));
+  filter: drop-shadow(0 5px 14px rgba(0,0,0,.6));
+}
+/* 镜片：边缘渐暗与镀膜反光，中心保持通透。 */
+.scope-hole::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background:
+    radial-gradient(circle at 28% 22%, rgba(200,232,246,.10), rgba(120,170,190,.03) 24%, transparent 46%),
+    radial-gradient(circle at 73% 80%, rgba(86,142,164,.055), transparent 36%),
+    radial-gradient(circle at 50% 50%, transparent 58%, rgba(0,3,5,.22) 84%, rgba(0,0,0,.58) 100%);
+  box-shadow: inset 0 0 1px 1px rgba(182,216,226,.25), inset 0 0 16px 3px rgba(0,0,0,.52), inset 0 0 68px 22px rgba(0,0,0,.30);
+}
+/* 共用细十字、双厚柱与密位刻度：不同高倍镜内部观感一致。 */
+.scope-mil { position: absolute; left: 50%; top: 50%; width: var(--hole); height: var(--hole); transform: translate(-50%,-50%); display: none; pointer-events: none; filter: drop-shadow(0 0 .45px rgba(255,255,255,.32)); }
+#scope:not(.reflex) .scope-mil { display: block; }
 /* 十字准星：从中心向四个方向伸出，--gap 控制中心留白，--arm 控制每条臂长 */
 .scope-reticle { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-.scope-reticle i { position: absolute; background: var(--ret); }
+.scope-reticle i { position: absolute; background: var(--ret); box-shadow: 0 0 1px rgba(255,255,255,.28); }
 .scope-reticle .rt, .scope-reticle .rb { width: 1px; left: -0.5px; height: var(--arm); }
 .scope-reticle .rt { top: calc(-1 * (var(--gap) + var(--arm))); }
 .scope-reticle .rb { top: var(--gap); }
 .scope-reticle .rl, .scope-reticle .rr { height: 1px; top: -0.5px; width: var(--arm); }
 .scope-reticle .rl { left: calc(-1 * (var(--gap) + var(--arm))); }
 .scope-reticle .rr { left: var(--gap); }
-.scope-dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: #f22; border-radius: 50%; filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); }
-/* 高倍狙击镜：视野大，但镜圈外保留暗化视野而不是全黑 */
-#scope.sniper .scope-hole { box-shadow: 0 0 0 200vmax rgba(0,0,0,.8), inset 0 0 60px 30px rgba(0,0,0,.9); }
-/* 4 倍 ACOG：准星样式与热成像对齐 */
-#scope.acog { --arm: 32vh; --gap: 1.2vh; --ret: rgba(255,255,255,.65); }
-#scope.acog .scope-hole { width: 72vh; height: 72vh; box-shadow: 0 0 0 200vmax rgba(0,0,0,.8), inset 0 0 50px 25px rgba(0,0,0,.95); }
-/* 热成像：十字臂收进镜筒内，避免从镜圈里伸出去 */
-#scope.thermal { --arm: 32vh; --gap: 1.2vh; --ret: rgba(255,255,255,.65); }
-#scope.thermal .scope-hole { width: 72vh; height: 72vh; }
+.scope-dot { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; background: radial-gradient(circle, #ff725c 0 36%, #e21b12 82%); border-radius: 50%; box-shadow: 0 0 4px rgba(255,48,26,.86), 0 0 10px rgba(255,40,20,.34); }
+/* 备用机瞄沿用原版：小圆孔、隐藏十字、橙红点。 */
+#scope.reflex .scope-hole { width: 43vh; height: 43vh; box-shadow: 0 0 0 5px #141d20b8, inset 0 0 16px 1px #19363550; }
+#scope.reflex .scope-hole::before, #scope.reflex .scope-hole::after { display: none; }
+#scope.reflex .scope-reticle { display: none; }
+#scope.reflex .scope-dot { box-shadow: 0 0 6px #ff6636; background: #ff553c; }
 #nvgFrame { position: absolute; inset: 0; box-shadow: inset 0 0 20vh 8vh rgba(0,0,0,.95); border-radius: 30%; }
 #dmgDirs { position: absolute; left: 50%; top: 50%; }
 .dmgdir { position: absolute; width: 160px; height: 160px; left: -80px; top: -80px; }
@@ -526,11 +547,7 @@ html, body { position: fixed; inset: 0; }
 
 .knifeEntry{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;text-align:left;color:var(--acc)}.knifeGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(166px,1fr));gap:10px;overflow:auto;min-height:60px;margin:16px 0;padding:4px 8px}
 .knifeGrid button{color:#eaf0f4;background:linear-gradient(145deg,#0b121bd9,var(--a));border:1px solid #39434b;padding:10px;cursor:pointer;font:600 14px system-ui;text-align:left}.knifeGrid svg{width:100%;max-height:68px;display:block}.knifeGrid button:hover,.knifeGrid [aria-pressed=true]{outline:1px solid var(--c);border-color:var(--b)}.bladeApply{align-self:flex-end}
-#scope.heavyGlass{--arm:47vmin;--ret:#070707}
-#scope.heavyGlass .scope-dot{display:none}
-#scope.heavyGlass .scope-hole{width:94vmin;height:94vmin;border:2px solid #050505;box-shadow:0 0 0 220vmax #000,inset 0 0 1vmin .25vmin #000,inset 0 0 4vmin 1.3vmin #0009}
-#scope.heavyGlass .scope-hole:before{content:"";position:absolute;inset:0;border:1px solid #b6cacf22;border-radius:50%;background:radial-gradient(circle,transparent 70%,#0b151f33 87%,#0009)}
-#scope.heavyGlass .scope-reticle{transition:filter .08s}#scope.unsteady .scope-reticle{filter:blur(1px);opacity:.78}#hitmarker.awpConfirmed i{background:#ffdf8e!important;box-shadow:0 0 6px #ff8f4a}
+#scope.unsteady .scope-reticle{filter:blur(1px);opacity:.78}#hitmarker.awpConfirmed i{background:#ffdf8e!important;box-shadow:0 0 6px #ff8f4a}
 
 .ops{align-self:center;margin:auto;width:min(92%,760px);max-height:94%;overflow:auto;background:#0b1319ee;border:1px solid #3e545f;padding:clamp(16px,3vw,35px)}
 .ops header,.ops form,.ops-buttons{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.ops header b{font:700 22px system-ui;letter-spacing:.12em}.ops header small{color:#a8b8c2}.ops .navReturn{margin-left:auto}.ops p{line-height:1.9;color:#b7c4ca;margin:15px 0;font-size:14px;white-space:pre-line}.ops-buttons button{background:#172630;border:1px solid #435862;color:#e2f3fe;font:600 14px system-ui;padding:10px;cursor:pointer}.ops-buttons button:hover{color:var(--acc);border-color:var(--acc)}.ops input{flex:1;min-width:0;background:#111e25;color:#d5fa9e;border:1px solid #506772;padding:12px;user-select:text;font:16px monospace}.ops output{display:block;color:var(--acc);margin-top:13px}.ops .error{color:#ff947f}#orderStatus:not(:empty){position:absolute;top:13%;left:50%;transform:translateX(-50%);background:#081016ce;padding:4px 8px;font:12px monospace;color:#e2f8aa}.fieldApply{align-self:flex-end;margin-top:8px}#menu .classes{overflow:auto;flex-shrink:0;max-width:32vw}.pause{max-height:95%;overflow:auto}
@@ -544,9 +561,6 @@ html, body { position: fixed; inset: 0; }
 @media(max-width:810px),(max-height:520px){.bench{grid-template-columns:23% 1fr 32%;min-height:340px;min-width:490px}.bench header,.bench footer{padding:6px 2%}.bench footer small,.bench-index,.bench-help,.bench-bars{display:none}.bench nav,.bench aside{padding:5px}.bench-stage{justify-content:flex-end}.bench-info{grid-template-columns:repeat(2,1fr)}.bench button:not(.btn){padding:6px;font-size:12px}.bench article{max-height:25vh}.bench header output{font-size:11px}.bench .btn{font-size:13px;padding:8px 10px}.bench button small{letter-spacing:0}.bench-filter{gap:5px}.bench h2{font-size:15px}}
 @media(max-width:490px){.bench{min-width:0;grid-template-columns:38% 62%;grid-template-rows:auto 135px minmax(160px,1fr) auto auto;background:transparent}.bench header{grid-row:1}.bench-stage{grid-row:2;grid-column:1/-1}.bench nav,.bench aside{grid-row:3}.bench aside{grid-column:2}.bench article{grid-column:1/-1;grid-row:4;max-height:90px}.bench-info{grid-template-columns:repeat(3,1fr)}.bench footer{grid-row:5}.bench section{padding:6px}.bench footer>div{gap:2px}.bench header output{display:none}}
 
-#scope.reflex .scope-hole{width:43vh;height:43vh;box-shadow:0 0 0 5px #141d20b8,inset 0 0 16px 1px #19363550}
-#scope.reflex .scope-reticle{display:none}
-#scope.reflex .scope-dot{box-shadow:0 0 6px #ff6636;background:#ff553c}
 /* Keep two-finger motion inside the current gunsmith panel. */
 #menu>.screen:has(>[data-workbench]){overflow:clip;overscroll-behavior:none}
 #menu .bench{min-height:0;min-width:0;overflow:hidden;grid-template-rows:auto minmax(0,1fr) auto auto}
@@ -559,11 +573,7 @@ html, body { position: fixed; inset: 0; }
 html.quiet :is(#popups,#announce,#killfeed,#supportFeed,#dmgDirs,#dmgNums,#alertEdge,#subtitles,#enemyName,#orderStatus,#markers){display:none!important}
 #deathScreen #respawnText{color:#e1ffe8;font-weight:700;text-shadow:0 2px 6px #000}
 
-.awpGrid,.awpPower,#scope.heavyGlass .scope-reticle{display:none}
-#scope.heavyGlass .scope-hole{width:88vmin;height:88vmin;border:1vmin solid #16191b;box-shadow:0 0 0 .22vmin #596467,0 0 0 1.35vmin #080b0d,0 0 0 220vmax black,inset 0 0 4vmin #071017c9}
-#scope.heavyGlass .awpGrid{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:87vmin;height:87vmin;filter:drop-shadow(0 0 .45px #fff9)}
-#scope.heavyGlass.unsteady .awpGrid{filter:blur(.65px)}
-#scope.heavyGlass .awpPower{display:block;position:absolute;top:calc(50% + 46vmin);left:50%;transform:translateX(-50%);color:#b3c8c8;font:600 1.45vmin monospace;letter-spacing:.24em}
+.awpGrid,.awpPower{display:none}
 
 #aiLimit { margin:auto; padding:28px; width:min(440px,90vw); color:#f6f7f9; background:#12191f; border:1px solid #48535a; border-top:3px solid var(--acc); pointer-events:auto; }
 #aiLimit::backdrop { background:rgba(3,7,11,.76); }

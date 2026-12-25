@@ -255,6 +255,12 @@ export class HUD {
     if(awp)_cText(C,'awpPow',this._awpPower,`极夜  /  ${ws.zoomPower.toFixed(1)}×`);
     _cClass(C, 'scope_glass', sc, 'heavyGlass', !!awp);
     _cClass(C, 'scope_steady', sc, 'unsteady', !!(awp&&ws.currentSpread()>.045));
+    // 高倍镜镜体跟随枪身晃动/后坐：镜圈、刻度与镜内放大区域同步偏移和侧倾；
+    // 低倍实模瞄具/备用机瞄不套用此层，保持原版表现。
+    const scopeTf = scoped && ws.usesOpticLens
+      ? `translate3d(${ws.scopeSwayX.toFixed(2)}px,${ws.scopeSwayY.toFixed(2)}px,0) rotate(${ws.scopeRoll.toFixed(4)}rad)`
+      : '';
+    _cStyle(C, 'scope_tf', sc, 'transform', scopeTf);
     _cClass(C, 'awp_conf', $('hitmarker'), 'awpConfirmed', game.awpMark>game.time);
     // 命中
     if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) _cStyle(C, 'hit_op', $('hitmarker'), 'opacity', 0); }

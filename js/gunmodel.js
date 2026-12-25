@@ -217,16 +217,18 @@ function buildGunInner(weaponId, view, camo, opts) {
     if (att.muzzle === 'suppressor') { add(cgeo(0.018, 0.018, 0.14), mat('gunPoly'), 0, 0.05, -0.25); info.muzzle.position.z -= 0.14; }
     else if (att.muzzle) { add(cgeo(0.014, 0.014, 0.04), metal, 0, 0.05, -0.2); info.muzzle.position.z -= 0.04; }
     if (att.laser) { add(bgeo(0.025, 0.022, 0.05), mat('gunPoly'), 0, 0.005, -0.12); addLaser(add, 0, 0.005, -0.146); }
+    const opticStart = root.children.length;
     if (att.optic === 'reddot') {
       add(bgeo(0.03, 0.006, 0.04), metal, 0, 0.07, -0.02);
       add(bgeo(0.004, 0.035, 0.012), metal, -0.016, 0.09, -0.035);
       add(bgeo(0.004, 0.035, 0.012), metal, 0.016, 0.09, -0.035);
       add(bgeo(0.036, 0.004, 0.012), metal, 0, 0.108, -0.035);
-      add(new THREE.PlaneGeometry(0.028, 0.03), mat('lens'), 0, 0.09, -0.035);
+      info.lens = add(new THREE.PlaneGeometry(0.028, 0.03), mat('lens'), 0, 0.09, -0.035);
       info.reticle = add(new THREE.CircleGeometry(0.0012, 10), mat('reticle'), 0, 0.09, -0.036);
       info.sight.set(0, 0.09, 0.04);
       info.optic = 'reddot';
     }
+    if (att.optic === 'reddot') info.opticParts = root.children.slice(opticStart);
     if(weaponId==='eagle'){
       skin([[-.167,.05,.064,.007],[-.159,.05,.069,.009],[-.07,.05,.069,.009],[-.062,.05,.064,.007]],.32,metal,'slide-rib');
     }else if(M.stock==='heavy') {
@@ -553,6 +555,7 @@ function buildGunInner(weaponId, view, camo, opts) {
   }
   // 瞄具
   info.optic = optic || 'iron';
+  const opticStart = root.children.length;
   if (optic === 'reddot') {
     // 与手枪红点同款：开放式框架 + 小镜片（镜筒会在 ADS 时形成一圈黑边）
     const ry = sightY + 0.002;
@@ -560,7 +563,7 @@ function buildGunInner(weaponId, view, camo, opts) {
     add(bgeo(0.005, 0.038, 0.014), metal, -0.019, ry, oz - 0.016);
     add(bgeo(0.005, 0.038, 0.014), metal, 0.019, ry, oz - 0.016);
     add(bgeo(0.043, 0.005, 0.014), metal, 0, ry + 0.0215, oz - 0.016);
-    add(new THREE.PlaneGeometry(0.032, 0.03), mat('lens'), 0, ry, oz - 0.016);
+    info.lens = add(new THREE.PlaneGeometry(0.032, 0.03), mat('lens'), 0, ry, oz - 0.016);
     // 底座螺钉 + 俯仰/风偏调节旋钮
     det(bgeo(0.005, 0.005, 0.02), dark, -0.011, railY + 0.006 + opticLift, oz - 0.008);
     det(bgeo(0.005, 0.005, 0.02), dark, 0.011, railY + 0.006 + opticLift, oz - 0.008);
@@ -629,6 +632,7 @@ function buildGunInner(weaponId, view, camo, opts) {
     add(new THREE.CircleGeometry(0.027, SEG), mat('lensDark'), 0, sy, oz - 0.191);
     info.sight.set(0, sy, oz + 0.2);
   }
+  info.opticParts = root.children.slice(opticStart);
   // 激光
   if (att.laser) {
     add(bgeo(0.022, 0.025, 0.06), mat('gunPoly'), 0.038, 0.03, hz1 + 0.05);

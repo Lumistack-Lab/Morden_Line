@@ -55,11 +55,13 @@ export function buildHeavy(def, view, info, p) {
   const y = sky || rotary ? .144 : .18;
   add(box(.045,.044,.146),dark,0,y-.036,-.064);
   const optic = view.optic?.fx.optic;
+  const opticStart = info.group.children.length;
   if (optic) {
     info.optic = optic;
-    add(tube(.036,.033,.18),body,0,y,-.065);
+    add(tube(.036,.033,.18),dark,0,y,-.065);
     add(tube(.03,.03,.014),mat('lensDark'),0,y,.028);
-    add(box(.053,.074,.119),furn,-.048,y-.01,-.091);
+    add(box(.053,.074,.119),dark,-.048,y-.01,-.091);
+    info.opticParts = info.group.children.slice(opticStart);
   } else {
     for (const s of [-1,1]) add(box(.007,.029,.021),steel,s*.015,y-.009,-.008);
     add(box(.005,.02,.015),steel,0,y-.01,-.127);
@@ -99,7 +101,7 @@ function sight(a, w, info, p) {
       add(box(.048,.008,.028),dark,0,sy-.017,z);
       break;
     case 'wide': case 'prism':
-      if (a.shape === 'wide') add(box(.059,.009,.066),furn,0,sy+.03,z-.01);
+      if (a.shape === 'wide') add(box(.059,.009,.066),dark,0,sy+.03,z-.01);
       else add(tube(.029,.028,.048,12,true),dark,0,sy,z-.04);
       break;
     case 'side':
@@ -107,17 +109,17 @@ function sight(a, w, info, p) {
       add(box(.065,.012,.05),steel,-.014,sy-.022,z);
       break;
     case 'flip':
-      add(tube(.023,.024,.065),furn,.035,sy,z+.038);
+      add(tube(.023,.024,.065),dark,.035,sy,z+.038);
       add(box(.041,.019,.042),steel,.019,sy-.022,z+.04);
       break;
     case 'sensor': case 'rangefinder': case 'clip':
-      add(box(.038,.039,.081),furn,-.031,sy,z-.047);
+      add(box(.038,.039,.081),dark,-.031,sy,z-.047);
       add(tube(.014,.014,.022),mat('lensDark'),-.031,sy,z-.097);
       if (a.shape === 'clip') add(tube(.031,.032,.094),dark,0,sy,z-.13);
       break;
     case 'variable': {
       const r=.023 + a.fx.zoom*.00042;
-      add(tube(r,r,.035,16),furn,0,sy,z+.042);
+      add(tube(r,r,.035,16),dark,0,sy,z+.042);
       add(box(.01,r,.019),steel,r,sy+.009,z+.041,0,0,-.41);
       break;
     }
@@ -320,7 +322,11 @@ export function dressGun(w,view,info,p) {
   }
   const end=.07-m.recv-m.hand, z=end+m.hand*.45;
   silhouette(w,p,z,end);
+  const sightStart=info.group.children.length;
   sight(optic,w,info,p);
+  if (info.group.children.length>sightStart && optic) {
+    info.opticParts=(info.opticParts||[]).concat(info.group.children.slice(sightStart));
+  }
   illuminator(parts.laser,w,info,p);
   if (parts.ammo) ammoMark(parts.ammo.shape,w,p);
   if (parts.muzzle && parts.muzzle.kind!=='legacy') front(parts.muzzle.shape,w,info,p);

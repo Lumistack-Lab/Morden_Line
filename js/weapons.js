@@ -22,6 +22,7 @@ export class WeaponSystem {
     this.rp = 0; this.lastShot = -Infinity; this.shotsInRow = 0;
     this.vmKick = 0; this.vmRot = 0; this.bobPhase = 0;
     this.sway = new THREE.Vector2(); this.flashT = 0;
+    this.scopeSwayX = 0; this.scopeSwayY = 0; this.scopeRoll = 0;
     this.pivot = new THREE.Group();
     game.vmScene.add(this.pivot);
     this.holder = new THREE.Group();
@@ -50,6 +51,8 @@ export class WeaponSystem {
   }
   get factoryScope(){return this.w?.id==='awp' && this.w.info.optic==='sniper' && !this.w.att?.optic;}
   get viewOptic(){return this.w?.alt ? this.w.stats.altOptic : this.w?.info.optic;}
+  // 仅高倍瞄具用镜内放大通道；红点/全息/侧置备用机瞄保持原版实模 ADS。
+  get usesOpticLens(){return !this.bladeEquipped && ['sniper','acog','thermal'].includes(this.viewOptic);}
   get adjustable(){
     const s=this.w?.stats;
     return !this.bladeEquipped && (this.factoryScope || !!(s?.altZoom && s.altZoom!==s.zoom && (s.altOptic===this.w.info.optic || this.w.att?.optic==='OPT-06')));
@@ -601,6 +604,7 @@ export class WeaponSystem {
     const extra = st.type === 'pistol' ? 0.26 : st.type === 'launcher' ? 0.12 : w.info.optic === 'iron' ? 0.03 : 0.0;
     const ads = _v.set(-w.info.sight.x, -w.info.sight.y, -w.info.sight.z - extra);
     const pos = _v3.copy(hip).lerp(ads, ae);
+    const baseX = pos.x, baseY = pos.y;
     const bx = Math.sin(this.bobPhase) * 0.012 * bobAmt, by = -Math.abs(Math.cos(this.bobPhase)) * 0.012 * bobAmt;
     pos.x += bx + this.sway.x * (1 - ae * 0.8); pos.y += by + this.sway.y * (1 - ae * 0.8);
     pos.z += this.vmKick * (1 - ae * 0.5);
@@ -636,13 +640,27 @@ export class WeaponSystem {
     if (st.fire === 'pump' && this.cycleT > 0) { const e = Math.sin((1 - this.cycleT / (60 / st.rpm)) * Math.PI); pos.z += e * 0.04; }
     this.holder.position.copy(pos);
     this.holder.rotation.set(rx, ry, rz);
-    // 瞄具遮罩：高倍镜隐藏模型；第三人称不使用第一人称枪模和镜片遮罩。
+    // 高倍镜的镜圈/准星/镜内画面跟随枪身摆动：位移取自枪模在 ADS 基准上的偏移，
+    // 再叠加枪口俯仰/偏航与侧倾，保证开镜后镜体不是钉死在屏幕中心。
+    const ppm = innerHeight * 2.6;
+    const focal = innerHeight * 0.5 / Math.tan((game.vmCamera.fov || 40) * DEG * 0.5);
+    const maxOff = innerHeight * 0.075;
+    this.scopeSwayX = clamp((pos.x - baseX) * ppm - ry * focal * 0.45, -maxOff, maxOff);
+    this.scopeSwayY = clamp(-(pos.y - baseY) * ppm - rx * focal * 0.45, -maxOff, maxOff);
+    this.scopeRoll = -(rz + this.sway.x * 0.22);
+    // 瞄具遮罩：高倍镜在 ADS 时收起瞄具体、保留枪身导轨，由镜内通道重绘放大画面；
+    // 红点/全息/备用机瞄保持原版：不进入镜内通道，备用机瞄沿用原版遮罩。
     const third = !!(pl.thirdPerson && !pl.mounted);
     const optic=this.viewOptic;
     const scoped = !third && (['sniper','acog','thermal'].includes(optic) || w.alt) && this.adsT > 0.85;
+    const lensAds = scoped && this.usesOpticLens;
     const nadeOut = this.state === 'cook' || (this.state === 'throw' && this.grenade);
     poseBlade(this,dt);
-    this.holder.visible = !third && !scoped && !this.bladeEquipped && !['melee','cook','throw'].includes(this.state);
+    this.holder.visible = !third && !this.bladeEquipped && !['melee','cook','throw'].includes(this.state) && !(scoped && !this.usesOpticLens);
+    if (w.info.opticParts) {
+      const lite = game.quality?.id === 'lite';
+      for (const part of w.info.opticParts) part.visible = !lensAds && !(lite && part.userData.fineTrim);
+    }
     if (this.nadeRig) {
       // 手里托着雷：右下角、雷体前倾（引信朝前上方），投出时先向后引臂再挥出
       const sty = this.state === 'cook' ? this.throwStyle : this.pendingThrowStyle;
@@ -674,7 +692,7 @@ export class WeaponSystem {
     }
     game.scopeState = scoped ? (w.alt && ['iron','reddot'].includes(optic)?'reflex':optic) : null;
     const cone = this.currentSpread();
-    const fovHalf = Math.max(0.01, game.camera.fov * DEG * 0.5);
+    const fovHalf = Math.max(0.01, (game.scopeFov ?? game.camera.fov) * DEG * 0.5);
     const gapPx = Math.min(innerHeight * 0.18, innerHeight * 0.5 * Math.tan(cone * DEG * 0.5) / Math.tan(fovHalf));
     const sc = this._scopeEl || (this._scopeEl = document.getElementById('scope'));
     if (sc) {
