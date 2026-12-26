@@ -10,7 +10,7 @@ function areaEvents(root,o,push){
     field.hidden=(b.dataset.v||b.dataset.map)!=='neon';
   }));
 }
-import {openOutfit,secretKeys,outfitFrame} from './wardrobe.js';
+import {openOutfit,outfitFrame} from './wardrobe.js';
 import {costumeGear} from './operators.js';
 import {releaseSuit} from './costume.js';
 import {replayMenu} from './replay.js';
@@ -103,7 +103,6 @@ export class Menu {
     this.el.addEventListener('click', e => { if (e.target.closest('.mbtn,.btn,.pick,.cls,.slotc,.gs-att,.gs-slot,.mode,.mapc,.diff,.seg div,.camo')) game.audio.ui('click'); });
     window.addEventListener('keydown', e => {
       if (this._keybindCapture) return;
-      secretKeys(this,e);
       if (e.code !== 'Escape' || e.repeat) return;
       if (this.back()) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
@@ -286,7 +285,7 @@ export class Menu {
     this._dismissAi?.();
     this._releaseCapture && this._releaseCapture();   // 换页时结束正在监听的改键
     this._pickerClose = null;
-    this.suitCount=0;this.screen = screen;
+    this.screen = screen;
     this.el.innerHTML = `<div class="screen ${cls}">${html}</div>`;
     const page=this.el.firstChild;
     this.bindBack(page);

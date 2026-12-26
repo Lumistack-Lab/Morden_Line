@@ -1,27 +1,11 @@
 import {operators,modelId,baseTint,tintOf} from './operators.js';
 
-export function secretKeys(menu,e){
-  if(!['loadout','outfit'].includes(menu.screen)||menu._pickerClose)return;
-  if(e.repeat)return;
-  if(e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.target?.matches?.('textarea,input:not([type=color]),[contenteditable]')||
-     (e.code!=='Backslash'&&e.key!=='\\')){menu.suitCount=0;return;}
-  e.preventDefault();e.stopImmediatePropagation();
-  menu.suitCount=(menu.suitCount||0)+1;
-  if(menu.suitCount!==6)return;
-  menu.suitCount=0;
-  const P=menu.game.profile,on=P.secretSuits!==true;
-  P.secretSuits=on;
-  if(!on)for(const c of P.classes)c.model=modelId(c.model,false);
-  menu.game.saveProfile();
-  if(menu.screen==='outfit')openOutfit(menu);
-  else if(!on)menu.setSoldier(P.classes[menu.selClass]);
-}
 const swatches=['#465767','#597851','#b89059','#b54045','#b75a92','#7860bc','#357bc5','#309b94','#ece4d2','#292b35'];
 export function openOutfit(menu){
   const {game:g,selClass:i}=menu,P=g.profile,c=P.classes[i],en=g.settings.language==='en';
   const T=(zh,english)=>en?english:zh;
-  const available=operators.slice(0,P.secretSuits===true?5:1);
-  const current=()=>modelId(c.model,P.secretSuits===true);
+  const available=operators.slice(0,1);
+  const current=()=>modelId(c.model,false);
   const tint=()=>tintOf(c.tint)||baseTint(current());
   menu.setCam('outfit');menu.setSoldier(c);menu.suitYaw=Math.PI-.44;menu.suitJump=0;
   const page=menu.render(`<div class="wardrobe" data-i18n-skip>
