@@ -6,7 +6,7 @@ export const operators=[
   ['cat','猫娘','Lynx','#ad79a6','短发猫耳 · 灵活动尾','Feline ears and articulated tail'],
   ['grub','蛆','Grub','#efe2b5','柔软分节 · 弹性落地','Soft segments and spring landing']
 ];
-export const modelId=(value,unlocked=true)=>operators.find(([id],i)=>id===value&&(unlocked||i<3))?.[0]||'standard';
+export const modelId=(value,unlocked=true)=>operators.find(([id],i)=>id===value&&(unlocked||i<1))?.[0]||'standard';
 export const tintOf=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s)?s.toLowerCase():'';
 export const baseTint=id=>operators.find(row=>row[0]===id)?.[3]||operators[0][3];
 export const costumeGear=c=>({helmet:c.helmet,vest:c.vest,model:modelId(c.model),tint:tintOf(c.tint)});

@@ -2,11 +2,33 @@ import * as T from 'three';
 import {mat} from './materials.js';
 import {modelId,tintOf,baseTint} from './operators.js';
 
+let camoMap;
+function suitCamo(){
+  if(camoMap)return camoMap;
+  const cv=document.createElement('canvas');cv.width=cv.height=128;
+  const g=cv.getContext('2d');g.fillStyle='#d2d2d2';g.fillRect(0,0,128,128);
+  let seed=7;const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
+  const shades=['#f5f5f5','#bdbdbd','#8e8e8e'];
+  for(let i=0;i<26;i++){
+    const x=rnd()*128,y=rnd()*128,a=5+rnd()*15,b=4+rnd()*10,rot=rnd()*Math.PI;
+    g.fillStyle=shades[i%3];
+    for(const ox of [-128,0,128])for(const oy of [-128,0,128]){
+      g.beginPath();g.ellipse(x+ox,y+oy,a,b,rot,0,Math.PI*2);g.fill();
+    }
+  }
+  camoMap=new T.CanvasTexture(cv);
+  camoMap.wrapS=camoMap.wrapT=T.RepeatWrapping;
+  camoMap.colorSpace=T.SRGBColorSpace;
+  camoMap.anisotropy=4;
+  return camoMap;
+}
 // Colour changes mutate only this actor's textiles. GPU textures stay shared.
 export function makeSuit(gear){
   const id=modelId(gear.model),tint=tintOf(gear.tint);
   if(id==='standard'&&!tint)return null;
-  const cloth=mat('tarp').clone(),plate=cloth.clone();
+  const cloth=mat('tarp').clone();
+  if(id==='standard'&&tint)cloth.map=suitCamo();
+  const plate=cloth.clone();
   cloth.side=plate.side=T.FrontSide;
   const c={id,cloth,plate,owned:[cloth,plate],paint(hex){
     cloth.color.set(tintOf(hex)||baseTint(id));this.skin?.color.copy(cloth.color);plate.color.copy(cloth.color).multiplyScalar(.52);
