@@ -127,10 +127,16 @@ try{
      equip(holder,{optic:item.id});
      for(let k=0;k<56;k++)step({ads:true});
      const checkGlass=()=>{
-       const expected=w.viewOptic,mask=['sniper','acog','thermal'].includes(expected)||w.w.alt;
-       if(!!g.scopeState!==!!mask || w.holder.visible===!!mask || w.adsT<.99 || !Number.isFinite(g.camera.fov))throw Error('遮挡或 FOV '+item.id);
-       if((expected==='thermal')!==(g.grade.uniforms.thermal.value===1))throw Error('热像 '+item.id);
+       const expected=w.viewOptic,high=['sniper','acog','thermal'].includes(expected);
+       const masked=high||(!!w.w.alt&&expected!=='iron');
+       const scope=!masked?null:(w.w.alt&&expected==='reddot'?'reflex':expected);
+       const legacy=masked&&!w.usesOpticLens&&expected!=='iron';
+       if(g.scopeState!==scope || w.holder.visible===legacy || w.adsT<.99 || !Number.isFinite(g.camera.fov))throw Error('遮挡或 FOV '+item.id);
+       if(w.w.info.ironParts?.some(part=>part.visible))throw Error('机瞄泄漏 '+item.id);
+       if(w.usesOpticLens&&w.w.info.opticParts?.some(part=>part.visible))throw Error('镜体未收起 '+item.id);
        g.renderPass.scene=g.scene;g.renderPass.camera=g.camera;g.vmPass.enabled=true;
+       g.updateOpticPass();g.updateLensPass();
+       if((expected==='thermal')!==(g.grade.uniforms.thermal.value===1))throw Error('热像 '+item.id);
        g.composer.render(1/60);
        if(gl.getError()!==gl.NO_ERROR)throw Error('GL '+item.id);
      };

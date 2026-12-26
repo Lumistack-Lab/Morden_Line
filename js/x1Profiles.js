@@ -99,7 +99,8 @@ export function sculptFore(id,front,rear,p){
   if(['aug','famas','tar21','g36c','qbz191','ak74','m16','hk417','g3','fal'].includes(id)){
     if(id==='ak74')skin([[z(.04),.038,.057,.015],[z(.16),.036,.066,.019],[z(.86),.035,.066,.02],[rear,.036,.059,.016]],.78,furn,'upper-guard');
     if(id==='g3'||id==='fal')skin([[front,.04,.055,.008],[z(.1),.039,.061,.011],[rear+.025,.04,.065,.012]],1,metal,'upper-tube');
-    if(['m16','hk417','qbz191'].includes(id)){
+    // 191 顶导轨改由 gunmodel.js 与机匣顶导轨统一生成（同材质、齿形、高度、齿距），避免两段样式不一。
+    if(['m16','hk417'].includes(id)){
       skin([[front,.046,.06,.012],[z(.05),.046,.067,.017],[rear,.046,.067,.017]],.3,metal,'rail-bed');
       if(!low)for(let i=0;i<13;i++){
         const a=z(.09+i*.064);

@@ -66,25 +66,16 @@ function mergeStaticMeshes(root) {
   }
 }
 
-// 机械瞄具校准：把“照门缺口 → 准星顶端”的瞄准线转正，并让 ADS 视点落在这条线上。
-// 旋转量写回枪模 root，info.sight 给出旋转后的视点；ADS 平移 -sight 后瞄准线恰好
-// 穿过相机原点并沿视线方向，弹着点因而与机瞄重合。光学瞄具（optic）不走这里。
-function calibrateIron(root, info, yRear, zRear, yFront, zFront, zEye) {
-  const dy = yFront - yRear, dz = zFront - zRear;
-  if (Math.abs(dz) < 1e-6) return;
-  const a = Math.atan2(-dy, -dz);          // 旋转后瞄准线平行于 -Z
-  const y = yRear + dy * ((zEye - zRear) / dz);
-  const ca = Math.cos(a), sa = Math.sin(a);
-  info.sight.set(0, y * ca - zEye * sa, y * sa + zEye * ca);
-  root.rotation.x = a;
-}
+// 机械瞄具只作第一人称展示，不参与瞄准：枪模不再为隐藏的准星做俯仰校准。
+// railSight 记录原机瞄眼线高度（略高于可见导轨顶面）；开镜时相机落在这条线上，
+// 枪身/导轨因此位于视线下方并呈现近大远小的透视，弹道仍沿屏幕中心直线飞行。
 
 function buildGunInner(weaponId, view, camo, opts) {
   const { bones:att, parts } = view;
   const def = WEAPONS[weaponId];
   const M = def.model;
   const root = new THREE.Group();
-  const info = { group: root, muzzle: new THREE.Object3D(), sight: new THREE.Vector3(), mag: null, leftHand: new THREE.Vector3(0, 0, -0.2), eject: new THREE.Vector3(0.03, 0.05, -0.05), optic: 'iron', reticle: null };
+  const info = { group: root, muzzle: new THREE.Object3D(), sight: new THREE.Vector3(), railSight: null, mag: null, leftHand: new THREE.Vector3(0, 0, -0.2), eject: new THREE.Vector3(0.03, 0.05, -0.05), optic: 'iron', reticle: null, ironParts: [], chargingX: 0 };
   const low = !!opts.low;
   // 第一人称/近景用高精度几何，AI、掉落武器和网络玩家用 low 低模
   const SEG = low ? 14 : 18;
@@ -108,13 +99,30 @@ function buildGunInner(weaponId, view, camo, opts) {
 
   info.feed = att.mag === 'drum' ? 'drum' : M.mag;
   info.zoom = view.optic?.fx.zoom ?? (def.defaultOptic ? def.defaultZoom : 1.2);
-  function skin(stations,round,material,name='x1-body'){
-    const mesh=add(loft(stations,round,low),material,0,0,0);mesh.name=name;return mesh;
+  function skin(stations,round,material,name='x1-body',parent=root){
+    const mesh=add(loft(stations,round,low),material,0,0,0,0,0,0,parent);mesh.name=name;return mesh;
   }
   const paint = { skin, add, det, box:bgeo, tube:cgeo, metal, dark, steel, furn, body, low };
   const finish = () => {
+    // 发射器/重武器也带一个随击发后移的装填拉柄，保证所有武器都有后坐枪栓表现。
+    if (M.rpg && !info.charging) {
+      // 拉柄/枪栓装在枪身右侧（正 X）并外凸，保持枪械右侧布局。
+      const spot = weaponId==='rpg' ? [.056,.06,.02] : weaponId==='law' ? [.056,.06,.02]
+        : weaponId==='stinger' ? [.046,.06,.03] : weaponId==='javelin' ? [.072,.075,-.08]
+        : weaponId==='mk19' ? [.052,.066,.03] : [.052,.072,.03];
+      const chg = new THREE.Group();
+      chg.name = 'bolt-charging-group';
+      chg.position.set(spot[0],spot[1],spot[2]);
+      root.add(chg);
+      add(bgeo(0.016,0.012,0.034), steel, 0,0,0, 0,0,0, chg);
+      add(cgeo(0.007,0.007,0.026,10), steel, 0.011,0,0, 0,Math.PI/2,0, chg);
+      info.charging = chg;
+      info.chargingX = spot[0] + 0.011;
+      info.chargingTravel = 0.05;
+    }
     root.add(info.muzzle);
     dressGun(def, view, info, paint);
+    if (!info.railSight) info.railSight = info.sight.clone();
     return info;
   };
   if (M.rpg && !['short','tube'].includes(M.stock)) {
@@ -151,13 +159,18 @@ function buildGunInner(weaponId, view, camo, opts) {
     return finish();
   }
 
+  // 手枪套筒（或左轮转轮/击锤）独立成组，射击时后移再复位。
+  const slideGroup = new THREE.Group();
+  slideGroup.name = M.revolver ? 'revolver-cylinder-group' : 'pistol-slide-group';
+  root.add(slideGroup);
+
   function slideFrame(y,rake){
     const open=M.stock==='open',heel=M.stock==='classic'?.012:.016;
     const slide=slides[weaponId];
-    if(slide)skin(slide[1].map(row=>row.map(v=>v/1000)),slide[0],body);
+    if(slide)skin(slide[1].map(row=>row.map(v=>v/1000)),slide[0],body,'x1-body',slideGroup);
     else skin([[-.18,y-.012,y+.009,.011],[-.168,y-.016,y+.016,.015],[-.137,y-.016,y+.016,.015],
       [-.131,y-.016,y+(open?.004:.016),.015],[-.078,y-.016,y+(open?.004:.016),.015],
-      [-.068,y-.016,y+.016,.015],[.021,y-.016,y+.016,.015],[.032,y-.014,y+.01,heel]],M.stock==='classic'?.56:.26,body);
+      [-.068,y-.016,y+.016,.015],[.021,y-.016,y+.016,.015],[.032,y-.014,y+.01,heel]],M.stock==='classic'?.56:.26,body,'x1-body',slideGroup);
     add(cgeo(.008,.008,.125,SEG),steel,0,y,-.119);
     shell('x1-frame',[[-.149,.038],[.032,.038],[.057,.027],[.046,.015],[.034,.012],[.006,-.005],[-.013,.009],[-.136,.011],[-.149,.019]],.027,metal);
     const grip=shell('x1-grip',[[-.024,.046],[.022,.048],[.024,.025],[.02,-.013],[.026,-.044],[.019,-.052],[-.024,-.052],[-.021,-.008],[-.026,.021]],.029,furn);
@@ -168,17 +181,17 @@ function buildGunInner(weaponId, view, camo, opts) {
       const lug=weaponId==='rhino'?.009:weaponId==='model29'?.039:.027;
       skin([[-.242,lug+.008,.069,.011],[-.226,lug,.073,.014],[-.081,lug,.073,.014],[-.065,.013,.074,.017],[.014,.008,.074,.017],[.044,.012,.06,.014]],.38,body);
       add(cgeo(0.011, 0.011, 0.2), body, 0, 0.06, -0.14);
-      info.mag = add(cgeo(0.028, 0.028, 0.05, 12), metal, 0, 0.05, -0.02);
+      info.mag = add(cgeo(0.028, 0.028, 0.05, 12), metal, 0, 0.05, -0.02, 0, 0, 0, slideGroup);
       shell('x1-grip',[[.005,.028],[.035,.042],[.055,.014],[.051,-.012],[.074,-.061],[.067,-.077],[.022,-.072],[.012,-.035],[.018,-.008],[.005,.003]],.032,mat('gunWood'));
-      add(bgeo(0.004, 0.012, 0.01), metal, 0, 0.078, -0.23);
+      info.ironParts.push(add(bgeo(0.004, 0.012, 0.01), metal, 0, 0.078, -0.23));
       info.muzzle.position.set(0, 0.06, -0.25);
       info.sight.set(0, 0.083, 0.02);
     } else if (M.poly) {
       // QSZ-92：多边形套筒、平移击针、无外露击锤、双排长弹匣
       slideFrame(.052,.22);
       add(bgeo(0.005, 0.03, 0.04), metal, 0, 0.0, -0.035);
-      add(bgeo(0.004, 0.01, 0.008), metal, 0, 0.073, -0.16);
-      add(bgeo(0.018, 0.01, 0.01), metal, 0, 0.073, 0.02);
+      info.ironParts.push(add(bgeo(0.004, 0.01, 0.008), metal, 0, 0.073, -0.16, 0, 0, 0, slideGroup));
+      info.ironParts.push(add(bgeo(0.018, 0.01, 0.01), metal, 0, 0.073, 0.02, 0, 0, 0, slideGroup));
       info.mag = add(bgeo(0.024, 0.11, 0.036), metal, 0, -0.04, 0.03, 0.22);
       info.muzzle.position.set(0, 0.052, -0.18);
       info.sight.set(0, 0.08, 0.03);
@@ -186,27 +199,28 @@ function buildGunInner(weaponId, view, camo, opts) {
     } else {
       slideFrame(.05,.25);
       add(bgeo(0.005, 0.03, 0.04), metal, 0, 0.0, -0.035);
-      add(bgeo(0.004, 0.01, 0.008), metal, 0, 0.071, -0.16);
-      add(bgeo(0.02, 0.01, 0.01), metal, 0, 0.071, 0.02);
+      info.ironParts.push(add(bgeo(0.004, 0.01, 0.008), metal, 0, 0.071, -0.16, 0, 0, 0, slideGroup));
+      info.ironParts.push(add(bgeo(0.02, 0.01, 0.01), metal, 0, 0.071, 0.02, 0, 0, 0, slideGroup));
       info.mag = add(bgeo(0.024, 0.09, 0.035), metal, 0, -0.03, 0.03, 0.25);
       info.muzzle.position.set(0, 0.05, -0.18);
       info.sight.set(0, 0.076, 0.03);
       if (att.mag === 'ext') info.mag.scale.y = 1.6;
     }
+    const railZ = info.sight.z;
     if (!low) {
       // —— 近景细节：套筒防滑纹、抛壳窗、扳机、导轨、弹匣底板 ——
       const sy = M.revolver ? 0.055 : (M.poly ? 0.052 : 0.05);
       const sz0 = M.revolver ? -0.05 : -0.02;
-      for (let i = 0; i < 5; i++) add(bgeo(0.0315, 0.024, 0.0025), dark, 0, sy, sz0 + i * 0.012);
-      add(bgeo(0.002, 0.014, 0.028), dark, 0.0155, sy + 0.004, -0.07);          // 抛壳窗
+      for (let i = 0; i < 5; i++) add(bgeo(0.0315, 0.024, 0.0025), dark, 0, sy, sz0 + i * 0.012, 0, 0, 0, M.revolver ? root : slideGroup);
+      add(bgeo(0.002, 0.014, 0.028), dark, 0.0155, sy + 0.004, -0.07, 0, 0, 0, M.revolver ? root : slideGroup);          // 抛壳窗
       add(bgeo(0.008, 0.02, 0.006), steel, 0, M.revolver ? 0.02 : 0.012, -0.035, -0.3); // 扳机
       add(bgeo(0.018, 0.004, 0.036), metal, 0, M.revolver ? -0.004 : 0.0, -0.035);      // 扳机护圈下缘
       add(bgeo(0.022, 0.006, 0.05), dark, 0, 0.008, -0.1);                       // 下挂导轨
       for (let i = 0; i < 3; i++) add(bgeo(0.024, 0.002, 0.004), metal, 0, 0.006, -0.085 - i * 0.012);
       if (M.revolver) {
-        add(cgeo(0.03, 0.03, 0.045, SEG), steel, 0, 0.05, -0.02, 0, 0, Math.PI / 2); // 转轮
-        for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(cgeo(0.006, 0.006, 0.048, 8), dark, 0, 0.05 + Math.cos(a) * 0.019, -0.02 + Math.sin(a) * 0.019, 0, 0, Math.PI / 2); }
-        add(bgeo(0.008, 0.022, 0.012), steel, 0, 0.078, 0.03, 0.3);                // 击锤
+        add(cgeo(0.03, 0.03, 0.045, SEG), steel, 0, 0.05, -0.02, 0, 0, Math.PI / 2, slideGroup); // 转轮
+        for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(cgeo(0.006, 0.006, 0.048, 8), dark, 0, 0.05 + Math.cos(a) * 0.019, -0.02 + Math.sin(a) * 0.019, 0, 0, Math.PI / 2, slideGroup); }
+        add(bgeo(0.008, 0.022, 0.012), steel, 0, 0.078, 0.03, 0.3, 0, 0, slideGroup);                // 击锤
         add(bgeo(0.004, 0.028, 0.006), steel, 0, 0.02, 0.04, 0.3);                 // 转轮锁
       }
       if (!M.revolver && info.mag?.isMesh) {
@@ -217,23 +231,24 @@ function buildGunInner(weaponId, view, camo, opts) {
     if (att.muzzle === 'suppressor') { add(cgeo(0.018, 0.018, 0.14), mat('gunPoly'), 0, 0.05, -0.25); info.muzzle.position.z -= 0.14; }
     else if (att.muzzle) { add(cgeo(0.014, 0.014, 0.04), metal, 0, 0.05, -0.2); info.muzzle.position.z -= 0.04; }
     if (att.laser) { add(bgeo(0.025, 0.022, 0.05), mat('gunPoly'), 0, 0.005, -0.12); addLaser(add, 0, 0.005, -0.146); }
-    const opticStart = root.children.length;
+    const opticParent = M.revolver ? root : slideGroup;
+    const opticStart = opticParent.children.length;
     if (att.optic === 'reddot') {
-      add(bgeo(0.03, 0.006, 0.04), metal, 0, 0.07, -0.02);
-      add(bgeo(0.004, 0.035, 0.012), metal, -0.016, 0.09, -0.035);
-      add(bgeo(0.004, 0.035, 0.012), metal, 0.016, 0.09, -0.035);
-      add(bgeo(0.036, 0.004, 0.012), metal, 0, 0.108, -0.035);
-      info.lens = add(new THREE.PlaneGeometry(0.028, 0.03), mat('lens'), 0, 0.09, -0.035);
-      info.reticle = add(new THREE.CircleGeometry(0.0012, 10), mat('reticle'), 0, 0.09, -0.036);
+      add(bgeo(0.03, 0.006, 0.04), metal, 0, 0.07, -0.02, 0, 0, 0, opticParent);
+      add(bgeo(0.004, 0.035, 0.012), metal, -0.016, 0.09, -0.035, 0, 0, 0, opticParent);
+      add(bgeo(0.004, 0.035, 0.012), metal, 0.016, 0.09, -0.035, 0, 0, 0, opticParent);
+      add(bgeo(0.036, 0.004, 0.012), metal, 0, 0.108, -0.035, 0, 0, 0, opticParent);
+      info.lens = add(new THREE.PlaneGeometry(0.028, 0.03), mat('lens'), 0, 0.09, -0.035, 0, 0, 0, opticParent);
+      info.reticle = add(new THREE.CircleGeometry(0.0012, 10), mat('reticle'), 0, 0.09, -0.036, 0, 0, 0, opticParent);
       info.sight.set(0, 0.09, 0.04);
       info.optic = 'reddot';
     }
-    if (att.optic === 'reddot') info.opticParts = root.children.slice(opticStart);
+    if (att.optic === 'reddot') info.opticParts = opticParent.children.slice(opticStart);
     if(weaponId==='eagle'){
-      skin([[-.167,.05,.064,.007],[-.159,.05,.069,.009],[-.07,.05,.069,.009],[-.062,.05,.064,.007]],.32,metal,'slide-rib');
+      skin([[-.167,.05,.064,.007],[-.159,.05,.069,.009],[-.07,.05,.069,.009],[-.062,.05,.064,.007]],.32,metal,'slide-rib',slideGroup);
     }else if(M.stock==='heavy') {
-      add(bgeo(.037,.045,.142),body,0,.044,-.10);
-      add(cgeo(.016,.017,.155,SEG),steel,0,.048,-.112);
+      add(bgeo(.037,.045,.142),body,0,.044,-.10,0,0,0,slideGroup);
+      add(cgeo(.016,.017,.155,SEG),steel,0,.048,-.112,0,0,0,slideGroup);
     } else if(weaponId==='m9'){
       add(cgeo(.009,.009,.132,SEG),steel,0,.055,-.108);
     } else if(M.stock==='open') {
@@ -247,7 +262,11 @@ function buildGunInner(weaponId, view, camo, opts) {
       add(bgeo(.002,.003,.026),mat('rubber'),side*.0145,-.014-i*.008,.028+i*.002,.24);
     const scale=M.recv/(M.revolver ? .27 : .20);
     root.scale.z=scale;info.sight.z*=scale;
+    info.railSight=new THREE.Vector3(0,info.sight.y,railZ*scale);
+    if (!att.optic) info.sight.copy(info.railSight);
     info.leftHand.set(-.01,-.03,.02*scale);
+    info.charging=slideGroup;
+    info.chargingTravel=M.revolver ? 0.014 : 0.032;
     return finish();
   }
 
@@ -280,10 +299,16 @@ function buildGunInner(weaponId, view, camo, opts) {
   // 机匣
   skin(receiver(weaponId,M,recvH), M.stock==='ak'?.52:bullpup?.46:.29,body);
   const railY = 0.03 + recvH / 2;
-  add(bgeo(0.024, 0.012, recv), metal, 0, railY + 0.006, (zRear + zFront) / 2);
+  const railParts = [];
+  railParts.push(add(bgeo(0.024, 0.012, recv), metal, 0, railY + 0.006, (zRear + zFront) / 2));
   const cz = (zRear + zFront) / 2;
+  // 默认开镜眼线取原照门/准星顶端高度（约高于可见导轨顶面 2.2cm），提把/顶置弹匣在分支内调整。
+  const railEyeZ = zRear + 0.13;
+  const frontLift = topMag ? 0.05 : 0;
+  info.railSight = new THREE.Vector3(0, railY + 0.038 + frontLift, railEyeZ);
+  let boltGroup = null;
   if (!low) {
-    if (!qbzCarry) for (let i = 0; i < Math.floor(recv / 0.02); i++) add(bgeo(0.026, 0.004, 0.008), metal, 0, railY + 0.014, zRear - 0.01 - i * 0.02);
+    if (!qbzCarry) for (let i = 0; i < Math.floor(recv / 0.02); i++) railParts.push(add(bgeo(0.026, 0.004, 0.008), metal, 0, railY + 0.014, zRear - 0.01 - i * 0.02));
     // 抛壳窗：外框 + 深色内衬 + 半开的挡板
     add(bgeo(0.004, 0.03, 0.068), metal, 0.0265, 0.035, portZ);
     add(bgeo(0.002, 0.022, 0.056), dark, 0.0286, 0.035, portZ);
@@ -299,9 +324,21 @@ function buildGunInner(weaponId, view, camo, opts) {
     for (const zz of [zRear - 0.03, zRear - recv * 0.72]) for (const sx of [-1, 1]) add(cgeo(0.0035, 0.0035, 0.004, 8), steel, sx * 0.0265, 0.012, zz, 0, 0, Math.PI / 2);
     // 弹匣井喇叭口
     add(bgeo(0.058, 0.014, 0.02), metal, 0, -0.028, bullpup ? 0.12 : -0.03);
-    // 拉机柄：柄体 + 圆柱柄头
-    add(bgeo(0.02, 0.01, 0.03), metal, 0.03, 0.045, zRear - 0.04);
-    add(cgeo(0.006, 0.006, 0.018, 10), steel, 0.042, 0.045, zRear - 0.04, 0, 0, Math.PI / 2);
+    // 拉机柄：柄体 + 横向圆柱柄头，整组后移实现枪栓往复（95 族位于提把内，见下方提把分支）。
+    // 枪栓装在枪身右侧（正 X）并外凸；栓动狙击枪由下方大栓柄驱动同一组。
+    if (!qbzCarry) {
+      boltGroup = new THREE.Group();
+      boltGroup.name = 'bolt-charging-group';
+      boltGroup.position.set(0, 0.045, zRear - 0.04);
+      root.add(boltGroup);
+      if (!(def.type==='sniper' && def.fire==='bolt')) {
+        add(bgeo(0.022, 0.012, 0.04), steel, 0.03, 0, 0, 0, 0, 0, boltGroup);
+        add(cgeo(0.007, 0.007, 0.026, 10), steel, 0.044, 0, 0, 0, Math.PI / 2, 0, boltGroup);
+      }
+      info.charging = boltGroup;
+      info.chargingX = def.type==='sniper' && def.fire==='bolt' ? 0.05 : 0.032;
+      info.chargingTravel = 0.055;
+    }
     // 后部背带环
     add(cgeo(0.006, 0.006, 0.004, 8), steel, -0.028, 0.02, zRear - 0.01, 0, 0, Math.PI / 2);
   }
@@ -341,6 +378,19 @@ function buildGunInner(weaponId, view, camo, opts) {
     add(bgeo(0.026, 0.008, hand * 0.8), metal, 0, 0.03 - handH / 2 - 0.004, (hz0 + hz1) / 2);
   }
   if (!customFore && M.color !== 'wood' && !qbzBull) add(bgeo(0.022, 0.01, hand), metal, 0, 0.03 + handH / 2 + 0.005, (hz0 + hz1) / 2);
+  if (weaponId === 'qbz191') {
+    // 191 护木顶导轨：与机匣顶共用 railY、metal 方齿与 0.02 齿距，从 hz0 连续排到护木前端，
+    // 与机匣段严丝合缝，两段外观一致。
+    const bed = add(bgeo(0.024, 0.012, hand), metal, 0, railY + 0.006, (hz0 + hz1) / 2);
+    railParts.push(bed);
+    if (!low) {
+      for (let i = 0; i < Math.floor(hand / 0.02); i++) {
+        const zz = hz0 - 0.01 - i * 0.02;
+        if (zz < hz1 + 0.01) break;
+        railParts.push(add(bgeo(0.026, 0.004, 0.008), metal, 0, railY + 0.014, zz));
+      }
+    }
+  }
   info.leftHand.set(0, -0.005, hz0 - hand * 0.55);
   if(weaponId==='m870'||weaponId==='benelli')info.leftHand.set(-.009,-.026,hz0-hand*.49);
   if(weaponId==='m249')info.leftHand.set(-.012,-.029,hz0-hand*.5);
@@ -411,8 +461,11 @@ function buildGunInner(weaponId, view, camo, opts) {
   }
   if (M.mag==='twin') for (const s of [-1,1]) add(cgeo(.017,.017,hand+barrel*.85),dark,.018*s,-.005,hz0-(hand+barrel*.85)/2);
   if (def.type==='sniper' && def.fire==='bolt') {
-    add(cgeo(.008,.008,.054,10),steel,.044,.035,0,0,Math.PI/2);
-    add(new THREE.SphereGeometry(.014,10,7),dark,.071,.035,0);
+    const parent=boltGroup||root;
+    const by=boltGroup ? .035-boltGroup.position.y : .035;
+    const bz=boltGroup ? -boltGroup.position.z : 0;
+    add(cgeo(.009,.009,.058,10),steel,.044,by,bz,0,Math.PI/2,0,parent);
+    add(new THREE.SphereGeometry(.016,10,7),steel,.074,by,bz,0,0,0,parent);
   }
   if (!low) {
     const cuts=def.type==='smg'?5:def.type==='lmg'?10:7;
@@ -492,6 +545,7 @@ function buildGunInner(weaponId, view, camo, opts) {
   const opticLift = (topMag ? 0.05 : 0) + (qbzCarry && optic ? 0.052 : 0); // P90 顶匣 / 95 提把顶梁把瞄具整体抬高
   const sightY = railY + 0.035 + opticLift;
   if (!optic && !qbzCarry) {
+    const ironStart = root.children.length;
     const fy = railY + 0.006 + opticLift, py = railY + 0.02 + opticLift;
     add(bgeo(0.02, 0.012, 0.012), metal, 0, fy, hz1 + 0.02);                 // 准星座
     add(bgeo(0.004, 0.035, 0.006), steel, 0, py, hz1 + 0.02);                // 准星柱
@@ -500,8 +554,8 @@ function buildGunInner(weaponId, view, camo, opts) {
     add(bgeo(0.022, 0.022, 0.016), metal, 0, py, zRear - 0.02);              // 后照门座
     det(bgeo(0.014, 0.005, 0.006), metal, 0, py + 0.014, zRear - 0.02);      // 照门横梁
     det(bgeo(0.003, 0.006, 0.003), dark, 0, py + 0.018, zRear - 0.02);       // 缺口
-    // 瞄准线 = 缺口中心 → 准星柱顶（两者同高，弹道不再落在准星下方）
-    calibrateIron(root, info, py + 0.018, zRear - 0.02, py + 0.0175, hz1 + 0.02, zRear + 0.13);
+    info.ironParts.push(...root.children.slice(ironStart));
+    info.railSight.set(0, py + 0.018, railEyeZ);
   }
   // 提把：95 式 / 95 班机的标志性造型
   const oz = zRear - recv * 0.45;
@@ -514,11 +568,13 @@ function buildGunInner(weaponId, view, camo, opts) {
     const qbzPostTop = cy + 0.018;
     if (qbzCarry) {
       // 95 前端准星座：高基座、两侧护耳和准星柱。
+      const frontIron = root.children.length;
       const baseTop = 0.047, postH = qbzPostTop - baseTop;
       add(bgeo(0.024, 0.03, 0.028), metal, 0, 0.032, qbzFrontZ);
       add(bgeo(0.012, postH, 0.016), metal, 0, (qbzPostTop + baseTop) / 2, qbzFrontZ);
       for (const sx of [-1, 1]) add(bgeo(0.005, postH, 0.022), metal, sx * 0.013, (qbzPostTop + baseTop) / 2, qbzFrontZ);
       add(bgeo(0.004, 0.012, 0.006), steel, 0, qbzPostTop - 0.006, qbzFrontZ);
+      info.ironParts.push(...root.children.slice(frontIron));
     }
     if (qbzCarry) {
       // 95/QBB：提把始终保留；装瞄具时底座落在提把顶梁上方。
@@ -526,16 +582,30 @@ function buildGunInner(weaponId, view, camo, opts) {
       add(bgeo(0.022, 0.014, cb - cf), metal, 0, cy, (cf + cb) / 2).name='95-bridge';
       add(bgeo(0.014, postH, 0.018), metal, 0, railY + (cy - railY) / 2, cf - 0.006, 0.35);
       add(bgeo(0.016, postH, 0.02), metal, 0, railY + (cy - railY) / 2, cb);
-      add(bgeo(0.012, 0.008, 0.055), steel, 0, cy - 0.011, cf + (cb - cf) * 0.27);
-      det(bgeo(0.005, 0.005, 0.03), dark, 0, cy - 0.013, cf + (cb - cf) * 0.22);
+      // 提把内拉机柄：机匣顶面伸入提把镂空的钩形柄片与转轴销，随枪栓一起前后滑动。
+      const chZ = cf + (cb - cf) * 0.22;
+      const chg = new THREE.Group();
+      chg.name = '95-charging-group';
+      chg.position.set(0, railY + 0.0125, chZ);
+      root.add(chg);
+      info.charging = chg;
+      info.chargingX = 0;
+      info.chargingTravel = 0.062;
+      add(bgeo(0.016, 0.006, 0.044), metal, 0, -0.0005, 0, 0, 0, 0, chg);
+      shell('95-charging', [[-0.014,0],[-0.018,0.006],[-0.019,0.012],[-0.016,0.017],[-0.010,0.020],[-0.004,0.019],[-0.002,0.015],[0.002,0.011],[0.010,0.008],[0.014,0.004],[0.013,0]], .008, steel, chg);
+      add(cgeo(0.0034, 0.0034, 0.012, 10), steel, 0, 0.0055, -0.001, 0, Math.PI / 2, 0, chg);
+      det(cgeo(0.0018, 0.0018, 0.0126, 8), dark, 0, 0.0055, -0.001, 0, Math.PI / 2, 0, chg);
       if (!optic) {
+        const rearIron = root.children.length;
         add(bgeo(0.022, 0.012, 0.02), metal, 0, cy + 0.012, cb - 0.012);
         det(bgeo(0.006, 0.005, 0.008), dark, 0, cy + 0.016, cb - 0.012);
-        calibrateIron(root, info, qbzPostTop, cb - 0.012, qbzPostTop, qbzFrontZ, zRear + 0.12);
+        info.ironParts.push(...root.children.slice(rearIron));
+        info.railSight.set(0, qbzPostTop, zRear + 0.12);
       } else {
         // 提把顶梁上的短导轨。
         add(bgeo(0.026, 0.007, 0.13), metal, 0, cy + 0.0105, oz);
         for (let i = 0; i < 6; i++) det(bgeo(0.028, 0.003, 0.012), metal, 0, cy + 0.0155, oz + 0.0525 - i * 0.021);
+        info.railSight.set(0, cy + 0.028, railEyeZ);
       }
     } else if (optic) {
       // 其余无托枪装瞄具时提把让位，只保留两侧矮安装座。
@@ -546,15 +616,17 @@ function buildGunInner(weaponId, view, camo, opts) {
       add(bgeo(0.017, 0.014, cb - cf), metal, 0, cy, (cf + cb) / 2);
       add(bgeo(0.013, 0.045, 0.016), metal, 0, railY + 0.022, cf - 0.03);      // 前支柱
       add(bgeo(0.022, 0.032, 0.016), metal, 0, railY + 0.018, cb + 0.02);      // 后支柱
+      const frontIron = root.children.length;
       add(bgeo(0.026, 0.018, 0.02), metal, 0, cy + 0.014, cf - 0.03);          // 前准星护圈
       add(bgeo(0.004, 0.022, 0.006), metal, 0, cy + 0.022, cf - 0.03);         // 准星
       add(bgeo(0.024, 0.02, 0.014), metal, 0, railY + 0.04, zRear - 0.025);    // 后照门
-      // 提把机瞄：照门顶端 → 准星顶端连成瞄准线（两者有高差，需把枪身微抬对齐弹道）
-      calibrateIron(root, info, railY + 0.05, zRear - 0.025, cy + 0.033, cf - 0.03, zRear + 0.12);
+      info.ironParts.push(...root.children.slice(frontIron));
+      info.railSight.set(0, cy + 0.013, zRear + 0.12);
     }
   }
   // 瞄具
   info.optic = optic || 'iron';
+  if (!optic) info.sight.copy(info.railSight);
   const opticStart = root.children.length;
   if (optic === 'reddot') {
     // 与手枪红点同款：开放式框架 + 小镜片（镜筒会在 ADS 时形成一圈黑边）
@@ -608,31 +680,61 @@ function buildGunInner(weaponId, view, camo, opts) {
     info.sight.set(0, sightY + 0.005, oz + 0.14);
   } else if (optic === 'sniper') {
     const sy = sightY + 0.018;
-    if(weaponId==='awp'&&!parts.optic){
-      add(cgeo(.03,.03,.049,SEG),dark,0,sy,oz-.204);
-      add(cgeo(.024,.024,.045,SEG),mat('rubber'),0,sy,oz+.157);
-      add(new THREE.CircleGeometry(.0215,SEG),mat('lensDark'),0,sy,oz+.18);
-      for(let i=0;i<6;i++)det(cgeo(.025,.025,.003,SEG),steel,0,sy,oz+.137+i*.006);
-      for(const s of [-1,1])add(cgeo(.012,.012,.021,SEG),dark,.02*s,sy,oz,0,Math.PI/2);
-      add(cgeo(.021,.021,.007,SEG),steel,0,sy+.041,oz,Math.PI/2);
-      add(bgeo(.007,.008,.006),mat('brass'),0,sy+.024,oz+.137);
+    const factory = weaponId === 'awp' && !parts.optic;
+    const K = factory ? 1.1 : 0.94;
+    const r = v => +(v * K).toFixed(4);
+    const so = 24; // 镜筒段数高于机匣，避免近看出现明显棱角
+    const rubber = mat('rubber');
+    const baseY = railY + opticLift;
+    // 一体式双镜环底座：底部咬住导轨，上方托住镜筒，带横向锁紧螺母
+    add(bgeo(0.03, 0.014, 0.15), metal, 0, baseY + 0.012, oz);
+    for (const s of [-1, 1]) {
+      const zz = oz + s * 0.06;
+      add(bgeo(0.02, 0.02, 0.016), metal, 0, baseY + 0.028, zz);
+      add(cgeo(r(0.0192), r(0.0192), 0.012, so), dark, 0, sy, zz);
+      det(bgeo(0.008, 0.003, 0.014), steel, 0, sy + r(0.0192), zz);
+      det(cgeo(0.0055, 0.0055, 0.006, 6), steel, 0.017, baseY + 0.018, zz, 0, 0, Math.PI / 2);
+      det(cgeo(0.0055, 0.0055, 0.006, 6), steel, -0.017, baseY + 0.018, zz, 0, 0, Math.PI / 2);
     }
-    add(bgeo(0.02, 0.03, 0.02), metal, 0, railY + 0.02 + opticLift, oz - 0.06);
-    add(bgeo(0.02, 0.03, 0.02), metal, 0, railY + 0.02 + opticLift, oz + 0.06);
-    add(cgeo(0.016, 0.016, 0.26, SEG), metal, 0, sy, oz);
-    add(cgeo(0.028, 0.017, 0.08, SEG), metal, 0, sy, oz - 0.15);
-    add(cgeo(0.022, 0.016, 0.05, SEG), metal, 0, sy, oz + 0.14);
-    add(cgeo(0.02, 0.02, 0.03, 12), metal, 0, sy + 0.025, oz, Math.PI / 2);
-    // 镜环、调焦环、目镜防滑纹
-    det(cgeo(0.0185, 0.0185, 0.008, SEG), dark, 0, sy, oz - 0.05);
-    det(cgeo(0.0185, 0.0185, 0.008, SEG), dark, 0, sy, oz + 0.05);
-    det(cgeo(0.0198, 0.0198, 0.006, SEG), dark, 0, sy, oz + 0.108);
-    det(cgeo(0.0185, 0.0185, 0.006, SEG), dark, 0, sy, oz + 0.126);
-    det(cgeo(0.0265, 0.0265, 0.012, SEG), metal, 0, sy, oz - 0.185);
-    add(new THREE.CircleGeometry(0.027, SEG), mat('lensDark'), 0, sy, oz - 0.191);
+    // 主镜筒
+    add(cgeo(r(0.0158), r(0.0158), 0.23, so), metal, 0, sy, oz);
+    // 物镜：收腰过渡 → 喇叭形物镜罩 → 遮光筒，前端收一圈细倒角
+    add(cgeo(r(0.0215), r(0.0158), 0.022, so), metal, 0, sy, oz - 0.125);
+    add(cgeo(r(0.0292), r(0.0215), 0.06, so), metal, 0, sy, oz - 0.165);
+    add(cgeo(r(0.03), r(0.03), 0.026, so), dark, 0, sy, oz - 0.207);
+    det(cgeo(r(0.0306), r(0.0306), 0.0028, so, true), metal, 0, sy, oz - 0.197);
+    det(cgeo(r(0.0306), r(0.0306), 0.0028, so, true), steel, 0, sy, oz - 0.2135);
+    det(new THREE.RingGeometry(r(0.0262), r(0.0298), so), dark, 0, sy, oz - 0.2205, 0, Math.PI, 0);
+    add(new THREE.CircleGeometry(r(0.0262), so), mat('lensDark'), 0, sy, oz - 0.2204, 0, Math.PI, 0);
+    add(new THREE.CircleGeometry(r(0.024), so), mat('lens'), 0, sy, oz - 0.2208, 0, Math.PI, 0);
+    // 后段：变倍环、目镜锥与带防滑纹的橡胶眼罩
+    det(cgeo(r(0.0194), r(0.0194), 0.026, so), dark, 0, sy, oz + 0.105);
+    for (let i = 0; i < 4; i++) det(cgeo(r(0.0201), r(0.0201), 0.0024, so, true), steel, 0, sy, oz + 0.094 + i * 0.007);
+    add(cgeo(r(0.0232), r(0.0164), 0.044, so), metal, 0, sy, oz + 0.142);
+    add(cgeo(r(0.0246), r(0.0246), 0.022, so, true), rubber, 0, sy, oz + 0.176);
+    det(cgeo(r(0.0252), r(0.0252), 0.003, so, true), dark, 0, sy, oz + 0.169);
+    det(cgeo(r(0.0252), r(0.0252), 0.003, so, true), dark, 0, sy, oz + 0.182);
+    det(new THREE.RingGeometry(r(0.0196), r(0.0238), so), rubber, 0, sy, oz + 0.187);
+    add(new THREE.CircleGeometry(r(0.0196), so), mat('lensDark'), 0, sy, oz + 0.1864);
+    add(new THREE.CircleGeometry(r(0.0175), so), mat('lens'), 0, sy, oz + 0.1868);
+    // 顶部高低旋钮、右侧风偏旋钮、左侧视差旋钮：底座 + 滚花旋帽 + 顶盖
+    const tubeTop = r(0.0158), tubeSide = r(0.0158);
+    add(cgeo(r(0.0138), r(0.0138), 0.006, 16), metal, 0, tubeTop + 0.0005, oz, Math.PI / 2, 0, 0);
+    add(cgeo(r(0.011), r(0.011), 0.018, 16), dark, 0, tubeTop + 0.0105, oz, Math.PI / 2, 0, 0);
+    det(cgeo(r(0.0118), r(0.0118), 0.0024, 16, true), steel, 0, tubeTop + 0.005, oz, Math.PI / 2, 0, 0);
+    det(cgeo(r(0.0118), r(0.0118), 0.0024, 16, true), steel, 0, tubeTop + 0.015, oz, Math.PI / 2, 0, 0);
+    add(cgeo(r(0.0078), r(0.0078), 0.003, 14), steel, 0, tubeTop + 0.021, oz, Math.PI / 2, 0, 0);
+    add(cgeo(r(0.0122), r(0.0122), 0.005, 16), metal, tubeSide + 0.0005, sy, oz, 0, Math.PI / 2, 0);
+    add(cgeo(r(0.0102), r(0.0102), 0.015, 16), dark, tubeSide + 0.009, sy, oz, 0, Math.PI / 2, 0);
+    det(cgeo(r(0.0109), r(0.0109), 0.0022, 16, true), steel, tubeSide + 0.0105, sy, oz, 0, Math.PI / 2, 0);
+    add(cgeo(r(0.0072), r(0.0072), 0.0026, 14), steel, tubeSide + 0.0178, sy, oz, 0, Math.PI / 2, 0);
+    add(cgeo(r(0.0104), r(0.0104), 0.004, 16), metal, -tubeSide - 0.0005, sy, oz + 0.012, 0, Math.PI / 2, 0);
+    add(cgeo(r(0.0084), r(0.0084), 0.011, 16), dark, -tubeSide - 0.007, sy, oz + 0.012, 0, Math.PI / 2, 0);
+    add(cgeo(r(0.0058), r(0.0058), 0.0024, 14), steel, -tubeSide - 0.0138, sy, oz + 0.012, 0, Math.PI / 2, 0);
     info.sight.set(0, sy, oz + 0.2);
   }
   info.opticParts = root.children.slice(opticStart);
+  info.railParts = railParts;
   // 激光
   if (att.laser) {
     add(bgeo(0.022, 0.025, 0.06), mat('gunPoly'), 0.038, 0.03, hz1 + 0.05);

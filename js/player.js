@@ -9,7 +9,7 @@ import { WeaponSystem } from './weapons.js';
 import { clamp, damp, lerp, raySphere, rayAABB, DEG } from './util.js';
 import { WEAPONS, LETHALS, TACTICALS, gearOf } from './data.js';
 import { createSoldierModel, animateSoldier, applyFlashTex } from './soldier.js';
-import { fallPacket, moveAxes } from './bodyPose.js';
+import { fallPacket, moveAxes, poseHeldBlade } from './bodyPose.js';
 import { buildBlade } from './blade.js';
 
 // 滑铲结束后到下一次可滑铲的最短间隔（秒）；滑铲本身持续 SLIDE_DURATION 秒。
@@ -135,7 +135,8 @@ export class Player {
       side: 0, forward: 1, ride: '', sprint: false, air: false, aim: 0, action: '', progress: 0, blade: false, fall: null };
     if (ws.skinId) {
       const blade = buildBlade(ws.skinId, false);
-      blade.position.set(.103, .405, -.36);
+      blade.position.set(.105, .4, -.36);
+      blade.rotation.y = 1.35;
       model.torso.add(blade);
       this.avatarBlade = blade;
     }
@@ -143,7 +144,10 @@ export class Player {
   }
   disposeAvatar() {
     if (this.avatarBlade) { this.avatarBlade.userData.dispose?.(); this.avatarBlade = null; }
-    if (this.avatar) { this.avatar.root.removeFromParent();releaseSuit(this.avatar); this.avatar = null; }
+    if (this.avatar) {
+      this.avatar.gun?.traverse(o => { if (o.isMesh && !o.userData.shared) o.geometry?.dispose?.(); });
+      this.avatar.root.removeFromParent();releaseSuit(this.avatar); this.avatar = null;
+    }
     this._avatarKey = ''; this._avatarAnim = null;
   }
   dispose() { this.disposeAvatar(); }
@@ -153,6 +157,8 @@ export class Player {
     return this.avatar.muzzle.getWorldPosition(out);
   }
   updateAvatar(dt,forRecording=false) {
+    // 切换主/副武器或更换配件后按当前配装重建第三人称模型。
+    if (this.alive && (this.thirdPerson||forRecording) && !this.mounted) this.ensureAvatar();
     const model = this.avatar;
     if (!model) return;
     const visible = !!(this.alive && (this.thirdPerson||forRecording) && !this.mounted);
@@ -179,6 +185,7 @@ export class Player {
     A.pitch = this.pitch || 0; A.aim = ws?.adsT || 0;
     A.action = ws?.state || ''; A.progress = ws?.stateDur ? ws.stateT / ws.stateDur : 0;
     A.blade = !!ws?.bladeEquipped;
+    A.backhand = !!ws?.backhand; A.heavy = !!ws?.heavyMelee;
     A.recoil = Math.min(1, (ws?.vmKick || 0) * 7);
     moveAxes(A, this.vel, this.yaw);
     model.root.position.copy(this.pos); model.root.rotation.set(0, this.yaw, 0);
@@ -188,7 +195,7 @@ export class Player {
     if (this.avatarBlade) {
       const showBlade = A.blade && A.ride !== 'ladder';
       this.avatarBlade.visible = showBlade;
-      if (showBlade) this.avatarBlade.position.copy(model.arms[1].hand.position);
+      if (showBlade) poseHeldBlade(model, this.avatarBlade);
     }
   }
   eyePos(out) { return out.set(this.pos.x, this.pos.y + this.curEye(), this.pos.z); }
@@ -323,7 +330,7 @@ export class Player {
     if (input.viewPressed) this.toggleView();
     // 视角
     const ws = this.ws;
-    const zoom = lerp(1, ws.zoomPower, ws.adsT);
+    const zoom = this.thirdPerson && !this.mounted ? 1 : lerp(1, ws.zoomPower, ws.adsT);
     const sens = game.settings.sens * 0.0022 * (ws.adsT > 0.5 ? game.settings.adsSens / Math.pow(zoom, 0.85) : 1);
     const previousYaw = this.yaw;
     this.yaw -= input.mdx * sens;
@@ -608,14 +615,16 @@ export class Player {
     }
     const rollTarget = this.sliding ? -0.06 : (ws.sprintT * Math.sin(ws.bobPhase) * 0.01);
     cam.rotation.z += (rollTarget - cam.rotation.z) * (1 - Math.exp(-9 * dt));
-    const zoom = lerp(1, ws.zoomPower, ws.adsT * ws.adsT);
+    // 第三人称开镜不放大主镜头 FOV（否则视野会被镜倍率拉近）；仅第一人称沿用镜倍率。
+    const tp = this.thirdPerson && !this.mounted;
+    const zoom = tp ? 1 : lerp(1, ws.zoomPower, ws.adsT * ws.adsT);
     const base = this.game.settings.fov;
     const f = 2 * Math.atan(Math.tan(base * DEG / 2) / zoom) / DEG;
     this.sprintFov = damp(this.sprintFov, this.sprinting ? 4 : 0, 8, dt);
     const aimFov = f + this.sprintFov * (1 - ws.adsT);
     this.aimFov = aimFov;
     // 第一人称光学瞄具只在镜片区域内放大；主场景维持原 FOV，镜外仍显示枪身与导轨。
-    const lensView = !this.thirdPerson && !this.mounted && ws.usesOpticLens;
+    const lensView = !this.thirdPerson && !this.mounted && ws.usesLensZoom;
     cam.fov = lensView ? base + this.sprintFov * (1 - ws.adsT) : aimFov;
     this.game.scopeFov = lensView ? aimFov : cam.fov;
     cam.updateProjectionMatrix();

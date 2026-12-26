@@ -215,43 +215,47 @@ html, body { position: fixed; inset: 0; }
 #hitmarker i:nth-child(3) { transform: translate(-8px,4px) rotate(45deg); }
 #hitmarker i:nth-child(4) { transform: translate(6px,4px) rotate(-45deg); }
 #hitmarker.kill i { background: #ff3b30; }
-/* 第一人称高倍光学瞄具：镜内放大、统一十字准星与简洁金属外框；红点/全息沿用原版实模。 */
-#scope { position: absolute; inset: 0; --arm: 34vh; --gap: 1.2vh; --ret: rgba(6,10,12,.86); --hole: min(70vh, 76vw); --ring: clamp(22px, 4.6vh, 38px); transform-origin: 50% 50%; will-change: transform; }
+/* 第一人称高倍光学瞄具：镜内放大、纤细双厚柱分划与哑光阳极氧化镜筒；红点/全息沿用原版实模。 */
+#scope { position: absolute; inset: 0; --arm: 34vh; --gap: 1.2vh; --ret: rgba(7,11,13,.88); --hole: min(70vh, 76vw); --ring: clamp(15px, 3.2vh, 27px); transform-origin: 50% 50%; will-change: transform; }
 /* 镜口矩形严格等于镜内放大区域，外框只画在口径外侧，不会产生黑边或错位。 */
 .scope-hole { position: absolute; left: 50%; top: 50%; width: var(--hole); height: var(--hole); transform: translate(-50%,-50%); border-radius: 50%; pointer-events: none; }
-/* 外框：哑光阳极氧化镜筒，宽幅机身、内沿倒角与柔和高光，简洁但有体积感。 */
+/* 外框：哑光黑阳极氧化镜筒，内沿倒角、细窄外缘高光与柔和投影，不再有塑料感蓝边。 */
 .scope-hole::before { content: ""; position: absolute; inset: calc(-1 * var(--ring)); border-radius: 50%; pointer-events: none;
   background:
-    radial-gradient(circle closest-side, transparent calc(100% - var(--ring) - 1px), rgba(200,228,236,.48) calc(100% - var(--ring) + .5px), rgba(3,6,8,.98) calc(100% - var(--ring) + 2px), rgba(10,14,17,.94) calc(100% - var(--ring) + 5px), transparent calc(100% - var(--ring) + 10px)),
-    radial-gradient(circle closest-side, transparent calc(100% - 4px), rgba(165,194,204,.34) calc(100% - 1.8px), rgba(5,8,10,.96) calc(100% - .4px)),
-    linear-gradient(132deg, rgba(255,255,255,.10), transparent 32%, rgba(0,0,0,.16) 74%),
-    conic-gradient(from 208deg, #0b0f12 0deg, #1b2227 28deg, #344047 50deg, #141a1e 86deg, #090c0f 132deg, #1e262b 174deg, #0b1013 220deg, #2c363d 262deg, #11161a 304deg, #222c32 336deg, #0b0f12 360deg);
+    radial-gradient(circle closest-side, transparent calc(100% - var(--ring) - 1px), rgba(190,210,220,.52) calc(100% - var(--ring) + .5px), rgba(2,4,6,.98) calc(100% - var(--ring) + 2.5px), rgba(13,17,21,.97) calc(100% - var(--ring) + 5px), rgba(7,10,13,.99) calc(100% - 4px), rgba(40,48,55,.88) calc(100% - 1.5px), rgba(2,3,5,.9) 100%),
+    linear-gradient(136deg, rgba(255,255,255,.12), transparent 30%, rgba(0,0,0,.22) 76%),
+    conic-gradient(from 206deg, #0a0d10 0deg, #161b20 36deg, #2a3239 58deg, #10151a 96deg, #090c0f 140deg, #181e23 190deg, #0c1114 236deg, #242c32 286deg, #0f1418 326deg, #0a0d10 360deg);
   -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - var(--ring) - 1px), #000 calc(100% - var(--ring) + 1px));
   mask: radial-gradient(circle closest-side, transparent calc(100% - var(--ring) - 1px), #000 calc(100% - var(--ring) + 1px));
-  filter: drop-shadow(0 5px 14px rgba(0,0,0,.6));
+  filter: drop-shadow(0 6px 16px rgba(0,0,0,.55));
 }
-/* 镜片：边缘渐暗与镀膜反光，中心保持通透。 */
+/* 镜片：克制的冷色镀膜反光与柔和暗角，中心保持通透。 */
 .scope-hole::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
   background:
-    radial-gradient(circle at 28% 22%, rgba(200,232,246,.10), rgba(120,170,190,.03) 24%, transparent 46%),
-    radial-gradient(circle at 73% 80%, rgba(86,142,164,.055), transparent 36%),
-    radial-gradient(circle at 50% 50%, transparent 58%, rgba(0,3,5,.22) 84%, rgba(0,0,0,.58) 100%);
-  box-shadow: inset 0 0 1px 1px rgba(182,216,226,.25), inset 0 0 16px 3px rgba(0,0,0,.52), inset 0 0 68px 22px rgba(0,0,0,.30);
+    radial-gradient(circle at 29% 23%, rgba(205,234,246,.09), rgba(125,170,190,.025) 22%, transparent 44%),
+    radial-gradient(circle at 73% 79%, rgba(96,144,166,.045), transparent 34%),
+    radial-gradient(circle at 50% 50%, transparent 62%, rgba(2,5,7,.16) 86%, rgba(0,0,0,.5) 100%);
+  box-shadow: inset 0 0 1px 1px rgba(172,204,216,.24), inset 0 0 12px 2px rgba(0,0,0,.5), inset 0 0 62px 18px rgba(0,0,0,.24);
 }
-/* 共用细十字、双厚柱与密位刻度：不同高倍镜内部观感一致。 */
-.scope-mil { position: absolute; left: 50%; top: 50%; width: var(--hole); height: var(--hole); transform: translate(-50%,-50%); display: none; pointer-events: none; filter: drop-shadow(0 0 .45px rgba(255,255,255,.32)); }
-#scope:not(.reflex) .scope-mil { display: block; }
-/* 十字准星：从中心向四个方向伸出，--gap 控制中心留白，--arm 控制每条臂长 */
-.scope-reticle { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-.scope-reticle i { position: absolute; background: var(--ret); box-shadow: 0 0 1px rgba(255,255,255,.28); }
-.scope-reticle .rt, .scope-reticle .rb { width: 1px; left: -0.5px; height: var(--arm); }
-.scope-reticle .rt { top: calc(-1 * (var(--gap) + var(--arm))); }
-.scope-reticle .rb { top: var(--gap); }
-.scope-reticle .rl, .scope-reticle .rr { height: 1px; top: -0.5px; width: var(--arm); }
-.scope-reticle .rl { left: calc(-1 * (var(--gap) + var(--arm))); }
-.scope-reticle .rr { left: var(--gap); }
-.scope-dot { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; background: radial-gradient(circle, #ff725c 0 36%, #e21b12 82%); border-radius: 50%; box-shadow: 0 0 4px rgba(255,48,26,.86), 0 0 10px rgba(255,40,20,.34); }
-/* 备用机瞄沿用原版：小圆孔、隐藏十字、橙红点。 */
+/* 分划按瞄具类型区分：狙击镜密位十字 / ACOG 三角测距 / 热成像方框刻度。 */
+.scope-mil, .acog-mil, .thermal-mil { position: absolute; left: 50%; top: 50%; width: var(--hole); height: var(--hole); transform: translate(-50%,-50%); display: none; pointer-events: none; filter: drop-shadow(0 0 .5px rgba(255,255,255,.28)); }
+#scope.sniper .scope-mil { display: block; }
+#scope.acog .acog-mil { display: block; }
+#scope.thermal .thermal-mil { display: block; filter: drop-shadow(0 0 .6px rgba(0,0,0,.65)); }
+/* 口径与镜筒尺度按瞄具类型区分，不再所有高倍镜共用一套外框。 */
+#scope.sniper { --hole: min(70vh, 76vw); --ring: clamp(15px, 3.2vh, 27px); }
+#scope.acog { --hole: min(56vh, 62vw); --ring: clamp(11px, 2.3vh, 19px); }
+#scope.thermal { --hole: min(62vh, 68vw); --ring: clamp(13px, 2.7vh, 22px); }
+/* ACOG 镜筒：偏暖钛色阳极氧化与镜口细齿环。 */
+#scope.acog .scope-hole::before { filter: drop-shadow(0 5px 13px rgba(0,0,0,.5)) sepia(.14) saturate(.9); }
+#scope.acog .scope-hole::after { background: radial-gradient(circle at 30% 22%, rgba(240,228,205,.08), transparent 40%), radial-gradient(circle at 50% 50%, transparent 58%, rgba(2,5,7,.14) 85%, rgba(0,0,0,.48) 100%); }
+/* 热成像镜筒：冷青传感器镀膜与更深的出瞳暗角。 */
+#scope.thermal .scope-hole::before { filter: drop-shadow(0 5px 14px rgba(0,0,0,.58)) hue-rotate(8deg) saturate(.8); }
+#scope.thermal .scope-hole::after { background: radial-gradient(circle at 50% 50%, transparent 52%, rgba(2,10,12,.22) 82%, rgba(0,0,0,.62) 100%); }
+/* 旧版动态十字已并入 SVG 分划，不再叠加两层线条。 */
+.scope-reticle { display: none; }
+.scope-dot { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; background: radial-gradient(circle, #ff8874 0 34%, #e31d12 80%); border-radius: 50%; box-shadow: 0 0 3px rgba(255,60,36,.9), 0 0 9px rgba(255,40,20,.35); }
+/* 备用红点沿用原版：小圆孔、隐藏十字、橙红点。 */
 #scope.reflex .scope-hole { width: 43vh; height: 43vh; box-shadow: 0 0 0 5px #141d20b8, inset 0 0 16px 1px #19363550; }
 #scope.reflex .scope-hole::before, #scope.reflex .scope-hole::after { display: none; }
 #scope.reflex .scope-reticle { display: none; }

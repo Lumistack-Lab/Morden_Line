@@ -54,7 +54,8 @@ export function rigGun(w,arms){
   const mag=w.info.mag;
   w.rig={parts,grip,elbow:new THREE.Vector3(-.14,-.14,grip.z+.2),shoulder:new THREE.Vector3(-.22,-.3,grip.z+.55),
     wrist:new THREE.Vector3(),cuff:new THREE.Vector3(),rest:parts.map(p=>p.position.clone()),mag,
-    magHome:mag?.position.clone(),magAngle:mag?.rotation.clone(),active:false};
+    magHome:mag?.position.clone(),magAngle:mag?.rotation.clone(),
+    charging:w.info.charging||null,chargingHome:w.info.charging?.position.z||0,chargingTravel:w.info.chargingTravel||0,chargingX:w.info.chargingX||0,active:false};
   const rig=w.rig,kind=reloadSpec(w).kind;
   rig.guided=!!w.info.caseGrip||['g17','m1911','m9','eagle','p90','mp7','vector'].includes(w.id);
   // Loose round, belt cover, exposed bolt handle and cylinder: separate moving components, not painted frames.
@@ -71,7 +72,7 @@ export function rigGun(w,arms){
     rig.cover=prop(new THREE.BoxGeometry(.068,.012,.141),0x495049,'feed cover');rig.cover.position.set(0,.071,-.085);
     if(w.info.caseGrip){rig.cover.geometry.translate(0,0,-.0705);rig.cover.position.z=-.0145;}
   }
-  if(kind==='bolt'||kind==='curved'||kind==='straight'||kind==='pistol'||kind==='bull'){
+  if(!rig.charging && (kind==='bolt'||kind==='curved'||kind==='straight'||kind==='pistol'||kind==='bull')){
     rig.lever=prop(new THREE.BoxGeometry(.019,.009,.027),0x707477,'charging latch');
     rig.lever.position.set(kind==='pistol' ? .012:.032,.034,-.048);
   }
@@ -85,6 +86,7 @@ export function resetRig(w){
   if(r.mag){r.mag.position.copy(r.magHome);r.mag.rotation.copy(r.magAngle);r.mag.visible=true;}
   if(r.round)r.round.visible=false;if(r.cover)r.cover.rotation.x=0;if(r.drum)r.drum.position.x=0;
   if(r.lever)r.lever.position.z=-.048;
+  if(r.charging)r.charging.position.z=r.chargingHome;
   poseArm(r,r.grip);r.active=false;
 }
 const ease=(x,a,b)=>THREE.MathUtils.smoothstep(x,a,b);
@@ -130,8 +132,13 @@ export function reloadPose(ws,t,pos){
   }
   if(r.cover)r.cover.rotation.x=1.09*ease(t,.045,.25)*(1-ease(t,.76,.92));
   if(r.drum){r.drum.position.x=-.06*lift;r.drum.rotation.y=pull*2.06;}
-  if(r.lever){r.lever.position.z=-.048+cycle*(ws.dry||kind==='bolt' ? .081:0);}
-  if(!round && (ws.dry||kind==='belt'||kind==='bolt'))hand.lerp(scratch.set(-.034,.063,-.039+cycle*.086),ease(t,w.info.caseGrip?.76:.69,w.info.caseGrip?.86:.81));
+  const rack=ws.dry||kind==='bolt';
+  if(r.lever)r.lever.position.z=-.048+cycle*(rack ? .081:0);
+  if(r.charging)r.charging.position.z=r.chargingHome+cycle*(rack ? r.chargingTravel:0);
+  if(!round && (rack||kind==='belt')){
+    if(r.charging)hand.lerp(scratch.set(r.chargingX,.084,r.charging.position.z-.006),ease(t,.69,.81));
+    else hand.lerp(scratch.set(-.034,.063,-.039+cycle*.086),ease(t,w.info.caseGrip?.76:.69,w.info.caseGrip?.86:.81));
+  }
   poseArm(r,hand.lerp(r.grip,1-lift));
   return {pitch:lift*(kind==='shell' ? .18:kind==='belt'?-.13:.09),roll:lift*(kind==='top'?-.105:kind==='pistol' ? .14:.073),yaw:lift*(kind==='bull' ? .245:.092)};
 }

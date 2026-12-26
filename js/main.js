@@ -190,30 +190,44 @@ class OpticPass extends Pass {
     this.polar = false;
     this.zoomCamera = new THREE.PerspectiveCamera(40, 1, 0.12, 2100);
     this.target = null;
-    this.mask = { cx: 0.5, cy: 0.5, hx: 0.25, hy: 0.25, feather: 0.02, fade: 1 };
+    this.mask = { cx: 0.5, cy: 0.5, hx: 0.25, hy: 0.25, feather: 0.02, fade: 1, shape: 0 };
     this.uniforms = {
       tBase: { value: null }, tZoom: { value: null },
       mask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) },
-      feather: { value: 0.02 }, fade: { value: 1 },
+      feather: { value: 0.02 }, fade: { value: 1 }, shape: { value: 0 },
+      eyeShift: { value: new THREE.Vector2(0.055, 0.04) },
+      parallax: { value: new THREE.Vector2(0, 0) },
+      optics: { value: new THREE.Vector3(0, 0, 0) }, // x=筒壁纵深, y=视差强度, z=出瞳半径
     };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       depthTest: false, depthWrite: false,
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-      fragmentShader: `uniform sampler2D tBase, tZoom; uniform vec4 mask; uniform float feather, fade; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tBase, tZoom; uniform vec4 mask; uniform float feather, fade, shape; uniform vec2 eyeShift, parallax; uniform vec3 optics; varying vec2 vUv;
         void main(){
           vec3 base = texture2D(tBase, vUv).rgb;
           vec2 d = (vUv - mask.xy) / max(mask.zw, vec2(1e-5));
           float r = length(d);
-          float m = (1.0 - smoothstep(1.0 - feather, 1.0, r)) * fade;
+          float m;
+          // 高倍镜用圆形镜口；红点/全息按实模镜片的投影矩形做圆角遮罩。
+          if (shape > 0.5) {
+            float rad = 0.08;
+            vec2 q = abs(d) - vec2(1.0 - rad);
+            float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
+            m = (1.0 - smoothstep(-feather, 0.0, dist)) * fade;
+          } else {
+            m = (1.0 - smoothstep(1.0 - feather, 1.0, r)) * fade;
+          }
           vec3 zoom = base;
           if (m > 0.001) {
             float r2 = dot(d, d);
             // 轻微桶形畸变，模拟目镜曲面；中心保持零畸变。
             vec2 dc = d * (1.0 + 0.032 * r2);
-            vec2 guv = mask.xy + dc * mask.zw;
+            // 出瞳视差：镜内世界随头部/枪身微动相对镜口偏移，中心锚定保证十字与弹着点重合。
+            vec2 par = parallax * optics.y * (1.0 - smoothstep(0.0, 0.85, r));
+            vec2 guv = mask.xy + dc * mask.zw + par;
             // 径向色散与边缘柔化：中心锐利，越靠镜圈越柔。
-            float edge = smoothstep(0.52, 1.0, r);
+            float edge = smoothstep(0.44, 1.0, r);
             vec2 ca = dc * mask.zw * (0.0024 * edge + 0.0012 * r2);
             vec3 col;
             col.r = texture2D(tZoom, guv + ca).r;
@@ -226,13 +240,17 @@ class OpticPass extends Pass {
               soft += texture2D(tZoom, guv + vec2(-px.x, px.y)).rgb;
               soft += texture2D(tZoom, guv + vec2(px.x, -px.y)).rgb;
               soft += texture2D(tZoom, guv + vec2(-px.x, -px.y)).rgb;
-              col = mix(col, soft / 6.0, edge * 0.62);
+              col = mix(col, soft / 6.0, edge * 0.72);
             }
-            // 镜筒暗角与眼距阴影，让镜内画面有纵深而不是平面贴图。
-            float vig = smoothstep(0.58, 1.0, r);
-            float eye = smoothstep(0.55, 1.08, length(d - vec2(0.055, 0.04)));
-            col *= (1.0 - 0.36 * vig) * (1.0 - 0.16 * eye * vig);
-            col = mix(col, col * vec3(0.93, 0.985, 1.03), vig);
+            // 目镜筒纵深：中心通透 → 镜筒内壁逐级压暗 → 筒口细反光环 → 偏心出瞳黑影。
+            float wall = smoothstep(0.56, 0.98, r);
+            float wallDeep = smoothstep(0.82, 1.0, r);
+            float rim = smoothstep(0.86, 0.94, r) * (1.0 - smoothstep(0.94, 0.995, r));
+            float eye = smoothstep(optics.z, optics.z + 0.46, length(d - eyeShift));
+            float depth = optics.x;
+            col *= (1.0 - 0.30 * depth * wall) * (1.0 - 0.34 * depth * wallDeep) * (1.0 - 0.20 * eye * wall);
+            col += vec3(0.014, 0.020, 0.024) * depth * rim * (1.0 - 0.5 * eye);
+            col = mix(col, col * vec3(0.93, 0.985, 1.03), wall * depth);
             zoom = col;
           }
           gl_FragColor = vec4(mix(base, zoom, m), 1.0);
@@ -284,6 +302,7 @@ class OpticPass extends Pass {
     this.uniforms.mask.value.set(m.cx, m.cy, m.hx, m.hy);
     this.uniforms.feather.value = m.feather;
     this.uniforms.fade.value = m.fade;
+    this.uniforms.shape.value = m.shape || 0;
     renderer.setRenderTarget(writeBuffer);
     renderer.autoClear = false;
     this.fsQuad.render(renderer);
@@ -304,6 +323,45 @@ class ViewModelPass extends Pass {
     this.game = null;
     this.maskTarget = null;
     this.maskMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    // 高倍镜开镜时，镜口内应只看到放大世界，枪身/机匣/导轨被目镜筒遮挡。
+    // 先备份叠加枪模前的画面，再用圆形镜口遮罩把镜口内的枪身剔除，镜口外保留枪身。
+    this.scopeClip = false;
+    this.snapTarget = null;
+    this.copyMaterial = new THREE.ShaderMaterial({
+      uniforms: { tSrc: { value: null } }, depthTest: false, depthWrite: false,
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: `uniform sampler2D tSrc; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tSrc, vUv); }`,
+    });
+    this.clipMaterial = new THREE.ShaderMaterial({
+      uniforms: { tSnap: { value: null }, mask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) }, feather: { value: 0.02 } },
+      transparent: true, depthTest: false, depthWrite: false,
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: `uniform sampler2D tSnap; uniform vec4 mask; uniform float feather; varying vec2 vUv;
+        void main(){
+          vec2 d = (vUv - mask.xy) / max(mask.zw, vec2(1e-5));
+          float r = length(d);
+          float m = 1.0 - smoothstep(1.0 - feather, 1.0, r);
+          gl_FragColor = vec4(texture2D(tSnap, vUv).rgb, m);
+        }`,
+    });
+    // 目镜筒在镜口外下方投下的阴影：把受光的机匣顶压暗，与黑色镜圈连成一体。
+    this.shadeMaterial = new THREE.ShaderMaterial({
+      uniforms: { mask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) } },
+      transparent: true, depthTest: false, depthWrite: false,
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: `uniform vec4 mask; varying vec2 vUv;
+        void main(){
+          vec2 d = (vUv - mask.xy) / max(mask.zw, vec2(1e-5));
+          float r = length(d);
+          float ring = 1.0 - smoothstep(1.0, 1.65, r);
+          float below = smoothstep(0.0, 0.72, -d.y);
+          float a = ring * (0.24 + 0.52 * below) * smoothstep(0.98, 1.03, r);
+          gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+        }`,
+    });
+    this.copyQuad = new FullScreenQuad(this.copyMaterial);
+    this.clipQuad = new FullScreenQuad(this.clipMaterial);
+    this.shadeQuad = new FullScreenQuad(this.shadeMaterial);
   }
   ensureMask(readBuffer) {
     const w = readBuffer.width, h = readBuffer.height;
@@ -314,17 +372,53 @@ class ViewModelPass extends Pass {
     }
     return this.maskTarget;
   }
+  ensureSnap(readBuffer) {
+    const w = readBuffer.width, h = readBuffer.height;
+    if (!this.snapTarget || this.snapTarget.width !== w || this.snapTarget.height !== h) {
+      this.snapTarget?.dispose();
+      this.snapTarget = new THREE.WebGLRenderTarget(w, h, {
+        type: readBuffer.texture.type, format: readBuffer.texture.format,
+        minFilter: readBuffer.texture.minFilter, magFilter: readBuffer.texture.magFilter,
+        generateMipmaps: false, depthBuffer: false, stencilBuffer: false,
+      });
+      this.snapTarget.texture.colorSpace = readBuffer.texture.colorSpace;
+    }
+    return this.snapTarget;
+  }
   render(renderer, writeBuffer, readBuffer) {
     if (!this.enabled || !this.scene || !this.camera) return;
     const prevAuto = renderer.autoClear, prevTarget = renderer.getRenderTarget();
+    const dest = this.renderToScreen ? null : readBuffer;
+    const optic = this.game?.opticPass;
+    const clip = this.scopeClip && optic?.enabled && optic.mask.shape === 0 && optic.mask.fade > 0.5;
+    if (clip) {
+      const snap = this.ensureSnap(readBuffer);
+      this.copyMaterial.uniforms.tSrc.value = readBuffer.texture;
+      renderer.setRenderTarget(snap);
+      renderer.autoClear = false;
+      this.copyQuad.render(renderer);
+    }
     renderer.autoClear = false;
-    renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
+    renderer.setRenderTarget(dest);
     renderer.clearDepth();
     renderer.render(this.scene, this.camera);
+    if (clip) {
+      const m = optic.mask;
+      this.clipMaterial.uniforms.tSnap.value = this.snapTarget.texture;
+      this.clipMaterial.uniforms.mask.value.set(m.cx, m.cy, m.hx, m.hy);
+      this.clipMaterial.uniforms.feather.value = Math.max(0.004, m.feather);
+      this.shadeMaterial.uniforms.mask.value.set(m.cx, m.cy, m.hx, m.hy);
+      renderer.setRenderTarget(dest);
+      this.clipQuad.render(renderer);
+      this.shadeQuad.render(renderer);
+    }
     // 热像只在镜片内的世界画面生效：生成枪模剪影蒙版，供调色通道剔除导轨/枪身。
     const gu = this.game?.grade?.uniforms;
     const thermalLens = !!(this.game?.opticPass?.enabled && this.game.opticPass.thermal);
-    if (thermalLens) {
+    // 镜口内枪身已被 clip 剔除，无需再叠加枪模剪影蒙版剔除热像调色，否则会留下色块。
+    if (thermalLens && clip) {
+      if (gu) gu.weaponMaskOn.value = 0;
+    } else if (thermalLens) {
       const target = this.ensureMask(readBuffer);
       const prevOverride = this.scene.overrideMaterial;
       const prevColor = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
@@ -342,7 +436,10 @@ class ViewModelPass extends Pass {
   }
   dispose() {
     this.maskTarget?.dispose();
+    this.snapTarget?.dispose();
     this.maskMaterial.dispose();
+    this.copyMaterial.dispose(); this.clipMaterial.dispose(); this.shadeMaterial.dispose();
+    this.copyQuad.dispose(); this.clipQuad.dispose(); this.shadeQuad.dispose();
   }
 }
 
@@ -1269,20 +1366,46 @@ class Game {
     if (!pass) return;
     pass.enabled = false;
     pass.thermal = false;
+    pass.mask.shape = 0;
+    if (this.vmPass) this.vmPass.scopeClip = false;
     if (!this.scene || this.state !== 'play' || this.editingKit || this.playMode === 'spectator') return;
     if (!pl?.alive || this.paused || this.menu?.overlayOpen || !this.vmPass?.enabled) return;
     const ws = pl.ws, w = ws?.w;
-    if (!w || !ws.usesOpticLens || !this.scopeState || ws.adsT <= 0.85) return;
-    // 高倍瞄具共用 DOM 镜圈：放大区域与镜口严格同圆心同半径，不会和枪模镜筒错位。
-    const hole = document.getElementById('scope')?.querySelector('.scope-hole');
-    if (!hole) return;
-    const r = hole.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2) return;
+    if (!w || ws.adsT <= 0.85 || pl.thirdPerson || pl.mounted) return;
+    const highLens = ws.usesOpticLens && !!this.scopeState;
+    const reflexLens = ws.usesReflexLens && !this.scopeState;
+    if (!highLens && !reflexLens) return;
     const W = window.innerWidth, H = window.innerHeight;
-    const cx = (r.left + r.width / 2) / W, cy = 1 - (r.top + r.height / 2) / H;
-    // 镜体旋转时包围盒会变大，用未变换的布局尺寸保证遮罩半径精确等于镜片口径。
-    const bw = hole.offsetWidth || r.width, bh = hole.offsetHeight || r.height;
-    const hx = bw / 2 / W, hy = bh / 2 / H;
+    let cx, cy, hx, hy;
+    if (highLens) {
+      // 高倍瞄具共用 DOM 镜圈：放大区域与镜口严格同圆心同半径。
+      // 中心直接取本帧 scopeSwayX/Y（与 hud.update 写镜圈 transform 用的是同一帧值），
+      // 避免读 getBoundingClientRect 拿到上一帧位置、快速摆动时遮罩落后镜圈一帧而错位。
+      const hole = document.getElementById('scope')?.querySelector('.scope-hole');
+      if (!hole) return;
+      const bw = hole.offsetWidth, bh = hole.offsetHeight;
+      if (bw < 2 || bh < 2) return;
+      cx = 0.5 + ws.scopeSwayX / W; cy = 0.5 - ws.scopeSwayY / H;
+      hx = bw / 2 / W; hy = bh / 2 / H;
+    } else {
+      // 红点/全息：按枪模 3D 镜片投影到屏幕的范围做遮罩，找回镜片实体开口。
+      const lens = w.info?.lens, geo = lens?.geometry?.parameters;
+      if (!geo || !(geo.width > 0) || !(geo.height > 0)) return;
+      lens.updateWorldMatrix(true, false);
+      this.vmCamera.updateMatrixWorld(true);
+      const lw = geo.width / 2, lh = geo.height / 2, v = _lensV;
+      let minX = 1, maxX = -1, minY = 1, maxY = -1;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        v.set(sx * lw, sy * lh, 0).applyMatrix4(lens.matrixWorld).project(this.vmCamera);
+        if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) return;
+        minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x);
+        minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y);
+      }
+      if ((maxX - minX) * W * 0.5 < 2 || (maxY - minY) * H * 0.5 < 2) return;
+      cx = (minX + maxX) * 0.25 + 0.5; cy = (minY + maxY) * 0.25 + 0.5;
+      hx = (maxX - minX) * 0.25; hy = (maxY - minY) * 0.25;
+      pass.mask.shape = 1;
+    }
     const zc = pass.zoomCamera;
     zc.position.copy(this.camera.position);
     zc.quaternion.copy(this.camera.quaternion);
@@ -1295,6 +1418,18 @@ class Game {
     pass.mask.cx = cx; pass.mask.cy = cy;
     pass.mask.hx = hx; pass.mask.hy = hy; pass.mask.fade = 1;
     pass.mask.feather = Math.max(0.004, Math.min(0.12, 1.5 / Math.max(1, Math.min(hx * W, hy * H))));
+    // 按瞄具类型差异化筒壁纵深、出瞳与视差；仅高倍镜圆形镜口（shape=0）启用，红点/全息不变。
+    if (highLens && pass.mask.shape === 0) {
+      const st = this.scopeState;
+      const depth = st === 'sniper' ? 1.0 : st === 'thermal' ? 0.9 : 0.62;        // 狙击镜筒最深，ACOG 更通透
+      const parAmt = st === 'sniper' ? 0.018 : st === 'thermal' ? 0.014 : 0.008;  // 克制的出瞳视差，避免快速摆动时镜内画面漂移
+      const eyeR = st === 'sniper' ? 0.52 : st === 'thermal' ? 0.48 : 0.62;       // 出瞳黑影半径
+      pass.uniforms.optics.value.set(depth, parAmt, eyeR);
+      // 出瞳阴影与镜内视差只做极轻微的反向随动，保证快速摆动时镜内画面稳定、不产生摇晃感。
+      const sx = ws.scopeSwayX / Math.max(1, W * 0.5), sy = ws.scopeSwayY / Math.max(1, H * 0.5);
+      pass.uniforms.eyeShift.value.set(0.055 - sx * 0.06, 0.04 + sy * 0.06);
+      pass.uniforms.parallax.value.set(-sx * 0.25, -sy * 0.25);
+    }
     if (gu) {
       gu.lensMask.value.set(cx, cy, hx, hy);
       gu.lensFeather.value = pass.mask.feather;
@@ -1302,6 +1437,8 @@ class Game {
       gu.thermal.value = pass.thermal ? 1 : 0;
     }
     pass.enabled = true;
+    // 高倍镜圆形镜口内由目镜筒遮挡枪身，只保留放大世界；红点/全息（shape=1）保持原样。
+    if (this.vmPass) this.vmPass.scopeClip = highLens && pass.mask.shape === 0;
   }
   updateLensPass() {
     const pass = this.lensPass, pl = this.player;

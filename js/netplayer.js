@@ -1,4 +1,4 @@
-import {unpackOutfit} from './operators.js';
+import {unpackOutfit,outfitKey} from './operators.js';
 import {releaseSuit} from './costume.js';
 import { buildBlade,finish } from './blade.js';
 // 远端玩家的本地实体：复制士兵模型 + 状态插值 + 命中上报（伤害由受害者本地结算）
@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createSoldierModel, animateSoldier, makeNameTag, applyFlashTex } from './soldier.js';
 import { buildGun } from './gunmodel.js';
 import { damp } from './util.js';
-import { bindArms,hitActor,moveAxes } from './bodyPose.js';
+import { bindArms,hitActor,moveAxes,poseHeldBlade } from './bodyPose.js';
 import { computeStats, WEAPONS } from './data.js';
 
 const _a = new THREE.Vector3();
@@ -29,6 +29,7 @@ export class NetPlayer {
     this.hitTo = o.hitTo || null;
     this.hitBot = o.hitBot != null ? o.hitBot : null;
     this.style=o.style||'ally';
+    this.outfitKey=outfitKey({});
     this.model = createSoldierModel(this.style, this.weaponId, {}, 'none');
     applyFlashTex(this.model);
     this.model.root.visible = false;
@@ -47,7 +48,9 @@ export class NetPlayer {
     this.tPos.set(d[0], d[1], d[2]);
     this.tYaw = d[3]; this.tPitch = d[4]; this.tCrouch = d[5]; this.tProne = Math.min(1, Math.max(0, +d[12] || 0)); this.anim.ride = d[13] || '';this.anim.slide=!!d[16];this.maxHp=d[17]===90?90:100; this.stationId = Number.isInteger(d[14]) ? d[14] : -1;
     const a=this.anim;
-    a.action=['reload','cook','throw','melee','switch','use'].includes(d[18])?d[18]:'';
+    const nextAction=['reload','cook','throw','melee','switch','use'].includes(d[18])?d[18]:'';
+    if(nextAction==='melee'&&a.action!=='melee')this.meleeBackhand=!this.meleeBackhand;
+    a.action=nextAction;
     a.progress=Math.max(0,Math.min(1,(+d[19]||0)/100));
     a.aim=Math.max(0,Math.min(1,(+d[20]||0)/100));a.sprint=!!d[21];a.air=!!d[22];
     this.hp = d[6]; const alive = !!d[7];
@@ -184,11 +187,15 @@ export class NetPlayer {
       this.model.flash.visible = this.flashT > 0;
 
       A.recoil = damp(A.recoil, 0, 10, dt);
+      A.backhand = !!this.meleeBackhand; A.heavy = false;
     } else {
       A.deadT += dt;
     }
     animateSoldier(this.model, A, dt);
-    if(this.blade){this.model.gun.visible=false;this.blade.visible=this.alive&&A.ride!=='ladder';this.blade.position.copy(this.model.arms[1].hand.position);}
+    if(this.blade){
+      this.model.gun.visible=false;this.blade.visible=this.alive&&A.ride!=='ladder';
+      poseHeldBlade(this.model,this.blade);
+    }
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = this.yaw;
   }

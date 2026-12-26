@@ -233,6 +233,46 @@ test('95 family keeps sculpted stock and a connected handle while changing optic
   const model=buildGun(id,kit);assert.ok(model.group.getObjectByName('95-shell'));assert.ok(model.group.getObjectByName('95-bridge'));
   assert.equal(model.feed,id==='qbz95'?'curved':'drum');
  }
+ for(const id of ['qbz95','qbb95'])for(const low of [false,true]){
+  const g=buildGun(id,{},'none',{low});
+  g.group.updateMatrixWorld(true);
+  const ch=g.group.getObjectByName('95-charging'),bridge=g.group.getObjectByName('95-bridge');
+  assert.ok(ch,id+' charging handle');
+  const b=new THREE.Box3().setFromObject(ch),h=new THREE.Box3().setFromObject(bridge);
+  assert.ok(b.min.y>=0.07 && b.max.y<h.min.y,id+' charging handle stays under the bridge');
+  assert.ok(b.min.z>h.min.z && b.max.z<h.max.z,id+' charging handle inside carry handle span');
+  assert.ok(b.min.x>h.min.x && b.max.x<h.max.x,id+' charging handle centered inside carry handle');
+ }
+ for(const id of ['qbz95','qbb95']){
+  const info=buildGun(id),arms=buildArms(info,new THREE.MeshStandardMaterial());
+  const w=rigGun({id,info,group:new THREE.Group(),stats:computeStats(id)},arms),r=w.rig,q=reloadSpec(w);
+  assert.equal(r.lever,undefined,id+' uses integrated charging handle, not a synthetic side latch');
+  assert.equal(r.charging,info.charging,id+' rig follows integrated charging handle');
+  const home=r.charging.position.z;
+  reloadPose({w,reloadSeq:q,dry:false},.84,new THREE.Vector3());
+  assert.ok(Math.abs(r.charging.position.z-home)<1e-9,id+' tactical reload keeps bolt closed');
+  reloadPose({w,reloadSeq:q,dry:true},.84,new THREE.Vector3());
+  assert.ok(r.charging.position.z-home>.04,id+' dry reload pulls charging handle rearward');
+  resetRig(w);
+  assert.ok(Math.abs(r.charging.position.z-home)<1e-9,id+' charging handle returns after reload');
+ }
+});
+
+test('全部武器都有随击发/换弹后移的枪栓或套筒组件',()=>{
+ for(const w of all){
+  const info=buildGun(w.id),ch=info.charging;
+  assert.ok(ch && ch.children.length>0,w.id+' cycling bolt');
+  assert.ok(info.chargingTravel>.01 && info.chargingTravel<.09,w.id+' cycling travel');
+  const rigged=rigGun({id:w.id,info,group:new THREE.Group(),stats:computeStats(w.id)},{userData:{leftParts:[]},children:[]});
+  const r=rigged.rig,home=ch.position.z;
+  assert.equal(r.charging,ch,w.id+' rig follows model bolt');
+  assert.equal(r.chargingHome,home,w.id+' bolt home');
+  assert.equal(r.lever,undefined,w.id+' no synthetic side latch');
+  reloadPose({w:rigged,reloadSeq:reloadSpec(rigged),dry:true},.84,new THREE.Vector3());
+  assert.ok(r.charging.position.z-home>r.chargingTravel*.8,w.id+' dry reload pulls bolt rearward');
+  resetRig(rigged);
+  assert.ok(Math.abs(r.charging.position.z-home)<1e-9,w.id+' bolt returns');
+ }
 });
 
 test('X1: closed indexed body at both detail levels, continuous curved magazine',()=>{
@@ -347,5 +387,20 @@ test('AUG and AKM vent inlays touch the handguard instead of hovering',()=>{
    const ray=new THREE.Raycaster(vent.localToWorld(new THREE.Vector3(.0015,0,0)),new THREE.Vector3(-1,0,0),0,.0031);
    assert.ok(ray.intersectObject(panel,false).length,id+' '+vent.position.z);
   }
+ }
+});
+
+test('枪械拉机柄与枪栓保持在枪身右侧，95 提把内拉柄居中',()=>{
+ for(const id of ['m4','ak74','m16','awp','m24','rpg','law','mk19']){
+  const g=buildGun(id);g.group.updateMatrixWorld(true);
+  const ch=g.group.getObjectByName('bolt-charging-group');
+  assert.ok(ch,id+' bolt group');
+  const b=new THREE.Box3().setFromObject(ch);
+  assert.ok(b.min.x>0,id+' bolt on right side');
+ }
+ for(const id of ['qbz95','qbb95']){
+  const g=buildGun(id);g.group.updateMatrixWorld(true);
+  const b=new THREE.Box3().setFromObject(g.group.getObjectByName('95-charging'));
+  assert.ok(b.min.x<0&&b.max.x>0,id+' carry-handle charger centered');
  }
 });

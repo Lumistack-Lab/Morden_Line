@@ -63,10 +63,15 @@ export function buildHeavy(def, view, info, p) {
     add(box(.053,.074,.119),dark,-.048,y-.01,-.091);
     info.opticParts = info.group.children.slice(opticStart);
   } else {
+    const ironStart = info.group.children.length;
     for (const s of [-1,1]) add(box(.007,.029,.021),steel,s*.015,y-.009,-.008);
     add(box(.005,.02,.015),steel,0,y-.01,-.127);
+    info.ironParts = (info.ironParts || []).concat(info.group.children.slice(ironStart));
   }
-  info.sight.set(0,y,.19);
+  // 原机瞄眼线高度略高于导轨顶面（y-.014），保留开镜时的下视透视。
+  info.railSight=new THREE.Vector3(0,y,.19);
+  if (!optic) info.sight.copy(info.railSight);
+  else info.sight.set(0,y,.19);
 }
 
 function heavyKit(w, info, p) {
@@ -330,7 +335,9 @@ export function dressGun(w,view,info,p) {
   illuminator(parts.laser,w,info,p);
   if (parts.ammo) ammoMark(parts.ammo.shape,w,p);
   if (parts.muzzle && parts.muzzle.kind!=='legacy') front(parts.muzzle.shape,w,info,p);
+  const supportStart=info.group.children.length;
   if (parts.under) support(parts.under.id==='bipod'?'pod':parts.under.shape,info,p,z,end);
+  if (parts.under?.shape==='offset') info.ironParts=(info.ironParts||[]).concat(info.group.children.slice(supportStart));
   if (parts.mag) feed(parts.mag.shape,w,info,p);
   if (parts.mag?.shape==='topBox') {
     for (const side of [-1,1]) p.add(p.box(.006,.032,.074),p.steel,side*.026,0,.135,0,0,0,info.mag);

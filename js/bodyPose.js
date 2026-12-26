@@ -3,6 +3,54 @@
 import {Group,Vector3 as V,Matrix4,Quaternion,Euler} from 'three';
 import {rayAABB,clamp} from './util.js';
 const UP=new V(0,1,0),dir=new V(),pole=new V(),goal=new V(),inv=new Matrix4(),ro=new V(),rd=new V();
+// Third-person knife poses: [time, hand xyz, blade dir xyz, torso twist, bend, lunge, dip, ease].
+// Lunge is a whole-body hip drive (feet stay planted below); dip drops the center of mass.
+// The cut stays at shoulder height and sweeps past the silhouette on both sides so it
+// reads clearly from the over-shoulder camera instead of disappearing behind the torso.
+const BLADE_REST=[.105,.4,-.36,.218,0,-.976,0,0,0,0];
+const CUT_FORE=[
+  [0,...BLADE_REST,0],
+  [.125,.36,.74,-.08,.72,.66,.14,-.86,-.14,-.015,.045,1],
+  [.295,-.10,.68,-.46,-.70,.14,-.70,.50,.20,.12,.08,2],
+  [.43,-.2,.64,-.32,-.88,.05,-.40,.86,.30,.165,.10,3],
+  [.55,-.14,.62,-.34,-.70,.08,-.70,.62,.22,.10,.07,0],
+  [1,...BLADE_REST,0]
+];
+const CUT_BACK=[
+  [0,...BLADE_REST,0],
+  [.125,-.16,.74,-.10,-.72,.66,.14,.86,-.12,-.015,.045,1],
+  [.295,.12,.68,-.46,.70,.14,-.70,-.50,.20,.12,.08,2],
+  [.43,.30,.64,-.32,.88,.05,-.40,-.86,.28,.15,.10,3],
+  [.55,.24,.62,-.34,.70,.08,-.70,-.62,.20,.10,.07,0],
+  [1,...BLADE_REST,0]
+];
+const STAB=[
+  [0,...BLADE_REST,0],
+  [.14,.34,.84,-.02,.36,.88,.30,-.62,-.14,-.02,.05,1],
+  [.22,.30,.92,.02,.20,.94,.27,-.82,-.20,-.035,.08,0],
+  [.368,.04,.78,-.48,-.42,-.28,-.86,.32,.34,.15,.14,2],
+  [.49,-.18,.68,-.34,-.82,-.22,-.52,.80,.40,.16,.15,3],
+  [.60,-.12,.66,-.34,-.62,-.10,-.78,.58,.28,.10,.11,0],
+  [1,...BLADE_REST,0]
+];
+// Ease per segment into the key: 0 smooth, 1 snap out of anticipation, 2 accelerate into hit, 3 hard follow-through.
+const EASES=[t=>t*t*(3-2*t),t=>1-(1-t)*(1-t),t=>t*t,t=>1-Math.pow(1-t,3)];
+const _mp=new Array(11), _bx=new V(), _by=new V(), _bz=new V(), _bm=new Matrix4();
+const TRACK_FORE=CUT_FORE.map(k=>k.slice()),TRACK_BACK=CUT_BACK.map(k=>k.slice()),TRACK_STAB=STAB.map(k=>k.slice());
+function sampleMelee(track,u,out){
+  let i=1;while(i<track.length-1&&u>track[i][0])i++;
+  const a=track[i-1],b=track[i],h=(b[0]-a[0])||1;
+  const t=EASES[b[11]||0](unit((u-a[0])/h));
+  for(let j=1;j<11;j++)out[j]=a[j]+(b[j]-a[j])*t;
+  return out;
+}
+function setBladeQuat(dx,dy,dz,q){
+  _bx.set(dx,dy,dz).normalize();
+  _by.set(0,1,0).addScaledVector(_bx,-_bx.y);
+  if(_by.lengthSq()<1e-5)_by.set(1,0,0).addScaledVector(_bx,-_bx.x);
+  _by.normalize();_bz.crossVectors(_bx,_by).normalize();
+  _bm.makeBasis(_bx,_by,_bz);q.setFromRotationMatrix(_bm);
+}
 const unit=x=>clamp(x,0,1);
 const mix=(a,b,t)=>a+(b-a)*t;
 const soften=(a,b,t)=>{const u=unit((t-a)/(b-a));return u*u*(3-2*u);};
@@ -51,11 +99,23 @@ export function poseBody(p,s,dt){
   const kick=unit(s.recoil||0),pitch=clamp(s.pitch||0,-1.45,1.45),t=p._t||0;
   const cycle=unit(s.progress||0),action=s.action;
   const reload=action==='reload'?soften(0,.18,cycle)*(1-soften(.78,1,cycle)):0;
-  const toss=action==='throw'||action==='cook',melee=action==='melee'?Math.sin(cycle*Math.PI):0;
+  const toss=action==='throw'||action==='cook';
+  let melee=action==='melee'?Math.sin(cycle*Math.PI):0,meleeTwist=0,meleeBend=0,meleeLunge=0,meleeDip=0;
+  let mx=BLADE_REST[0],my=BLADE_REST[1],mz=BLADE_REST[2],bdx=BLADE_REST[3],bdy=BLADE_REST[4],bdz=BLADE_REST[5];
+  if(action==='melee'&&cycle>0){
+    if(s.blade){
+      const p0=sampleMelee(s.heavy?TRACK_STAB:s.backhand?TRACK_BACK:TRACK_FORE,cycle,_mp);
+      mx=p0[1];my=p0[2];mz=p0[3];bdx=p0[4];bdy=p0[5];bdz=p0[6];
+      meleeTwist=p0[7];meleeBend=p0[8];meleeLunge=p0[9];meleeDip=p0[10];melee=0;
+    }else{meleeTwist=-.38*melee;}
+  }
+  const coil=action==='melee'&&s.blade?(s.backhand?meleeTwist:-meleeTwist):0;
   const breath=Math.sin(t*1.72)*(1-stride)*.006,lean=side*stride;
   p.root.rotation.x=p.root.rotation.z=0;
-  p.hips.position.set(.03*sw*stride,.95-.55*c-.705*prone-.687*slide+breath-stride*(.063-.027*Math.cos(2*phase)),.62*prone+.1*slide+.058*c);
-  p.hips.rotation.set(-1.41*prone+.16*slide,-sw*.13*stride-.29*lean,.024*sw*stride-.07*lean);
+  p.hips.position.set(.03*sw*stride,.95-.55*c-.705*prone-.687*slide+breath-stride*(.063-.027*Math.cos(2*phase))-meleeDip,.62*prone+.1*slide+.058*c-meleeLunge);
+  p.hips.rotation.set(-1.41*prone+.16*slide,-sw*.13*stride-.29*lean+meleeTwist*.24,.024*sw*stride-.07*lean+meleeTwist*.06);
+  // 上身前压/侧移完成发力，骨盆前冲由双腿支撑，脚底保持落点而不滑步。
+  p.torso.position.set(-meleeTwist*.07,0,-meleeLunge*.12);
   for(const leg of [p.legL,p.legR]){
     const sign=leg===p.legL?1:-1,w=sign*sw,swing=Math.max(0,sign*beat);
     const lift=swing*stride,step=w*stride*(1-.5*c);
@@ -74,7 +134,7 @@ export function poseBody(p,s,dt){
       const rise=Math.max(0,lift)*(.105+.105*run);
       const depth=Math.cos(spread),length=.445;
       const h=clamp((p.hips.position.y-.065-rise)/depth,.2,.878);
-      const z=clamp((bend+knee*.5)*.81,-.46,.46);
+      const z=clamp((bend+knee*.5)*.81-meleeLunge*1.12,-.46,.46);
       const angle=Math.atan2(z,h),fold=Math.acos(Math.min(1,Math.hypot(z,h)/(2*length)));
       thigh=angle+fold;knee=-2*fold;
     }
@@ -82,8 +142,8 @@ export function poseBody(p,s,dt){
     if(leg.foot)leg.foot.rotation.x=-(thigh+knee)*(1-prone)*(1-slide)*(1-air)*(ladder||zip||vault?0:1);
   }
   const tilt=-.14*c-.19*run-.075*stride+.08*kick+.12*pitch+(vault?-.44:zip?.27:0);
-  p.torso.rotation.set(tilt,.18*sw*stride+.25*lean+reload*.21-.38*melee,-.105*lean-.055*sw*stride-.12*slide+.01*Math.sin(t));
-  p.neck.rotation.set(pitch*.56+prone*1.14-tilt*.62-.23*reload,-sw*.07*stride+.05*Math.sin(t*.66),.09*lean);
+  p.torso.rotation.set(tilt-meleeBend,.18*sw*stride+.25*lean+reload*.21+meleeTwist*.95,-.105*lean-.055*sw*stride-.12*slide+.01*Math.sin(t)+meleeTwist*.14);
+  p.neck.rotation.set(pitch*.56+prone*1.14-tilt*.62-.23*reload+meleeBend*.55,-sw*.07*stride+.05*Math.sin(t*.66)-meleeTwist*.78,.09*lean-meleeTwist*.08);
   const g=p.gun;
   g.position.set(.08-.047*aim+.036*run+.025*reload,.405+.093*aim-.078*run-.055*reload+.012*sw*stride+breath,-.3+.195*prone+.038*kick+.06*run+.058*reload);
   g.rotation.set(p.sightTilt+pitch*.85-tilt+1.41*prone-.12*slide+.077*kick-.57*run+.18*reload,.54*run+.28*reload-.055*sw*stride,-.32*run-.69*reload+.065*kick);
@@ -105,9 +165,23 @@ export function poseBody(p,s,dt){
     if(vault)goal.set(arm.side*.25,left?.06:.22,left?-.48:-.37);
     if(toss){const release=action==='cook'?0:soften(.18,.84,cycle);goal.set(arm.side*.29,left?.39:.67+.21*Math.sin(release*Math.PI),left?-.37:.24-.76*release);}
     if(!left&&melee)goal.z-=.36*melee;
-    if(s.blade&&!left)goal.set(.105,.4,-.36-.29*melee);
+    if(s.blade){
+      if(!left&&!ladder&&!vault&&!toss)goal.set(mx,my,mz);
+      else if(left&&!ladder&&!vault&&!toss&&!zip)
+        goal.set(-.2-Math.abs(meleeTwist)*.06,.4+coil*.1,-.33-coil*.22);
+    }
     reach(arm,goal,.18*run+.22*reload);
   }
+  if(s.blade){
+    const bp=p.bladePose||(p.bladePose={pos:new V(),quat:new Quaternion()});
+    bp.pos.copy(p.arms[1].hand.position);
+    setBladeQuat(bdx,bdy,bdz,bp.quat);
+  }
+}
+export function poseHeldBlade(model,blade){
+  const bp=model?.bladePose;
+  if(!bp)return false;
+  blade.position.copy(bp.pos);blade.quaternion.copy(bp.quat);return true;
 }
 
 // Cast in each joint's local frame. Do not normalize the transformed vector:
@@ -137,7 +211,8 @@ function localPose(a){
   const v=a.vel||dir.set(0,0,0),yaw=a.yaw||0;
   const s={speed:Math.hypot(v.x,v.z),phase:ws?.bobPhase||0,crouch:a.crouchT||0,prone:a.proneT||0,
     slide:a.sliding,ride:a.ride?.type||(a.vault?'vault':''),sprint:a.sprinting,air:a.onGround===false,
-    pitch:a.pitch,aim:ws?.adsT,action:ws?.state,progress:ws?.stateDur?ws.stateT/ws.stateDur:0,blade:ws?.bladeEquipped};
+    pitch:a.pitch,aim:ws?.adsT,action:ws?.state,progress:ws?.stateDur?ws.stateT/ws.stateDur:0,blade:ws?.bladeEquipped,
+    backhand:!!ws?.backhand,heavy:!!ws?.heavyMelee};
   p.root.position.copy(a.pos);p.root.rotation.y=yaw;p._t=a.game?.time||0;
   const info=ws?.w?.info;if(info?.leftHand){p.support.copy(info.leftHand);p.gun.scale.copy(info.group.scale);p.feedZ=info.mag?.position.z;}
   moveAxes(s,v,yaw);poseBody(p,s,1);return p;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Vector3 as V,Scene} from 'three';
+import {Vector3 as V,Scene,PerspectiveCamera} from 'three';
 import {createSoldierModel,animateSoldier} from '../js/soldier.js';
 import {NetPlayer} from '../js/netplayer.js';
 import {Bot} from '../js/ai.js';
@@ -75,4 +75,48 @@ test('crouch soles, prone hands and muzzle stay out of the floor',()=>{
   assert.ok(p.muzzle.getWorldPosition(new V()).y>.07);
   for(const a of p.arms)assert.ok(a.hand.getWorldPosition(new V()).y>.04);
  }
+});
+
+test('third-person knife swing carries power through wind-up, cut and follow-through',()=>{
+ const p=createSoldierModel('ally','m4',{},'none');
+ const s={speed:0,phase:0,crouch:0,pitch:0,action:'melee',progress:0,blade:true,backhand:false,heavy:false};
+ const pose=u=>{s.progress=u;animateSoldier(p,s,1/60);return {hand:p.arms[1].hand.position.clone(),
+   torso:p.torso.rotation.y,hipsY:p.hips.position.y,lunge:-p.torso.position.z,quat:p.bladePose.quat.clone()};};
+ const rest=pose(0),wind=pose(.125),hit=pose(.295),follow=pose(.43);
+ assert.ok(wind.hand.x>rest.hand.x+.08,'wind-up pulls the blade to the right');
+ assert.ok(hit.hand.x<rest.hand.x-.08&&hit.hand.z<rest.hand.z-.08,'cut crosses forward through the aim line');
+ assert.ok(follow.torso>wind.torso+1,'torso whips from right wind-up to left follow-through');
+ assert.ok(follow.lunge>hit.lunge&&follow.hipsY<rest.hipsY,'upper body drives forward while knees compress');
+ assert.ok(wind.quat.angleTo(hit.quat)>.6&&follow.quat.angleTo(rest.quat)>.5,'blade edge rotates through the arc');
+ const smooth=Math.abs(pose(.15).hand.x-pose(.13).hand.x)>0&&Math.abs(pose(.30).hand.x-pose(.28).hand.x)>0;
+ assert.ok(smooth,'blade keeps moving across key poses instead of stopping');
+});
+
+test('third-person avatar rebuilds gun model when switching to secondary weapon',()=>{
+ const game={scene:new Scene(),playerSleeve:'fab_ally'};
+ const slot=id=>({id,att:{},camo:'none',stats:{}});
+ const ws={slots:[slot('m4'),slot('g17')],cur:0,get w(){return this.slots[this.cur];},skinId:null,adsT:0,
+   state:'idle',stateT:0,stateDur:0,bobPhase:0,vmKick:0,flashT:0,bladeEquipped:false,backhand:false,heavyMelee:false};
+ const p=Object.assign(Object.create(Player.prototype),{game,ws,alive:true,thirdPerson:true,mounted:null,loadout:{gear:{}},
+   pos:new V(),vel:new V(),yaw:0,pitch:0,crouchT:0,proneT:0,sliding:false,sprinting:false,ride:null,vault:null,onGround:true});
+ p.updateAvatar(0);
+ const primary=p.avatar;
+ assert.ok(p._avatarKey.includes('|m4|')&&primary?.gun?.visible,'third-person view starts with the primary gun');
+ ws.cur=1;
+ p.updateAvatar(0);
+ assert.notEqual(p.avatar,primary,'switching to the secondary rebuilds the third-person avatar');
+ assert.ok(p._avatarKey.includes('|g17|')&&p.avatar?.gun?.visible,'secondary gun model replaces the primary model');
+ p.dispose();
+});
+
+test('third-person ADS keeps base FOV and sensitivity while first-person scopes still zoom',()=>{
+ const cam=new PerspectiveCamera(78,1,.1,100);cam.rotation.order='YXZ';
+ const game={camera:cam,settings:{fov:78},audio:{setListener(){}},scopeState:'sniper',world:{raycast:()=>null}};
+ const fake=Object.assign(Object.create(Player.prototype),{game,pos:new V(),vel:new V(),yaw:0,pitch:0,ride:null,
+   landDip:0,punchV:0,shakeT:0,onGround:true,eyeSmooth:1.62,sprintFov:0,sprinting:false,sliding:false,mounted:null,
+   thirdPerson:true,aimFov:0,ws:{zoomPower:8,adsT:1,usesLensZoom:true,bobPhase:0,rp:0},curEye(){return 1.62;}});
+ Player.prototype.updateCamera.call(fake,1/60);
+ assert.equal(cam.fov,78);assert.equal(game.scopeFov,78);
+ fake.thirdPerson=false;Player.prototype.updateCamera.call(fake,1/60);
+ assert.ok(cam.fov<=78&&game.scopeFov<40);
 });

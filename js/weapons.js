@@ -19,6 +19,7 @@ export class WeaponSystem {
     this.cur = 0;
     this.state = 'idle'; this.stateT = 0; this.stateDur = 0;
     this.adsT = 0; this.cool = 0; this.triggerHeld = false; this.cycleT = 0;
+    this.boltT = 0; this.boltDur = 0;
     this.rp = 0; this.lastShot = -Infinity; this.shotsInRow = 0;
     this.vmKick = 0; this.vmRot = 0; this.bobPhase = 0;
     this.sway = new THREE.Vector2(); this.flashT = 0;
@@ -53,6 +54,9 @@ export class WeaponSystem {
   get viewOptic(){return this.w?.alt ? this.w.stats.altOptic : this.w?.info.optic;}
   // 仅高倍瞄具用镜内放大通道；红点/全息/侧置备用机瞄保持原版实模 ADS。
   get usesOpticLens(){return !this.bladeEquipped && ['sniper','acog','thermal'].includes(this.viewOptic);}
+  // 红点/全息保留实模与 3D 镜片：只按镜片投影区域放大镜内画面，镜外维持原始视野。
+  get usesReflexLens(){return !this.bladeEquipped && !this.w?.alt && ['reddot','holo'].includes(this.viewOptic) && this.zoomPower>1.001;}
+  get usesLensZoom(){return this.usesOpticLens || this.usesReflexLens;}
   get adjustable(){
     const s=this.w?.stats;
     return !this.bladeEquipped && (this.factoryScope || !!(s?.altZoom && s.altZoom!==s.zoom && (s.altOptic===this.w.info.optic || this.w.att?.optic==='OPT-06')));
@@ -174,6 +178,7 @@ export class WeaponSystem {
   showCurrent() {
     this.bladeEquipped=false;this.reloadSeq=null;this.clearZoom();
     this.cycleT=this.w?.remainingCycle??0;this.cool=this.w?.remainingCool??0;
+    this.boltT=0;this.boltDur=0;
     if(this.knifeRig)this.knifeArm.visible=this.knifeRig.visible=false;
     this.sprintWait=0;this.pendingTap=false;this.flashT=0;
     this.burstLeft=0; this.burstGap=0; this.lastShot=-Infinity; this.shotsInRow=0;
@@ -236,7 +241,7 @@ export class WeaponSystem {
     if (!w) return;
     const st = w.stats;
     this.stateT += dt;
-    this.cool -= dt; this.cycleT -= dt;
+    this.cool -= dt; this.cycleT -= dt; this.boltT = Math.max(0, this.boltT - dt);
     for(const other of this.slots)if(other!==w){
       other.remainingCycle=Math.max(0,(other.remainingCycle||0)-dt);
       other.remainingCool=Math.max(0,(other.remainingCool||0)-dt);
@@ -338,6 +343,8 @@ export class WeaponSystem {
     const game = this.game, pl = this.owner, w = this.w, st = w.stats;
     w.mag--;
     this.cool = 60 / st.rpm;
+    // 所有枪击发时枪栓/套筒后移：在整个射击循环内后坐再复位。
+    this.boltDur = 60 / st.rpm; this.boltT = this.boltDur;
     if(w.pairedFeed && !w.tube)w.leftCount--;
     if(st.paired && !w.firstFired && w.mag){
       w.firstFired=true;this.cool=.15;this.cycleT=0;
@@ -593,7 +600,7 @@ export class WeaponSystem {
     this.pivot.quaternion.copy(cam.quaternion);
     game.vmCamera.position.copy(cam.position);
     game.vmCamera.quaternion.copy(cam.quaternion);
-    // 摆动
+    // 摆动：高倍镜与红点/全息完全共用同一份 sway，保证跟随手感与幅度一致。
     this.sway.x = damp(this.sway.x, clamp(-input.mdx * 0.0006, -0.05, 0.05), 8, dt);
     this.sway.y = damp(this.sway.y, clamp(input.mdy * 0.0006, -0.05, 0.05), 8, dt);
     const spd = Math.hypot(pl.vel.x, pl.vel.z);
@@ -601,9 +608,14 @@ export class WeaponSystem {
     const bobAmt = Math.min(1, spd / 5) * (1 - this.adsT * 0.9);
     const a = this.adsT, ae = a * a * (3 - 2 * a);
     const hip = st.type === 'pistol' ? _v2.set(0.12, -0.13, -0.3) : st.type === 'launcher' ? _v2.set(0.15, -0.16, -0.25) : _v2.set(0.15, -0.16, -0.3);
-    const extra = st.type === 'pistol' ? 0.26 : st.type === 'launcher' ? 0.12 : w.info.optic === 'iron' ? 0.03 : 0.0;
-    const ads = _v.set(-w.info.sight.x, -w.info.sight.y, -w.info.sight.z - extra);
+    const optic=this.viewOptic;
+    const extra = st.type === 'pistol' ? 0.26 : st.type === 'launcher' ? 0.12 : optic === 'iron' ? 0.03 : 0.0;
+    // 机瞄 ADS 使用原机瞄眼线高度（略高于可见导轨），使枪身/导轨位于视线下方并形成近大远小透视；
+    // 光学瞄具继续用各自镜片轴线。
+    const sight = optic === 'iron' && w.info.railSight ? w.info.railSight : w.info.sight;
+    const ads = _v.set(-sight.x, -sight.y, -sight.z - extra);
     const pos = _v3.copy(hip).lerp(ads, ae);
+    // 高倍镜与红点/全息共用 sway（1 - ae*0.8），镜圈投影与枪身刚性绑定，幅度天然一致。
     const bx = Math.sin(this.bobPhase) * 0.012 * bobAmt, by = -Math.abs(Math.cos(this.bobPhase)) * 0.012 * bobAmt;
     pos.x += bx + this.sway.x * (1 - ae * 0.8); pos.y += by + this.sway.y * (1 - ae * 0.8);
     pos.z += this.vmKick * (1 - ae * 0.5);
@@ -629,6 +641,11 @@ export class WeaponSystem {
     if(this.state==='reload'){
       const gesture=reloadPose(this,k,pos);rx+=gesture.pitch;ry+=gesture.yaw;rz+=gesture.roll;
     }else resetRig(w);
+    // 射击时枪栓/套筒随枪机后坐：后移再复位（换弹时由 reloadPose 接管）。
+    if(w.info.charging && this.state!=='reload'){
+      const cycle=this.boltT>0&&this.boltDur>0 ? Math.sin(clamp(this.boltT/this.boltDur,0,1)*Math.PI) : 0;
+      w.info.charging.position.z=w.rig.chargingHome+cycle*w.rig.chargingTravel;
+    }
     if (this.state === 'switch') { const e = 1 - k; pos.y -= e * 0.3; rx -= e * 0.6; }
     if (this.state === 'melee') { const e = Math.sin(k * Math.PI); pos.z -= e * 0.15; pos.x -= e * 0.1; ry += e * 0.8; rz -= e * 0.4; }
     if (this.state === 'throw' || this.state === 'cook' || this.state === 'use') {
@@ -641,17 +658,27 @@ export class WeaponSystem {
     this.holder.rotation.set(rx, ry, rz);
     // 高倍镜的镜圈/准星随枪身一起运动；下面在更新完 vmCamera 后按实际投影计算屏幕偏移。
     // 瞄具遮罩：高倍镜在 ADS 时收起瞄具体、保留枪身导轨，由镜内通道重绘放大画面；
-    // 红点/全息/备用机瞄保持原版：不进入镜内通道，备用机瞄沿用原版遮罩。
+    // 机瞄全程不显示原装准星/照门，只保留导轨与枪身；备用机瞄也不叠加旧准星层；
+    // 红点/全息/折叠副镜保持原版表现。
     const third = !!(pl.thirdPerson && !pl.mounted);
-    const optic=this.viewOptic;
     const scoped = !third && (['sniper','acog','thermal'].includes(optic) || w.alt) && this.adsT > 0.85;
     const lensAds = scoped && this.usesOpticLens;
+    const ironAds = !third && !this.bladeEquipped && optic === 'iron' && this.adsT > 0.5;
+    const legacyReflex = scoped && !this.usesOpticLens && optic !== 'iron';
     const nadeOut = this.state === 'cook' || (this.state === 'throw' && this.grenade);
     poseBlade(this,dt);
-    this.holder.visible = !third && !this.bladeEquipped && !['melee','cook','throw'].includes(this.state) && !(scoped && !this.usesOpticLens);
+    this.holder.visible = !third && !this.bladeEquipped && !['melee','cook','throw'].includes(this.state) && !legacyReflex;
+    const lite = game.quality?.id === 'lite';
     if (w.info.opticParts) {
-      const lite = game.quality?.id === 'lite';
-      for (const part of w.info.opticParts) part.visible = !lensAds && !(lite && part.userData.fineTrim);
+      for (const part of w.info.opticParts) part.visible = !(lensAds || ironAds) && !(lite && part.userData.fineTrim);
+    }
+    // 高倍镜开镜时收起镜口外下方反光的导轨齿条，让机匣顶与镜圈暗部连续过渡；
+    // 低倍镜（红点/全息）及机瞄完全不受影响。
+    if (w.info.railParts) {
+      for (const part of w.info.railParts) part.visible = !lensAds;
+    }
+    if (w.info.ironParts) {
+      for (const part of w.info.ironParts) part.visible = false;
     }
     if (this.nadeRig) {
       // 手里托着雷：右下角、雷体前倾（引信朝前上方），投出时先向后引臂再挥出
@@ -682,7 +709,7 @@ export class WeaponSystem {
       // 手腕只跟随一点点，避免整条前臂像根棍子一样乱转
       this.nadeHand.rotation.set(rx * 0.12, 0, rz * 0.15);
     }
-    game.scopeState = scoped ? (w.alt && ['iron','reddot'].includes(optic)?'reflex':optic) : null;
+    game.scopeState = scoped && optic !== 'iron' ? (w.alt && optic === 'reddot' ? 'reflex' : optic) : null;
     const cone = this.currentSpread();
     const fovHalf = Math.max(0.01, (game.scopeFov ?? game.camera.fov) * DEG * 0.5);
     const gapPx = Math.min(innerHeight * 0.18, innerHeight * 0.5 * Math.tan(cone * DEG * 0.5) / Math.tan(fovHalf));
@@ -694,12 +721,12 @@ export class WeaponSystem {
     const fov = lerp(52, st.type === 'pistol' ? 45 : 40, ae);
     const vmCam = game.vmCamera;
     if (vmCam.fov !== fov) { vmCam.fov = fov; vmCam.updateProjectionMatrix(); }
-    // 高倍镜镜口与枪身刚性绑定：直接投影枪模上沿瞄准轴的点，得到镜圈中心/倾角，
-    // 使摆动、行走起伏与开火后坐时镜框和枪身的位移完全一致。
+    // 高倍镜镜口与枪身刚性绑定：投影目镜等效深度处的点得到镜圈中心/倾角，
+    // 与红点/全息镜片同源的 sway，使摆动、行走起伏与后坐时镜框和枪身同幅跟随。
     if (game.scopeState && this.usesOpticLens && w.info?.sight) {
       this.pivot.updateMatrixWorld(true);
       vmCam.updateMatrixWorld(true);
-      const s = w.info.sight, D = 0.5, R = 0.05;
+      const s = w.info.sight, D = 0.135, R = 0.05;
       _v2.set(s.x, s.y, s.z - D).applyMatrix4(this.holder.matrixWorld).project(vmCam);
       _v3.set(s.x + R, s.y, s.z - D).applyMatrix4(this.holder.matrixWorld).project(vmCam);
       const hw = innerWidth * 0.5, hh = innerHeight * 0.5;
