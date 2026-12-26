@@ -4,8 +4,8 @@ const swatches=['#465767','#597851','#b89059','#b54045','#b75a92','#7860bc','#35
 export function openOutfit(menu){
   const {game:g,selClass:i}=menu,P=g.profile,c=P.classes[i],en=g.settings.language==='en';
   const T=(zh,english)=>en?english:zh;
-  const available=operators.slice(0,1);
-  const current=()=>modelId(c.model,false);
+  const available=operators;
+  const current=()=>modelId(c.model);
   const tint=()=>tintOf(c.tint)||baseTint(current());
   menu.setCam('outfit');menu.setSoldier(c);menu.suitYaw=Math.PI-.44;menu.suitJump=0;
   const page=menu.render(`<div class="wardrobe" data-i18n-skip>

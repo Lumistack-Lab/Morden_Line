@@ -630,23 +630,13 @@ test('2.3.1 city surfaces are independent, warm and large-format',()=>{
   w.dispose();
 });
 
-test('2.3.1 operator rigs have independent colours, silhouettes and spring motion',()=>{
-  const build=(model,tint)=>createSoldierModel('ally','m4',{},'none',{model,tint,helmet:'standard',vest:'standard'});
-  const base=build('standard','#257ada'),cat=build('cat','#ff7b50'),grub=build('grub','#eed088');
-  assert.equal(base.costume?.cloth.color.getHexString(),'257ada');
-  assert.equal(cat.costume.cloth.color.getHexString(),'ff7b50');
-  assert.notEqual(base.costume.cloth,cat.costume.cloth);
-  assert.ok(cat.costume.ears.length===2&&cat.costume.tail.length>=5);
-  const sample=p=>{p.root.updateMatrixWorld(true);return p.neck.getWorldPosition(new V()).toArray()};
-  const y=[];for(let i=0;i<100;i++){
-    const state={air:i>=10&&i<43,phase:i/18,speed:0};
-    for(const p of [base,cat,grub])animateSoldier(p,state,1/60);
-    assert.deepEqual(sample(cat),sample(base));assert.deepEqual(sample(grub),sample(base));
-    y.push(grub.costume.rings.at(-1).position.y);
+test('2.4.2 public operator rigs have independent silhouettes and stable necks',()=>{
+  const rigs=['standard','scout','guard'].map(model=>createSoldierModel('ally','m4',{},'none',{model,helmet:'standard',vest:'standard'}));
+  for(const [i,p] of rigs.entries())assert.ok(p.root.getObjectByName(['standard','scout','guard'][i]));
+  for(let i=0;i<15;i++){
+    for(const p of rigs)animateSoldier(p,{air:i>6,phase:i/18,speed:2},1/60);
+    for(const p of rigs.slice(1))assert.ok(p.neck.getWorldPosition(new V()).distanceTo(rigs[0].neck.getWorldPosition(new V()))<1e-6);
   }
-  assert.ok(Math.max(...y.slice(10,43))-Math.min(...y.slice(10,43))>.09);
-  assert.ok(Math.min(...y.slice(43,56))<y.at(-1)-.08&&Math.abs(y[0]-y.at(-1))<.025);
-  for(const id of ['scout','guard'])assert.ok(build(id).root.getObjectByName(id));
 });
 
 test('2.4.1 modern districts and Dune share no scenery materials or texture layers',()=>{

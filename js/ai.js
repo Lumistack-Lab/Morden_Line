@@ -620,7 +620,11 @@ export class Bot {
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = this.yaw;
     // 脚步声
-    if (spd > 3 && Math.random() < dt * 3) {game.audio.step(this.pos, game.world.def.surface || 'dirt', 0.25);game.effects?.weather?.splash?.(this.pos,'foot',this.yaw);}
+    if(this.onGround&&!this.sliding&&!this.ride&&spd>.65&&this.proneT<.5){
+      this.stride=(this.stride||0)+spd*dt;
+      if(this.stride>1.52){this.stride=0;game.audio.step(this.pos,game.world.def.surface||'dirt',spd>4?.16:.095);}
+    }
+    if (spd > 3 && Math.random() < dt * 3) {game.effects?.weather?.splash?.(this.pos,'foot',this.yaw);}
   }
 
   seekExit(out){return seekFloorExit(this,out,routeCandidates);}

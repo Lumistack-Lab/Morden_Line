@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 2.4.1
+# Morden Line · Modern Frontline 2.4.2
+
+**2.4.2** · Revised optics, directional cues, spatial sound and operators. Non-explosive kills beyond 30 m earn distance bonuses.
 
 **2.4.1 · Old Lanes and sky courts**
 

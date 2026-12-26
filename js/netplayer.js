@@ -180,6 +180,10 @@ export class NetPlayer {
       this.pitch = damp(this.pitch, this.tPitch, 12, dt);
       const spd = (A.ride==='zip'?0:Math.hypot(this.pos.x-prevX, this.pos.z-prevZ,A.ride==='ladder'?this.pos.y-prevY:0)) / Math.max(dt,0.001);
       this.vel.set(this.tPos.x - this.pos.x, 0, this.tPos.z - this.pos.z).normalize();
+      if(!A.ride&&!A.air&&A.prone<.5&&spd>.65&&spd<12){
+        this.stride=(this.stride||0)+spd*dt;
+        if(this.stride>1.52){this.stride=0;this.game.audio?.step?.(this.pos,this.game.world?.def?.surface,spd>4?.16:.095);}
+      }
       A.speed = Math.min(spd, 9); A.phase += dt * Math.min(spd, 9) * 2.2;
       moveAxes(A,this.vel,this.yaw);A.blade=!!this.blade;
       A.pitch = this.pitch;

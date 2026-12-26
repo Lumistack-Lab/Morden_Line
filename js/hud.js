@@ -49,9 +49,9 @@ export class HUD {
       }
     }
     strip.innerHTML = html;
-    // A sibling avoids clipping the edge indicators by the compass text mask.
+    // Separate track directly below the heading scale.
     const cv = document.createElement('canvas');
-    cv.id = 'radarCompass'; cv.width = 460; cv.height = 44;
+    cv.id = 'radarCompass'; cv.width = 460; cv.height = 30; cv.style.cssText='position:absolute;left:50%;top:44px;transform:translateX(-50%);width:460px;height:30px;pointer-events:none';
     cv.setAttribute('aria-hidden','true');
     $('compass').after(cv);
     this.radarCompass = cv.getContext('2d');
@@ -69,7 +69,7 @@ export class HUD {
     const h = $('hitmarker');
     h.classList.toggle('kill', !!kill);
     h.style.opacity = 1; this.hitT = kill ? 0.35 : 0.18;
-    h.style.transform = `scale(${kill ? 1.3 : 1})`;
+    h.style.setProperty('--hit-scale',kill?'1.3':'1');
     if (this._c) this._c.hit_op = 1;
   }
   flash(t,hold=0) {
@@ -281,6 +281,7 @@ export class HUD {
       ? `translate3d(${ws.scopeSwayX.toFixed(2)}px,${ws.scopeSwayY.toFixed(2)}px,0) rotate(${ws.scopeRoll.toFixed(4)}rad)`
       : '';
     _cStyle(C, 'scope_tf', sc, 'transform', scopeTf);
+    _cStyle(C,'hit_follow',$('hitmarker'),'transform',`${scoped && ws.usesOpticLens ? scopeTf : ch.style.transform} scale(var(--hit-scale,1))`);
     _cClass(C, 'awp_conf', $('hitmarker'), 'awpConfirmed', game.awpMark>game.time);
     // 命中
     if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) _cStyle(C, 'hit_op', $('hitmarker'), 'opacity', 0); }

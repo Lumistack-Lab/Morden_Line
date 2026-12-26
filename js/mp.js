@@ -341,7 +341,7 @@ export class MPMatch {
     if (head) { pl.stats.headshots++; pts += 50; game.hud.popup('爆头 +50', '', true); }
     if (info && info.melee) { pts += 50; game.hud.popup('近战击杀', '', true); }
     const dist = victim.pos.distanceTo(pl.pos);
-    if (!info?.explosive) {
+    if (dist > 30 && !info?.explosive) {
       const distanceBonus = Math.max(0, Math.round(dist));
       pts += distanceBonus;
       game.hud.popup(dist.toFixed(0) + 'm \u51fb\u6740 \u00b7 \u8ddd\u79bb\u5956\u52b1 +' + distanceBonus, '', true);

@@ -89,7 +89,7 @@ function sanitizeProfile(p) {
     // 装备、头盔、防弹衣
     c.lethal = has(LETHALS, c.lethal) ? c.lethal : d.lethal;
     c.tactical = has(TACTICALS, c.tactical) ? c.tactical : d.tactical;
-    if(c.model!==undefined)c.model=modelId(c.model,false);
+    if(c.model!==undefined)c.model=modelId(c.model);
     if(!tintOf(c.tint))delete c.tint;
     c.helmet = has(HELMETS, c.helmet) ? c.helmet : 'standard';
     c.vest = has(VESTS, c.vest) ? c.vest : 'standard';
@@ -198,6 +198,7 @@ class OpticPass extends Pass {
     this.uniforms = {
       tBase: { value: null }, tZoom: { value: null },
       mask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) },
+      inverseLens:{value:new THREE.Matrix3()}, curvature:{value:.25},
       feather: { value: 0.02 }, fade: { value: 1 }, shape: { value: 0 },
       eyeShift: { value: new THREE.Vector2(0.055, 0.04) },
       parallax: { value: new THREE.Vector2(0, 0) },
@@ -207,7 +208,7 @@ class OpticPass extends Pass {
       uniforms: this.uniforms,
       depthTest: false, depthWrite: false,
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-      fragmentShader: `uniform sampler2D tBase, tZoom; uniform vec4 mask; uniform float feather, fade, shape; uniform vec2 eyeShift, parallax; uniform vec3 optics; varying vec2 vUv;
+      fragmentShader: `uniform mat3 inverseLens; uniform float curvature; uniform sampler2D tBase, tZoom; uniform vec4 mask; uniform float feather, fade, shape; uniform vec2 eyeShift, parallax; uniform vec3 optics; varying vec2 vUv;
         void main(){
           vec3 base = texture2D(tBase, vUv).rgb;
           vec2 d = (vUv - mask.xy) / max(mask.zw, vec2(1e-5));
@@ -215,8 +216,9 @@ class OpticPass extends Pass {
           float m;
           // 高倍镜用圆形镜口；红点/全息按实模镜片的投影矩形做圆角遮罩。
           if (shape > 0.5) {
-            float rad = 0.08;
-            vec2 q = abs(d) - vec2(1.0 - rad);
+            vec3 local = inverseLens * vec3(vUv * 2.0 - 1.0, 1.0);
+            float rad = curvature;
+            vec2 q = abs(local.xy / max(local.z, 1e-6)) - vec2(0.975 - rad);
             float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
             m = (1.0 - smoothstep(-feather, 0.0, dist)) * fade;
           } else {
@@ -238,13 +240,13 @@ class OpticPass extends Pass {
             col.g = texture2D(tZoom, guv).g;
             col.b = texture2D(tZoom, guv - ca).b;
             if (edge > 0.01) {
-              vec2 px = mask.zw * (0.0055 * edge);
+              vec2 px = mask.zw * (mix(0.0055,0.023,optics.x) * edge);
               vec3 soft = col * 2.0;
               soft += texture2D(tZoom, guv + vec2(px.x, px.y)).rgb;
               soft += texture2D(tZoom, guv + vec2(-px.x, px.y)).rgb;
               soft += texture2D(tZoom, guv + vec2(px.x, -px.y)).rgb;
               soft += texture2D(tZoom, guv + vec2(-px.x, -px.y)).rgb;
-              col = mix(col, soft / 6.0, edge * 0.72);
+              col = mix(col, soft / 6.0, edge * mix(0.72,1.0,optics.x));
             }
             // 目镜筒纵深：中心通透 → 镜筒内壁逐级压暗 → 筒口细反光环 → 偏心出瞳黑影。
             float wall = smoothstep(0.56, 0.98, r);
@@ -1415,9 +1417,10 @@ class Game {
       // 避免读 getBoundingClientRect 拿到上一帧位置、快速摆动时遮罩落后镜圈一帧而错位。
       const hole = document.getElementById('scope')?.querySelector('.scope-hole');
       if (!hole) return;
-      const bw = hole.offsetWidth, bh = hole.offsetHeight;
+      const scale=Number(getComputedStyle(document.getElementById('hud')).zoom)||1;
+      const bw = hole.offsetWidth*scale, bh = hole.offsetHeight*scale;
       if (bw < 2 || bh < 2) return;
-      cx = 0.5 + ws.scopeSwayX / W; cy = 0.5 - ws.scopeSwayY / H;
+      cx = 0.5 + ws.scopeSwayX * scale / W; cy = 0.5 - ws.scopeSwayY * scale / H;
       hx = bw / 2 / W; hy = bh / 2 / H;
     } else {
       // 红点/全息：按枪模 3D 镜片投影到屏幕的范围做遮罩，找回镜片实体开口。
@@ -1436,6 +1439,14 @@ class Game {
       if ((maxX - minX) * W * 0.5 < 2 || (maxY - minY) * H * 0.5 < 2) return;
       cx = (minX + maxX) * 0.25 + 0.5; cy = (minY + maxY) * 0.25 + 0.5;
       hx = (maxX - minX) * 0.25; hy = (maxY - minY) * 0.25;
+      // Inverse planar projection: resolve each fragment in the moving glass plane.
+      const m=this._glassMatrix??=new THREE.Matrix4();
+      m.multiplyMatrices(this.vmCamera.projectionMatrix,this.vmCamera.matrixWorldInverse).multiply(lens.matrixWorld);
+      const e=m.elements,inv=pass.uniforms.inverseLens.value;
+      inv.set(e[0]*lw,e[4]*lh,e[12],e[1]*lw,e[5]*lh,e[13],e[3]*lw,e[7]*lh,e[15]);
+      if(e[15]<=0||Math.abs(inv.determinant())<1e-14)return;
+      inv.invert();
+      pass.uniforms.curvature.value=({prism:.975,micro:.52,wide:.28,open:.36,closed:.24})[lens.userData.aperture]??.32;
       pass.mask.shape = 1;
     }
     const zc = pass.zoomCamera;
@@ -1509,7 +1520,7 @@ class Game {
     const now = performance.now();
     this._pendingFrameDt = Math.min(0.1, (this._pendingFrameDt || 0) + this.clock.getDelta());
     const limit = this.settings.frameLimit || 0;
-    if (limit && this._lastRenderedAt && now - this._lastRenderedAt < 1000 / limit - 0.5) return;
+    if (limit && !(this.state==='play' && (this.tapped('fire')||this.tapped('ads'))) && this._lastRenderedAt && now - this._lastRenderedAt < 1000 / limit - 0.5) return;
     this._lastRenderedAt = now;
     // Commit at the next rendered frame, not inside a menu click between presents.
     if(this.qualityPending){this.qualityPending=false;this.applyQuality();}
@@ -1557,6 +1568,7 @@ class Game {
   }
   update(dt, inp) {
     this.time += dt;
+    this.audio.world=this.world;
     this.pathBudget = this.world && this.world.half > 150 ? 1 : 3;
     if (this.noises.length) this.noises = this.noises.filter(n => this.time - n.t < 0.6);
     const pl = this.player;

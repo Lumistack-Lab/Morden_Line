@@ -248,11 +248,11 @@ export class WeaponSystem {
       other.remainingCool=Math.max(0,(other.remainingCool||0)-dt);
     }
     // 开火或开镜会立即收枪退出冲刺；视角模型同步结束冲刺姿势，避免长按左键时在两种姿势间来回抽动。
-    if (pl.sprinting && (input.fire || input.ads)) {
+    if (pl.sprinting && (input.fire || input.firePressed || input.ads)) {
       pl.cancelSprint();
     }
     const sprinting = pl.sprinting;
-    this.sprintWait=sprinting?st.sprintFire:Math.max(0,(this.sprintWait||0)-dt);
+    this.sprintWait=sprinting?Math.min(.048,st.sprintFire):Math.max(0,(this.sprintWait||0)-dt);
     if(input.devicePressed)this.operateKit();
     // 状态机
     if (this.state === 'reload') {
@@ -283,7 +283,7 @@ export class WeaponSystem {
     const wantAds=this.aimInput(input) && !sprinting;
     if(st.lockTime)updateLock(this,dt,wantAds);
     updateDevices(this,dt);
-    const aimTime=st.ads;
+    const aimTime=st.type==='sniper'?clamp(st.ads*.18,.055,.09):st.ads;
     this.adsT=clamp(this.adsT+(wantAds?dt/aimTime:-dt/(aimTime*.8)),0,1);
     this.sprintT = damp(this.sprintT, sprinting ? 1 : 0, 10, dt);
     // 射击
@@ -601,9 +601,9 @@ export class WeaponSystem {
     this.pivot.quaternion.copy(cam.quaternion);
     game.vmCamera.position.copy(cam.position);
     game.vmCamera.quaternion.copy(cam.quaternion);
-    // 摆动：高倍镜与红点/全息完全共用同一份 sway，保证跟随手感与幅度一致。
-    this.sway.x = damp(this.sway.x, clamp(-input.mdx * 0.0006, -0.05, 0.05), 8, dt);
-    this.sway.y = damp(this.sway.y, clamp(input.mdy * 0.0006, -0.05, 0.05), 8, dt);
+    const scopedAim=st.type==='sniper'&&this.adsT>.35;
+    this.sway.x = damp(this.sway.x, clamp(-input.mdx * 0.0006, -0.05, 0.05), scopedAim?42:8, dt);
+    this.sway.y = damp(this.sway.y, clamp(input.mdy * 0.0006, -0.05, 0.05), scopedAim?42:8, dt);
     const spd = Math.hypot(pl.vel.x, pl.vel.z);
     if (pl.onGround) this.bobPhase += dt * spd * (pl.sprinting ? 1.5 : 1.9);
     const bobAmt = Math.min(1, spd / 5) * (1 - this.adsT * 0.9);
@@ -618,7 +618,7 @@ export class WeaponSystem {
     const pos = _v3.copy(hip).lerp(ads, ae);
     // 高倍镜与红点/全息共用 sway（1 - ae*0.8），镜圈投影与枪身刚性绑定，幅度天然一致。
     const bx = Math.sin(this.bobPhase) * 0.012 * bobAmt, by = -Math.abs(Math.cos(this.bobPhase)) * 0.012 * bobAmt;
-    pos.x += bx + this.sway.x * (1 - ae * 0.8); pos.y += by + this.sway.y * (1 - ae * 0.8);
+    pos.x += bx + this.sway.x * (1 - ae * (scopedAim?1:0.8)); pos.y += by + this.sway.y * (1 - ae * (scopedAim?1:0.8));
     pos.z += this.vmKick * (1 - ae * 0.5);
     // 呼吸（开镜时保留轻微起伏）
     const t = performance.now() * 0.001;

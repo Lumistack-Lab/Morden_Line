@@ -78,11 +78,11 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
   const helm = suit?.plate || vestMat(st.helmet);
   const dark = mat('darkMetal');
   // 配装外观：头盔 / 防弹衣（未指定时沿用士兵样式默认，AI 与战役角色不受影响）
-  const helmetKind = suit?.id==='cat'?'custom':gear.helmet || (st.head === 'helmet' ? (st.nvg ? 'nvg' : 'standard') : st.head);
+  const helmetKind = suit?.customHead?'custom':gear.helmet || (st.head === 'helmet' ? (st.nvg ? 'nvg' : 'standard') : st.head);
   const nvgOn = gear.helmet ? helmetKind === 'nvg' : !!st.nvg;
   const vestKind = gear.vest || 'standard';
   const hasVest = vestKind !== 'none';
-  const hasPack = suit?.id!=='cat'&&(vestKind === 'standard' || vestKind === 'heavy');
+  const hasPack = !suit?.customHead&&(vestKind === 'standard' || vestKind === 'heavy');
   const heavyVest = vestKind === 'heavy';
   const pouchMat = hasVest ? vest : cloth;
   const boot = mat('boot');
@@ -226,7 +226,7 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
 
   const neck = new THREE.Group(); neck.position.y = 0.6; torso.add(neck); parts.neck = neck;
   // 脖子与衣领
-  if(suit?.id!=='cat'){
+  if(!suit?.customHead){
   const neckMesh = capsule(0.052, 0.07, cloth, 5, 8); neckMesh.position.y = 0.01; neck.add(neckMesh);
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.078, 0.035, 10), cloth); collar.position.y = -0.018; neck.add(collar);
   const headMat = st.face === 'balaclava' ? mat('glove') : mat(st.face);
@@ -347,7 +347,7 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
   }
 
   // 背包天线（近景细节，只有带耳机的正规军才有）
-  if (st.nvg && suit?.id!=='cat') {
+  if (st.nvg && !suit?.customHead) {
     const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.34, 6), dark); ant.position.set(0.12, 0.62, 0.2); detailTorso.add(ant);
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), dark); base.position.set(0.12, 0.45, 0.2); detailTorso.add(base);
   }
@@ -366,7 +366,7 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
   mergeDirectMeshes(detailTorso);
   mergeDirectMeshes(detailNeck);
 
-  if(suit?.id==='grub')detailTorso.visible=false;
+  if(suit?.hideBody)detailTorso.visible=false;
   dress(parts,suit);
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 
@@ -376,7 +376,7 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
   gunInfo.muzzle.add(flash);
   parts.flash = flash;
   // 远距离降级：隐藏近景装饰（躯干、头部、双腿各自的分组）
-  parts.setDetail = v => { for (const g of detailGroups) g.visible = v&&suit?.id!=='grub'; };
+  parts.setDetail = v => { for (const g of detailGroups) g.visible = v&&!suit?.hideBody; };
   poseBody(parts,{},0);settleSuit(parts,{},0);
   return parts;
 }

@@ -138,6 +138,7 @@ function buildGunInner(weaponId, view, camo, opts) {
     if(shape==='closed')knob(r+.004,0,-.004,.006,.006);
     if(shape==='wide')block(-r-.005,-b-.008,-.005,.013,.013,.045,metal);
     info.lens=add(new THREE.PlaneGeometry(width,height),mat('lens'),0,y,z-depth*.28,0,0,0,parent);
+    info.lens.userData.aperture=shape;
     info.sight.set(0,y,z+(pistol?.078:shape==='wide'?.205:.184));info.optic=kind;
   }
   const finish = () => {

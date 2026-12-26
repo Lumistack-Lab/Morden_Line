@@ -4,7 +4,14 @@
 //
 // 关闭方式：地址后加 ?noupdate=1（调试/自动化测试用）。自动重载可用 ?autoupdate=1 开启（测试用）。
 
-const POLL_MS = 4000;
+const POLL_MS = 30000;
+const current=globalThis.document?.title.match(/\d+\.\d+\.\d+/)?.[0];
+export function newer(candidate,installed){
+  if(![candidate,installed].every(v=>typeof v==='string'&&/^\d+\.\d+\.\d+$/.test(v)))return false;
+  const b=installed.split('.').map(Number);
+  for(const [i,v] of candidate.split('.').map(Number).entries())if(v!==b[i])return v>b[i];
+  return false;
+}
 
 export function startHotUpdate(game) {
   if (typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return null;
@@ -32,9 +39,9 @@ export function startHotUpdate(game) {
       ok.textContent = '立即更新'; no.textContent = '稍后';
       for (const btn of [ok, no]) btn.style.cssText = 'border:1px solid #d4f24a;background:transparent;color:#fff;border-radius:5px;padding:6px 12px;cursor:pointer;font:600 13px system-ui,sans-serif';
       ok.style.background = '#d4f24a'; ok.style.color = '#111';
-      txt.textContent = '服务器上有新版本，是否立即更新？';
+      txt.textContent = `当前页面 ${current} · 此地址提供 ${b}，刷新页面加载新版？（不会升级安装包）`;
       ok.addEventListener('click', () => { base = b; toastShown = false; el.remove(); location.reload(); });
-      no.addEventListener('click', () => { toastShown = false; el.remove(); });
+      no.addEventListener('click', () => { base=b; toastShown = false; el.remove(); });
       el.append(txt, ok, no);
       document.body.appendChild(el);
     }
@@ -42,9 +49,7 @@ export function startHotUpdate(game) {
 
   const see = b => {
     if (!b || reloading) return;
-    if (!base) { base = b; return; }
-    if (b === base) return;
-    // 同一个新版本只问一次；选了「稍后」后 15 秒内不再反复弹
+    if (!newer(b,current)||b===base) return;
     if (/[?&]autoupdate=1/.test(location.search) || window.__MF_AUTO_UPDATE__) { base = b; location.reload(); return; }
     if (toastShown || Date.now() - lastAsk < 15000) return;
     toastShown = true; lastAsk = Date.now();
@@ -57,12 +62,12 @@ export function startHotUpdate(game) {
       const r = await fetch('/version?_=' + Date.now(), { cache: 'no-store' });
       if (!r.ok) return;
       const j = await r.json();
-      see(j && j.b);
+      see(j?.version);
     } catch { /* 服务器没启动/不是 node server.mjs：不打扰玩家 */ }
   };
 
   // 联机时还能顺带收到服务器主动广播的版本变化，反应更快
-  if (game.net) game.net.on('build', b => { if (!game.net.address) see(b); });
+  if (game.net) game.net.on('build', () => { if (!game.net.address) check(); });
 
   check();
   timer = setInterval(check, POLL_MS);

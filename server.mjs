@@ -298,6 +298,12 @@ const server = http.createServer((req, res) => {
     return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(list));
   }
   const localAudio=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  if(url==='/local/appearance.js'){
+    const host=req.headers.host;
+    if(!localAudio||![`localhost:${server.address().port}`,`127.0.0.1:${server.address().port}`].includes(host)||req.headers.origin!==`http://${host}`||req.headers['sec-fetch-site']!=='same-origin')return res.writeHead(403).end();
+    res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'});
+    return fs.readFile(path.join(ROOT,'personal.mjs'),(err,data)=>res.end(err?'export const rows=[];':data));
+  }
   if(url==='/local/samples' && localAudio){
     const dir=path.join(ROOT,'sfx','cs2');
     res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
@@ -318,7 +324,7 @@ const server = http.createServer((req, res) => {
   if (url === '/favicon.ico') { res.writeHead(204); res.end(); return; }
   if (url === '/version') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ b: getBuild(), t: Date.now() }));
+    res.end(JSON.stringify({ b: getBuild(), version: JSON.parse(fs.readFileSync(path.join(ROOT,'package.json'),'utf8')).version, t: Date.now() }));
     return;
   }
   let p;

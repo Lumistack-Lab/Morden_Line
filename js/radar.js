@@ -100,20 +100,21 @@ export function drawCompass(ctx, pos, heading, pings, spots) {
   const offset = p => relativeBearing(p.x-pos.x,p.z-pos.z,heading) * 4;
   for (const s of spots) {
     if (s.x === pos.x && s.z === pos.z) continue;
-    const x = Math.max(6, Math.min(w-6, mid + offset(s)));
+    const x = mid + offset(s); if(x<0||x>w)continue;
     const width = 16 + s.level * 34;
     ctx.fillStyle = colorOf(s.level); ctx.globalAlpha = .35 + .65 * s.level;
-    ctx.fillRect(x-width/2, 40, width, 4);
+    ctx.save();ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=7;
+    ctx.fillRect(x-width/2, 4, width, 3);ctx.restore();
   }
   ctx.globalAlpha = 1;
   ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.strokeStyle = '#10151c'; ctx.lineWidth = 3;
   for (const p of pings) {
     const [,,icon,color] = pingInfo(p.kind);
-    const raw = mid + offset(p.pos), x = Math.max(16, Math.min(w-16,raw));
-    const label = raw < x ? '‹'+icon : raw > x ? icon+'›' : icon;
+    const x=mid+offset(p.pos);if(x<0||x>w)continue;
+    const label=icon;
     ctx.fillStyle = color;
-    ctx.strokeText(label,x,9); ctx.fillText(label,x,9);
-    ctx.fillRect(x-1,16,2,4);
+    ctx.strokeText(label,x,19); ctx.fillText(label,x,19);
+    ctx.fillRect(x-1,8,2,4);
   }
 }

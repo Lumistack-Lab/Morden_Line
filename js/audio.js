@@ -121,7 +121,7 @@ export class Audio {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) { this.enabled = false; return; }
-    const c = this.ctx = new AC();
+    const c = this.ctx = new AC({latencyHint:'interactive'});
     this.master = c.createGain(); this.master.gain.value = this.volume;
     this.comp = c.createDynamicsCompressor(); this.comp.threshold.value = -14; this.comp.ratio.value = 6;
     this.master.connect(this.comp); this.comp.connect(c.destination);
@@ -150,11 +150,13 @@ export class Audio {
     const L = this.listener;
     const dx = pos.x - L.x, dz = pos.z - L.z, dy = pos.y - L.y;
     const dist = Math.hypot(dx, dy, dz);
-    const gain = 1 / (1 + dist * 0.06 + dist * dist * 0.0006);
+    const height=Math.max(0,Math.abs(dy)-2);
+    const blocked=dist>1.5&&dist<90&&this.world?.lineBlocked?.(L,{x:pos.x,y:pos.y+.35,z:pos.z});
+    const gain=(blocked?.26:1)/((1+dist*.06+dist*dist*.0006)*(1+.033*height*height));
     // 右向量 = (cos yaw, 0, -sin yaw)
     const rx = Math.cos(L.yaw), rz = -Math.sin(L.yaw);
     const pan = dist > 0.1 ? Math.max(-1, Math.min(1, (dx * rx + dz * rz) / dist)) * 0.85 : 0;
-    return { gain, pan, dist };
+    return { gain, pan, dist, blocked };
   }
   out(gain, pan, revSend = 0.3) {
     const c = this.ctx;
@@ -213,7 +215,7 @@ export class Audio {
     const src = c.createBufferSource(); src.buffer = this.samples[list[i]];
     src.playbackRate.value = 0.985 + Math.random() * 0.03;   // 轻微音高浮动，削弱重复感
     // 距离越远高频越少（空气吸收）；消音射击若没有专用采样，再压暗一档
-    let cutoff = 18000 - far * 17200;
+    let cutoff = sp.blocked?1250:18000 - far * 17200;
     let vol = (bank.gain ?? 0.9) * sp.gain;
     if (suppressed) {
       if (useQuiet) vol *= 0.95;
@@ -286,7 +288,7 @@ export class Audio {
     let fc = P.f;
     const far = Math.min(1, sp.dist / 80);
     if (suppressed) { vol *= 0.28; fc *= 1.6; }
-    fc *= 1 - far * 0.7;
+    fc *= sp.blocked?.21:1 - far * 0.7;
     const o = this.out(vol, sp.pan, 0.25 + far * 0.6);
     // 噪声爆裂
     const n = this.noiseSrc();
@@ -379,6 +381,13 @@ export class Audio {
   }
   hurt() { this.click(400, 0.12, 0.5); this.tone(120, 0.2, 0.3, 'sine', null, 0.6); }
   step(pos, surface = 'dirt', vol = 0.18) {
+    if(pos){
+      const L=this.listener,d=Math.hypot(pos.x-L.x,pos.z-L.z);
+      if(d>=11||Math.abs(pos.y-L.y)>2.55)return;
+      const s=this.spatial(pos);
+      if(s.blocked&&d>3.5)return;
+      vol*=Math.min(1,(11-d)/6)**2;
+    }
     const f = { dirt: 900, sand: 700, snow: 500, metal: 2400, concrete: 1400, wet: 1800 }[surface] || 1000;
     this.click(f + Math.random() * 300, 0.07, vol, pos);
   }
