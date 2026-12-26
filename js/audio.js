@@ -24,11 +24,11 @@ const SHOT_BANK = {
   awp:          { loud: ['awp_01', 'awp_02'], gain: 1.0 },                                                       // AWP
   sniper:       { loud: ['ssg08_01', 'g3sg1_01'], gain: 1.0 },                                                   // SSG 08 / G3SG1
   shotgun:      { loud: ['xm1014_01', 'nova_01'], gain: 1.0 },                                                   // XM1014 / Nova
-  pistol:       { loud: ['glock_01', 'glock_02', 'hkp2000_01', 'p250_01'], quiet: ['usp_01', 'usp_02', 'usp_03'], gain: 0.8 }, // Glock-18 / P2000 / P250，消音为 USP-S
+  pistol:       { loud:['glock_01','glock_02'],gain:.8 }, // Glock-18 / P2000 / P250，消音为 USP-S
   pistol_heavy: { loud: ['deagle_01', 'deagle_02'], gain: 0.95 },                                                // Desert Eagle
   turret:       { loud: ['m249_01', 'm249_02'], gain: 0.85 },                                                    // 哨戒机枪 / 武装直升机
   // —— 以下键与武器 id 同名：游戏里与 CS2 同款（或同族）的枪改用这把枪自己的 CS2 开火采样 ——
-  // 其余没在 CS2 里出现的枪（AK-74M、M16A4、G36C、HK416、M1911 等）继续用上面的通用枪型采样。
+  // 其余没在 CS2 里出现的枪（AK-74M、M16A4、G36C、HK416 等）继续用上面的通用枪型采样。
   aug:          { loud: ['aug_01', 'aug_02', 'aug_03', 'aug_04'], gain: 0.9 },          // Steyr AUG A3 ↔ CS2 AUG
   famas:        { loud: ['famas_01', 'famas_02', 'famas_03'], gain: 0.9 },              // FAMAS F1 ↔ CS2 FAMAS
   sg550:        { loud: ['sg556_01', 'sg556_02', 'sg556_03', 'sg556_04'], gain: 0.9 },  // SIG SG 550 ↔ CS2 SG 553
@@ -46,13 +46,22 @@ const SHOT_BANK = {
   m249:         { loud: ['m249_01', 'm249_02', 'm249_03'], gain: 0.95 },                // M249 SAW ↔ CS2 M249（不再混入 Negev）
 };
 SHOT_BANK.m4 = SHOT_BANK.rifle; // 联机同步的默认枪声类型
+// One fixed family per pistol; a proxy for models without an exact recording.
+for(const [ids,loud] of [
+  ['g17 g18 m93r',['glock_01','glock_02']],['m9 m1911 mp443 qsz92',['hkp2000_01']],
+  ['usp45',['usp_01','usp_02','usp_03']],['p226 m17 makarov ppk tt33',['p250_01']],
+  ['pmr30 alien',['fiveseven_01']],['revolver eagle rhino model29 orbit',['deagle_01','deagle_02']]
+])for(const id of ids.split(' '))SHOT_BANK[id]={loud,gain:id==='eagle'?.95:.84};
+SHOT_BANK.pistol=SHOT_BANK.g17;
+function bankKey(type,id){return typeof id==='string'&&Object.hasOwn(SHOT_BANK,id)?id:type;}
+export function fireBank(type,id){return SHOT_BANK[bankKey(type,id)];}
 const SHOT_DIR = 'sfx/cs2/';
 
 // 各枪的 CS2 换弹/拉栓采样，键为游戏内武器 id（与 SHOT_BANK 的武器键一致）。
 // 阶段对应游戏里的 audio.reload(stage, id)：out=退弹匣/开仓，in=装填，bolt=拉栓上膛，shell=霰弹逐发装填（每次随机一条）。
 // 同一阶段的数组按顺序连播；某阶段缺采样或未载入时，该阶段自动回落原来的合成提示音。
 // 只有 16 把与 CS2 同款或同族的枪（含大狙 AWP）配了换弹包；Glock 18、M4A1、AKM、MP9、沙鹰等上一轮已经对上 CS2 枪声的
-// 武器保持原样没有再加，与 CS2 不同源的枪（AK-74M、M16A4、G36C、HK416、M1911 等）则不加，继续用原来的合成换弹音。
+// 武器保持原样没有再加，与 CS2 不同源的枪（AK-74M、M16A4、G36C、HK416 等）则不加，继续用原来的合成换弹音。
 const RELOAD_BANK = {
   awp:     { out: ['awp_clipout'], in: ['awp_clipin', 'awp_cliphit'], bolt: ['awp_boltback', 'awp_boltforward'], gain: 0.9 },
   ssg08:   { out: ['ssg08_clipout'], in: ['ssg08_clipin', 'ssg08_cliphit'], bolt: ['ssg08_boltback', 'ssg08_boltforward'], gain: 0.85 },
@@ -218,7 +227,7 @@ export class Audio {
   }
   // 播放一条已载入的 CS2 采样（换弹/刀/手雷用）。未载入或未启用时返回 false，由调用方回落合成音。
   sample(name, vol = 1, pos = null, { rev = 0.1, rate = 1, delay = 0 } = {}) {
-    if (!this.ctx || !this.enabled) return false;
+    if (!this.ctx || !this.enabled || this.library==='original') return false;
     const buf = this.samples[name];
     if (!buf) return false;
     const sp = this.spatial(pos);
@@ -231,7 +240,7 @@ export class Audio {
   }
   // 从候选列表里随机抽一条播放（同一条不连续重复）；列表为空或都没载入时返回 false
   pickFx(list, vol, pos = null, opts = {}) {
-    if (!this.ctx || !this.enabled) return false;
+    if (!this.ctx || !this.enabled || this.library==='original') return false;
     const have = (list || []).filter(n => this.samples[n]);
     if (!have.length) return false;
     const key = opts.key || list[0];
@@ -243,7 +252,7 @@ export class Audio {
   }
   // 顺序连播多条采样（例如 退匣→上匣，拉栓→推栓）；返回是否至少播出了一条
   seqFx(names, vol, pos = null, { rev = 0.08, rate = 1, gap = 0.02 } = {}) {
-    if (!this.ctx || !this.enabled) return false;
+    if (!this.ctx || !this.enabled || this.library==='original') return false;
     const have = (names || []).filter(n => this.samples[n]);
     if (!have.length) return false;
     let t = 0;
@@ -259,7 +268,7 @@ export class Audio {
     const c = this.ctx, t = c.currentTime;
     const sp = this.spatial(pos);
     if (sp.gain < 0.01) return;
-    if (this.playSample(Object.hasOwn(SHOT_BANK,id)?id:type,sp,suppressed)) return;
+    if(this.library!=='original'&&this.playSample(bankKey(type,id),sp,suppressed))return;
     const P = {
       rifle: { f: 1800, q: 0.8, dec: 0.16, thump: 90, tv: 0.9, vol: 0.7 },
       rifle_heavy: { f: 1300, q: 0.7, dec: 0.22, thump: 70, tv: 1.0, vol: 0.8 },

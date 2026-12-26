@@ -1,4 +1,4 @@
-现代战线 / MODERN FRONTLINE 2.3.1 — Windows x64
+现代战线 / MODERN FRONTLINE 2.4.0 — Windows x64
 
 霓虹都市：F 上行，Shift + F 下行，乘梯中按 F 停在显示层。黄色滑索中继按 F 上索，Shift + F 反向，途中空格配合方向键脱索。离地超过 4.5 米按空格开伞，再按收伞；面向可翻越的窗口时优先翻窗。联机请使用相同版本。
 Neon City: F goes up, Shift + F down; F stops on the displayed floor. F boards a yellow relay, Shift + F reverses, Space + WASD releases. Above 4.5 m tap Space to open or stow the glider. At an open window, vaulting takes priority. Use the same build on all peers.

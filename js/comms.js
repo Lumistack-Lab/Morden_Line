@@ -1,3 +1,4 @@
+import {order} from './orders.js';
 // 房间文字与语音走同一个连接，队内使用逐个定向消息。默认不申请音频权限。
 export class Comms {
   constructor(mode) {
@@ -50,7 +51,8 @@ export class Comms {
     if (e.key !== 'Escape' && e.key !== 'Enter') return;
     e.preventDefault();
     const text = this.field.value.trim();
-    if (e.key === 'Enter' && text && !e.repeat) { this.send({e:'chat',text}); this.line(`[${this.team?'队内':'全局'}] 我：${text}`); }
+    if(e.key==='Enter'&&!e.repeat&&/^\/(kill|redeploy)$/i.test(text))this.line(order(this.g,text).message);
+    else if (e.key === 'Enter' && text && !e.repeat) { this.send({e:'chat',text}); this.line(`[${this.team?'队内':'全局'}] 我：${text}`); }
     this.close(true);
   }
   close(lock) {

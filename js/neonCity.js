@@ -1,6 +1,6 @@
 import {publicSpace,outskirts} from './cityPublic.js';
 import {oldLanes} from './oldLanes.js';
-import {perimeter,districtAt} from './neonLayout.js';
+import {layout,perimeter,districtAt,regionsFor} from './neonLayout.js';
 import {Vector3} from 'three';
 import {buildHome} from './cityHomes.js';
 import {planCity} from './cityRoutes.js';
@@ -32,11 +32,15 @@ function crown(w,t,side,axis){
 }
 
 export function expandNeon(w){
-  w.districtAt=districtAt;w.skySites=[];w.elevators=[];
+  const mask=w.def.areas??7,ids=w.regions=regionsFor(mask);
+  w.districtAt=(x,z)=>districtAt(x,z,mask);
+  w.def={...w.def,districtAt:w.districtAt,playableAt:(x,z)=>!!w.districtAt(x,z)};
+  w.skySites=[];w.elevators=[];
   w.districts=[{name:'老城巷',x:-300,z:0,color:'#ffbd8e'},{name:'新幢',x:-100,z:0,color:'#ffdd78'},
-    {name:'主城区',x:200,z:0,color:'#8df4ff'}];
-  oldLanes(w,-300);perimeter(w);publicSpace(w);
-  const city=planCity();
+    {name:'主城区',x:170,z:0,color:'#8df4ff'}].filter((_,i)=>mask&(1<<i));
+  if(mask&1)oldLanes(w,-300);
+  perimeter(w);publicSpace(w);
+  const city=planCity(ids);
   w.landingCount=city.blocks.reduce((n,t)=>n+(t.district==='core'?2*(t.floors+1):0),0);
   for(const b of city.blocks)buildHome(w,b,crown);
   city.connect(w);outskirts(w);
@@ -45,8 +49,12 @@ export function expandNeon(w){
     w.neon(t.x+t.width*.5-1.55,8.1,t.z1+.36,1.24,6.35,color,0);
   }
   // Ground positions are fallback spawns only. Capture the upper concourse, not the road under it.
-  w.spawns.A=[-62,-42,-23,-9,4,22,39,58].map(z=>new Vector3(-374,0,z));
-  w.spawns.B=[-140,-105,-65,-25,5,46,90,130].map(z=>new Vector3(378,0,z));
-  const hub=(d,i,f)=>{const t=w.towers.find(t=>t.district===d&&t.id===i);return new Vector3(t.x,f*t.fh,t.z);};
-  w.flagPos=[hub('newtown',18,8),hub('core',40,20),hub('core',54,24)];
+  const west=layout.regions[ids[0]],east=layout.regions[ids.at(-1)];
+  const lane=x=>[-62,-42,-23,-9,4,22,39,58].map(z=>new Vector3(x,0,z));
+  w.spawns.A=lane(west.x0+2);w.spawns.B=lane(east.x1-2);
+  const towers=[...w.towers].sort((a,b)=>a.x-b.x||a.z-b.z);
+  w.flagPos=[.18,.49,.81].map(f=>{
+    const t=towers[Math.floor(towers.length*f)];
+    return new Vector3(t.x,Math.max(1,Math.floor(t.floors*.73))*t.fh,t.z);
+  });
 }

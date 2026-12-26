@@ -25,12 +25,29 @@ export function throwStep(p,world) {
   const timed=p.type!=='smoke' && p.type!=='molotov';
   const dt=timed?Math.min(THROW_TICK,Math.max(0,p.fuse)):THROW_TICK;
   p.age+=dt;p.fuse-=dt;p.impact=0;
+  if(p.hostBody){
+    if(p.hostBody.alive)p.pos.copy(p.hostBody.pos).add(p.bodyOffset);
+    else {p.hostBody=null;p.stuck=false;}
+  }
   if(!p.stuck && !p.resting && dt>0){
     const v=p.vel,point=p.pos;
     v.y-=16*dt;
     const speed=v.length(),distance=speed*dt;
     ray.copy(v).divideScalar(speed||1);
     const hit=distance>1e-8?world.raycast(point,ray,distance+shell):null;
+    if(p.type==='semtex'&&world.game?.entities){
+      // Segment / vertical capsule. Compare the entry distance to the wall hit.
+      let target,best=Math.min(distance+.00001,hit?.t??Infinity);
+      for(const e of world.game.entities){
+        if(!e?.alive||e===p.owner||!e.pos||e.noBlood)continue;
+        const x=e.pos.x-point.x,z=e.pos.z-point.z,r=(e.radius||.32)+.06;
+        const y=THREE.MathUtils.clamp(point.y-e.pos.y,.32,e.crouching?.95:1.46)+e.pos.y-point.y;
+        const dot=x*ray.x+y*ray.y+z*ray.z,disc=dot*dot-x*x-y*y-z*z+r*r;
+        if(disc<0||dot+Math.sqrt(disc)<0)continue;
+        const t=Math.max(0,dot-Math.sqrt(disc));if(t<best){best=t;target=e;}
+      }
+      if(target){point.addScaledVector(ray,best);p.hostBody=target;p.bodyOffset=point.clone().sub(target.pos);p.stuck=true;v.setScalar(0);return 'stick';}
+    }
     let normal=null;
     if(hit && v.dot(hit.normal)<-1e-6){
       normal=hit.normal;point.copy(hit.point).addScaledVector(normal,shell+.0005);
@@ -114,6 +131,7 @@ export function fireHitscan(game, shooter, o, d, stats, weaponName, opts = {}) {
     const box = r.world.box;
     game.effects.impact(r.point, r.world.normal, box.mat || 'concrete');
     // 打在车辆/油桶上：累积结构损伤，打爆后由 game.onPropBreak 引发爆炸
+    if(box.panel)game.world.alterPanel(box.panel,damageAt(stats,r.t)*(stats.breach||1));
     if (box.hitProp) {
       const p = box.hitProp;
       let dmg = damageAt(stats, r.t) * (opts.dmgMul || 1)*(stats.breach||1)*(stats.penetration||1);
@@ -157,6 +175,13 @@ export function explode(game, pos, radius, maxDmg, attacker, weapon, opts = {}) 
   if (opts.netVis) { game.makeNoise(pos, 80, attacker ? attacker.team : null); return; }
   // 注意：这里不用模块级共享的 _p/_q —— 炸油罐会在本函数内部递归触发新的 explode，
   // 共享向量会被内层改写，外层随后算出的距离就全错了（表现为"油罐炸了但不伤人"）
+  for(const p of game.world?.panels||[]){
+    if(p.broken||p.open||Math.abs(p.x-pos.x)>radius)continue;
+    const d=pos.distanceTo(p);if(d>radius)continue;
+    const dir=new THREE.Vector3(p.x,p.y,p.z).sub(pos).normalize();
+    const hit=game.world.raycast(pos,dir,d+.2);
+    if(!hit||hit.box===p.box)game.world.alterPanel(p,Math.max(p.maxHp,maxDmg));
+  }
   const src = new THREE.Vector3(pos.x, pos.y + 0.4, pos.z);
   for (const e of game.entities) {
     if (!e.alive || !e.chestPos) continue;

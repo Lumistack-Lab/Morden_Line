@@ -33,11 +33,12 @@ export class Net {
     if (old && old.readyState < 2) { if (old===this.ws) old.onclose = null; try { old.close(); } catch { } }
     this.state = 'off'; this.ws = null; this.room = null; this.cid = 0; this.pend = null;
     this.address = raw;
-    if (raw) store.setItem('mf_netaddress', raw);
-    else store.removeItem('mf_netaddress');
+    if(!raw)store.removeItem('mf_netaddress');
   }
   normalizeAddress(value) {
-    let raw=String(value??'').trim();
+    let raw=String(value??'').trim().replace(/：/g,':').replace(/\s*:\s*(?=\d+\/?$)/,':');
+    if(/^(?:tcp|ws):\/\//i.test(raw)&&location.protocol==='https:')throw new Error('普通 TCP 请从本地启动版加入，HTTPS 页面需要 wss://');
+    if(/:(?:\/(?!\/)|$)/.test(raw)||/[?#@\\]/.test(raw))throw new Error('请检查主机地址及端口，不要包含参数或账号');
     if (!raw) return '';
     if (/^\d+$/.test(raw)) {
       if (+raw<1 || +raw>65535) throw new Error('端口需要在 1–65535 之间');
@@ -46,7 +47,7 @@ export class Net {
       raw=base.protocol+'//'+base.hostname+':'+raw;
     }
     // Pasted web links describe an address, not the FRP transport. Only wss:// opts into TLS on HTTP.
-    raw=raw.replace(/^https?:\/\//i,'');
+    raw=raw.replace(/^(?:https?|tcp):\/\//i,'');
     const explicit=/^(?:wss?):\/\//i.test(raw);
     if (!explicit) raw=(location.protocol==='https:'?'wss://':'ws://')+raw;
     let u;
@@ -65,12 +66,13 @@ export class Net {
     if (this.state === 'on') return Promise.resolve();
     if (this.pend && this.pend.ws && this.pend.ws.readyState < 2) return this.pend.p;
     const url=this.socketURL();
-    const self = this;
+    const self = this;this.state='connecting';
     let ws;
     const p = new Promise((res, rej) => {
       let timer;
-      try { ws = new WebSocket(url); } catch { rej(new Error('无法创建连接')); return; }
-      let done = false;
+      try { ws = new WebSocket(url); } catch { self.state='off';rej(new Error('浏览器拒绝了此端口或协议，请检查地址及 HTTPS 限制'));return; }
+      let done = false,opened=false;
+      ws.onopen=()=>{opened=true;};
       const fail = err => {
         if (done) return;
         done = true; clearTimeout(timer);
@@ -79,9 +81,9 @@ export class Net {
         rej(new Error(err));
       };
       // TCP/WS open alone is not a game lobby. Wait for the relay's welcome packet.
-      ws.onerror = () => fail('无法连接房间服务器');
+      ws.onerror = () => fail((url.startsWith('wss:')?'加密连接失败，请确认目标有有效 TLS 证书和 /ws 转发':'TCP 连接失败，请确认填写的是公网游戏端口而非 FRP 控制端口')+' · '+url);
       ws.onclose = () => {
-        if (!done) return fail('连接已关闭');
+        if (!done) return fail(opened?'已连通但未收到游戏握手，检查两端版本与转发目标':'未建立连接，请检查主机游戏端口和隧道');
         if (self.ws !== ws) return;
         self.state = 'off'; self.ws = null; self.room = null; self.cid = 0;
         self.emit('closed', {});
@@ -92,6 +94,7 @@ export class Net {
           if (self.pend?.ws!==ws) return fail('连接已取消');
           if (m?.t!=='ok'||!Number.isInteger(m.c)) return fail('目标不是兼容的游戏服务器');
           done=true;clearTimeout(timer);self.pend=null;self.ws=ws;self.state='on';self.error=null;
+          if(self.address)store.setItem('mf_netaddress',self.address);
           self.send({t:'name',n:self.name});res();
         }
         if (self.ws!==ws) return;

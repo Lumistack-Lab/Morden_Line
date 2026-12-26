@@ -45,7 +45,7 @@ export const EN = {
  "战术地图选定一片区域，持续 10 秒；离开范围就能避开后续伤害": "Select area on tactical map; lasts 10 sec; leave range to avoid follow-up damage.",
  "敌方 AI 90 血、降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI 90 health, two-tier down · Enemy explosions halved · Flash brief flash",
  "frp-rib.com:25822（留空使用当前网页服务器）": "frp-rib.com:25822 (leave blank to use current web server)",
- "现代战线 · MODERN FRONTLINE 2.3.1": "Modern Frontline 2.3.1",
+ "现代战线 · MODERN FRONTLINE 2.4.0": "Modern Frontline 2.4.0",
  "战术装备上限 +2，且每次击杀额外补充 1 个闪光/烟雾。": "+2 tactical equipment cap; each kill also restores 1 flash/smoke.",
  "推荐 4–5 人 · 交错堆场、七处穿箱通路和三座高架栈桥": "Recommended for 4–5 players · Interlocked container yards, seven through-container routes and three elevated catwalks",
  "按住左键 0.85 秒 · 提前松开取消 · Esc 退出": "Hold left mouse button for 0.85 seconds; release early to cancel. Press Esc to exit.",
@@ -165,7 +165,7 @@ export const EN = {
  "带夜视仪支架、配重包与通讯天线": "With night vision mount, weight package, and comms antenna",
  "只保护躯干要害，没有背包与护肩": "Only protects torso vital areas; no backpack or shoulder armor",
  "左键点击地图：放置全局可见标记": "Left-click map: place globally visible marker",
- "现代战线 v2.3.1 ·": "Modern Frontline v2.3.1 ·",
+ "现代战线 v2.4.0 ·": "Modern Frontline v2.4.0 ·",
  "还没有房间 · 在右侧创建一个": "No rooms yet · Create one on the right",
  "前线收到。保持警戒，准备行动。": "Front line received. Stay vigilant and prepare for action.",
  "确定要重置所有配装与经验值吗？": "Are you sure you want to reset all loadouts and experience values?",
@@ -2185,10 +2185,10 @@ export const EN_PATTERNS = [
  },
  {
   "parts": [
-   "现代战线 v2.3.1 · ",
+   "现代战线 v2.4.0 · ",
    " 单机指令"
   ],
-  "en": "Modern Frontline v2.3.1 · {0} Sandbox Commands"
+  "en": "Modern Frontline v2.4.0 · {0} Sandbox Commands"
  },
  {
   "parts": [

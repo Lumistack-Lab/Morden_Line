@@ -1,26 +1,24 @@
-// Gross cadastral limits. The four 20 m utility shafts are sealed at all heights.
+// Three consecutive parcels, west to east. Never construct a disconnected match.
 export const layout={
   bounds:{x0:-400,x1:400,z0:-200,z1:200},
   regions:{old:{x0:-380,x1:-220,z0:-80,z1:80},newtown:{x0:-220,x1:20,z0:-80,z1:80},
-    core:{x0:20,x1:380,z0:-180,z1:180}}
+    core:{x0:20,x1:320,z0:-150,z1:150}}
 };
-const parcels=Object.entries(layout.regions);
-export function districtAt(x,z){
-  for(const [id,r] of parcels)if(x>=r.x0&&x<r.x1&&z>=r.z0&&z<r.z1)return id;
-  return null;
+export const areas=[[7,'全城'],[1,'老城巷'],[2,'新幢'],[4,'主城区 · 300 × 300 m'],[3,'老城巷 + 新幢'],[6,'新幢 + 主城区']];
+export function regionsFor(mask=7){
+  if(!areas.some(a=>a[0]===mask))throw new RangeError('请选择相连的区域');
+  return Object.keys(layout.regions).filter((_,i)=>mask&(1<<i));
 }
-// Combine the outside of the T-shaped city into strips, not a walkable empty field.
-export function perimeter(w){
-  const seal=(x0,z0,x1,z1)=>w.collider(x0,-1,z0,x1,170,z1);
-  seal(-400,-200,-380,200);seal(380,-200,400,200);
-  for(const s of [-1,1]){
-    const strip=(a,b,d)=>seal(a,s>0?d:-200,b,s>0?200:-d);
-    strip(-380,20,80);strip(20,40,160);strip(40,360,180);strip(360,380,160);
-    for(const x of [30,370]){
-      w.box(x,0,s*170,20,118,20,'cityBlack',{collide:false});
-      for(let i=0;i<10;i++)w.box(x,7+11*i,s*170,20.2,.26,20.2,'cityJade',{collide:false});
-    }
+export function districtAt(x,z,mask=7){
+  if(z>=-80&&z<80){
+    if(x>=-380&&x< -220&&(mask&1))return 'old';
+    if(x>=-220&&x<20&&(mask&2))return 'newtown';
   }
+  return (mask&4)&&x>=20&&x<320&&z>=-150&&z<150?'core':null;
+}
+export const playableAt=(x,z)=>!!districtAt(x,z);
+export function perimeter(w){
+  const seal=(a,b,c,d)=>w.collider(a,-1,b,c,190,d);
   // A visible rim, with parallel light strips for airborne players.
   const edge=(x,z,length,along)=>{
     for(const [y,h,d,m] of [[0,2,.48,'darkMetal'],[2,.14,.52,'lampCold'],[2.14,7,.18,'glass']])
@@ -31,10 +29,12 @@ export function perimeter(w){
       w.box(a,11,b,.6,1,.6,'tailLamp',{collide:false});
     }
   };
-  edge(-380,0,160,true);edge(380,0,320,true);
-  for(const s of [-1,1]){edge(-180,80*s,400,false);edge(20,120*s,80,true);edge(200,180*s,320,false);}
-}
-export function playableAt(x,z){
-  const id=districtAt(x,z);
-  return !!id && !(id==='core' && (x<40||x>=360) && (z< -160||z>=160));
+  const ids=w.regions,rects=ids.map(k=>layout.regions[k]),first=rects[0],last=rects.at(-1);
+  seal(-401,-401,first.x0,401);seal(last.x1,-401,401,401);
+  edge(first.x0,0,2*first.z1,true);edge(last.x1,0,2*last.z1,true);
+  for(const {x0,x1,z1} of rects){
+    seal(x0,-401,x1,-z1);seal(x0,z1,x1,401);
+    for(const s of [-1,1])edge((x0+x1)/2,z1*s,x1-x0,false);
+  }
+  if(ids.includes('newtown')&&ids.includes('core'))for(const s of [-1,1])edge(20,s*115,70,true);
 }

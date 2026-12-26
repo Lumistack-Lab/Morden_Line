@@ -1,3 +1,5 @@
+import {teamKey,chosen} from './squads.js';
+import {reset as repairWorld} from './panels.js';
 import {outfitKey} from './operators.js';
 import {cabinState,observeCabin} from './skyLift.js';
 import {stationRange} from './stations.js';
@@ -70,7 +72,7 @@ export class NetMatch extends MPMatch {
     // 绑定消息
     this.comms = new Comms(this);
     this.unsub = [];
-    for (const k of ['p', 'supportAsk', 'supportReply', 'stationShot', 'notice', 'area', 'shot', 'nade', 'hit', 'kill', 'drop', 'spawn', 'uav', 'cluster', 'heli', 'helidown', 'sentry', 'tank', 'ping', 'end', 'err', 'lobby', 'closed'])
+    for (const k of ['p', 'supportAsk', 'supportReply', 'stationShot', 'notice', 'area', 'shot', 'nade', 'hit', 'kill', 'drop', 'spawn', 'uav', 'cluster', 'heli', 'helidown', 'sentry', 'tank','panel','repair', 'ping', 'end', 'err', 'lobby', 'closed'])
       this.unsub.push(this.net.on(k, m => this.handle(k, m)));
     // 房主生成自由混战 AI（真身），其余端等状态包建镜像
     if (this.isHost) this.takeBotControl();
@@ -170,7 +172,7 @@ export class NetMatch extends MPMatch {
     const isBot = !roster;
     const np = new NetPlayer(game, {
       cid, name: info.n || '玩家' + cid, team: info.t || 'B', style: (info.s || 'ally'),
-      weaponId: 'm4', tag: !isBot && this.teamOf(cid) === game.player.team && !this.ffa,
+      weaponId: 'm4', tag: info.t === game.player.team && !this.ffa,
       // AI 的伤害要上报给房主（它才是 bot 的权威端）
       hitTo: isBot ? this.hostCid : null, hitBot: isBot ? cid : null,
     });
@@ -196,7 +198,7 @@ export class NetMatch extends MPMatch {
     }
     const p = m.s === this.myCid ? new THREE.Vector3() : (np.model && np.model.muzzle ? np.model.muzzle.getWorldPosition(new THREE.Vector3()) : np.pos.clone());
     const d = V3(m.d);
-    this.game.audio.shot(m.sn || 'm4', p, !!m.sup);
+    this.game.audio.shot(m.sn || 'm4', p, !!m.sup,m.weapon);
     if (!m.sup && !m.hide) this.game.effects.flashLight(p, 0xffb060, 3, 0.05, 8);
     if (m.sup && np.team===this.game.player.team && np.pos.distanceTo(this.game.player.pos)<18)this.game.audio.click(460,.04,.04,p);
     if(this.net.isHost && np!==this.game.player)this.game.makeNoise(np.pos, Number.isFinite(m.noise)?Math.max(3,Math.min(100,m.noise)):(m.sup?12:70),np.team);
@@ -221,6 +223,13 @@ export class NetMatch extends MPMatch {
     this.game.projectiles.push(proj);
   }
   // 别人打爆了储油罐：本端把同一个罐也炸掉（只做表现，伤害由打爆的那一端结算）
+  on_panel(m){
+    const w=this.game.world;
+    if(!w||w.epoch!==m.epoch||!Number.isSafeInteger(m.id)||!Number.isFinite(m.dmg))return;
+    if(!this.isHost&&m.s!==this.hostCid)return;
+    w.alterPanel(w.panels[m.id],Math.min(999,m.dmg),!!m.open,!this.isHost);
+  }
+  on_repair(m){const w=this.game.world;if(m.s===this.hostCid&&w&&m.epoch===w.epoch+1)repairWorld(w);}
   on_tank(m) {
     const ws = this.game.world;
     if (!ws || !ws.tanks) return;
@@ -236,7 +245,13 @@ export class NetMatch extends MPMatch {
     if (tk) ws.breakTank(tk, { netVis: true });
   }
   // 标点：全房间可见
-  on_ping(m) { this.game.addPing(V3(m.p), m.n || '', m.t || '', false, m.k || 'mark', m.b || ''); }
+  on_ping(m) {
+    const who=this.roster.find(r=>r.c===m.s);
+    if(!who||!Array.isArray(m.p)||m.p.length!==3||!m.p.every(Number.isFinite))return;
+    const bot=m.s===this.hostCid&&this.botCfg.find(b=>b.c===m.botCid);
+    const owner=bot||who;
+    this.game.addPing(V3(m.p),m.k==='pin'?owner.n:String(m.n||'').slice(0,32),owner.t,false,m.k||'mark','c'+owner.c);
+  }
   on_drop(m) {
     if (m.s === this.myCid) return;
     if(WEAPONS[m.w])this.game.spawnPickup(m.w, m.att || {}, V3(m.p), m.mag, m.res);
@@ -284,7 +299,7 @@ export class NetMatch extends MPMatch {
     if (!this.firstBlood && K) this.firstBlood = true;
     if (K && K !== V) {
       const kTeam = K.team;
-      if (!this.ffa && this.type === 'tdm') this.scores[kTeam === pl.team ? 'A' : 'B'] = (this.scores[kTeam === pl.team ? 'A' : 'B'] || 0) + 1;
+      if (!this.ffa && this.type === 'tdm') this.teamPoint(kTeam);
       const knp = this.players.get(m.k.c);
       if (knp) { knp.kills++; knp.score += 100; knp.streak = (knp.streak || 0) + 1; }
       if (self) {
@@ -405,7 +420,7 @@ export class NetMatch extends MPMatch {
       // 远端直接用自己的复制实体模型枪口位置渲染
       d: [+dir.x.toFixed(3), +dir.y.toFixed(3), +dir.z.toFixed(3)],
       tr: tr || 60,
-      sup: st.suppressed ? 1 : 0, sn: st.sound || 'm4', noise:acoustics(st),tracer:!!st.tracer,hide:!!st.flashHide,
+      sup: st.suppressed ? 1 : 0, sn: st.sound || 'm4', weapon:st.id, noise:acoustics(st),tracer:!!st.tracer,hide:!!st.flashHide,
     });
   }
   netNade(type, pos, vel, fuse, launcher,kit,mark) {
@@ -542,7 +557,7 @@ export class NetMatch extends MPMatch {
     // 自己收不到自己的广播：补上 on_kill 对其他客户端做的簿记（击杀者远端统计 + 团队比分）
     const K = kMeta ? this.who(kMeta) : null;
     if (K && K !== pl) {
-      if (!this.ffa && this.type === 'tdm') this.scores[K.team === pl.team ? 'A' : 'B'] = (this.scores[K.team === pl.team ? 'A' : 'B'] || 0) + 1;
+      if (!this.ffa && this.type === 'tdm') this.teamPoint(K.team);
       const knp = kMeta && this.players.get(kMeta.c);
       if (knp) { knp.kills++; knp.score += 100; knp.streak = (knp.streak || 0) + 1; }
     }
@@ -648,13 +663,14 @@ export class NetMatch extends MPMatch {
     // 结束
     if (this.timeLeft <= 0) {
       if (this.ffa) { const all = this.ranking(); this.end(all[0].e); }
+      else if(this.teamScores)this.end(this.teamWinner());
       else this.end(this.scores.A > this.scores.B ? 'A' : this.scores.B > this.scores.A ? 'B' : 'draw');
     }
   }
 
   // 「相对本机」的 A/B 记分键 → 绝对战队的字母（实体与 'draw' 原样返回）
   absOf(winner) {
-    if (winner !== 'A' && winner !== 'B') return winner;
+    if(this.teamScores||winner !== 'A' && winner !== 'B') return winner;
     return winner === 'A' ? this.game.player.team : (this.game.player.team === 'A' ? 'B' : 'A');
   }
 
@@ -665,7 +681,7 @@ export class NetMatch extends MPMatch {
     // A/B 都是「相对本机」的记分键，转成绝对战队字母后再广播，避免各端胜负解读相反
     let bw;
     if (winner === 'draw') bw = 'draw';
-    else if (winner === 'A' || winner === 'B') bw = { t: this.absOf(winner) };
+    else if (this.teamScores||winner === 'A' || winner === 'B') bw = { t: this.absOf(winner) };
     else bw = { k: winner && winner.isPlayer ? this.myCid : (winner ? winner.cid : null) };
     this.net.bc({ e: 'end', w: bw });
     this.setupRestart();
@@ -679,18 +695,22 @@ export class NetMatch extends MPMatch {
 export function buildNetCfg(room, o) {
   const def = MAPS[o.map];
   const styles = ['ally', 'snowA', 'urbanB', 'insurgent', 'snowB'];
+  const squads=o.mode==='tdm'?(room.cfg?.squads||o.squads):null;
+  const picks=room.cfg?.picks||o.picks||{};
   const roster = (room.players || []).map((p, i) => ({
     c: p.c, n: p.n || '玩家' + p.c,
-    t: o.mode === 'ffa' ? 'P' + p.c : (i % 2 ? 'B' : 'A'),
+    t: o.mode === 'ffa' ? 'P' + p.c : teamKey(chosen(picks,p.c,squads?.length||2,i)),
     s: styles[i % styles.length],
   }));
   // 自由混战 AI：名单写进 cfg（各端一致），房主按名单生成真身
   const bots = [];
+  squads?.forEach((s,i)=>s.bots.forEach((b,j)=>bots.push({c:`ai:${i}:${j}`,t:teamKey(i),
+    n:String(b.n||'队员').slice(0,18),d:clamp(Math.trunc(+b.d||0),0,4),s:styles[i%styles.length]})));
   const v = Number(o.diff ?? 1);
   const diff = Number.isFinite(v) ? clamp(Math.trunc(v),-1,4) : 1;
   const aiN = o.mode === 'ffa' && diff !== -1 ? Math.max(0,Math.min(2147483647,Math.trunc(+o.ai || 0))) : 0;
   const pool = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   for (let i = 0; i < aiN; i++) bots.push({ c: 'ai:'+i, n: pool[i % pool.length], t: 'F' + i, s: 'enemy', d: diff });
   const hostCid = ((room.players || []).find(p => p.h) || {}).c ?? null;
-  return { kind: 'net', mode: o.mode, map: o.map, scoreLimit: o.scoreLimit, timeLimit: o.timeLimit, roster, bots, hostCid, diff, filming:!!o.filming };
+  return { kind: 'net', squads,picks,mode: o.mode, map: o.map, areas:o.areas??7, scoreLimit: o.scoreLimit, timeLimit: o.timeLimit, roster, bots, hostCid, diff, filming:!!o.filming };
 }

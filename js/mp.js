@@ -1,3 +1,4 @@
+import {teamKey,squadName} from './squads.js';
 import {costumeGear} from './operators.js';
 // 多人模式：团队死斗 / 占领 / 自由混战 + 连杀奖励
 import * as THREE from 'three';
@@ -44,6 +45,7 @@ export class MPMatch {
     this.scoreLimit = cfg.scoreLimit || (cfg.mode === 'dom' ? 200 : cfg.mode === 'ffa' ? 25 : 50);
     this.timeLeft = (cfg.timeLimit || 10) * 60;
     this.scores = { A: 0, B: 0 };
+    if(cfg.mode==='tdm'&&cfg.squads?.length)this.teamScores=new Map(cfg.squads.map((_,i)=>[teamKey(i),0]));
     this.respawns = [];
     this.flags = null;
     this.uav = {}; this.uavFlights = []; this.active = [];
@@ -110,7 +112,7 @@ export class MPMatch {
     const pool = all.filter(id=>preferred.includes(WEAPONS[id].type));
     const wid = Object.hasOwn(WEAPONS,previousWeapon) ? previousWeapon : pick(pool.length && Math.random()<0.83 ? pool : BOT_WEAPONS);
     const sp = this.spawnPoint(team);
-    const bot = new Bot(game, { team, name, style: 'enemy', weaponId: wid, att: randomAtt(wid), ...this.botProfile(team,diff), pos: sp.pos, yaw: sp.yaw, role: 'mp', tag: team === 'A' && !this.ffa, tagColor: '#6cf', camo: 'none' });
+    const bot = new Bot(game, { team, name, style: 'enemy', weaponId: wid, att: randomAtt(wid), ...this.botProfile(team,diff), pos: sp.pos, yaw: sp.yaw, role: 'mp', tag: team === game.player?.team && !this.ffa, tagColor: '#6cf', camo: 'none' });
     game.addBot(bot);
     return bot;
   }
@@ -171,7 +173,8 @@ export class MPMatch {
     const w = this.game.world;
     if(w.cityStarts){
       const n=this.citySpawnIndex??0;this.citySpawnIndex=n+1;
-      const sector=n%9===3?'old':n%9===6||n%9===8?'newtown':'core';
+      const requested=n%9===3?'old':n%9===6||n%9===8?'newtown':'core';
+      const sector=w.cityStarts[requested].length?requested:w.regions[n%w.regions.length];
       const actors=this.game.entities.filter(e=>e.alive&&e.pos);
       // Pick a neighbouring block, away from direct fire, rather than putting
       // successive waves on opposite corners of the 760 m wide city.
@@ -255,7 +258,7 @@ export class MPMatch {
         killer.kills++; killer.score += 100; killer.streak = (killer.streak || 0) + 1;
         this.botStreak(killer);
       }
-      if (!this.ffa && this.type === 'tdm') this.scores[kTeam === pl.team ? 'A' : 'B'] = (this.scores[kTeam === pl.team ? 'A' : 'B'] || 0) + 1;
+      if (!this.ffa && this.type === 'tdm') this.teamPoint(kTeam);
     }
     // 助攻
     if (victim.dmgTaken && pl.alive !== undefined) {
@@ -592,9 +595,24 @@ export class MPMatch {
     }
   }
   get interactPrompt() { return !!this.game.player?.mounted; }
+  teamPoint(team){
+    if(this.teamScores){
+      if(this.teamScores.has(team))this.teamScores.set(team,this.teamScores.get(team)+1);
+    }else this.scores[team===this.game.player.team?'A':'B']++;
+  }
+  teamWinner(){
+    let high=-1,winner='draw';
+    for(const [team,n]of this.teamScores)if(n>high){high=n;winner=team;}else if(n===high)winner='draw';
+    return winner;
+  }
   hudScore() {
     const game = this.game, pl = game.player;
     const t = fmtTime(this.timeLeft);
+    if(this.teamScores){
+      const rows=Array.from(this.teamScores,([k,v],i)=>({k,v,i})).sort((a,b)=>b.v-a.v);
+      const visible=rows.filter((r,i)=>i<3||r.k===pl.team);
+      return game.hud.scorebar(`<div class="sb-time">${t}</div>`+visible.map(r=>`<div class="sb-team ${r.k===pl.team?'a':'b'}">${r.i+1}队 ${r.v}</div>`).join(''));
+    }
     let html;
     if (this.ffa) {
       // 自由混战：没有队伍。顶部条只显示「每位真人一条 + 所有 AI 合计一条」，
@@ -626,6 +644,7 @@ export class MPMatch {
     const row = (x, i) => `<tr class="${x.e.isPlayer ? 'me' : ''} ${x.e.alive ? '' : 'dead'}"><td>${i + 1}. ${escName(x.e.name)}</td><td>${x.s}</td><td>${x.k}</td><td>${x.d}</td><td>${x.e.isPlayer ? pl.stats.assists : '-'}</td></tr>`;
     const head = (t, cls) => `<table class="sbt ${cls}"><tr><th>${t}</th><th>得分</th><th>击杀</th><th>死亡</th><th>助攻</th></tr>`;
     const all = this.ranking();
+    if(this.teamScores)return Array.from(this.teamScores,([k,n],i)=>head(squadName(i)+' · '+n,k===pl.team?'A':'B')+all.filter(x=>x.e.team===k).map(row).join('')+'</table>').join('');
     if (this.ffa) return head('自由混战', 'A') + all.map(row).join('') + '</table>';
     const A = all.filter(x => x.e.team === pl.team), B = all.filter(x => x.e.team !== pl.team);
     return head(`联合特遣队 · ${Math.floor(this.scores.A)}`, 'A') + A.map(row).join('') + '</table>' + head(`敌方部队 · ${Math.floor(this.scores.B)}`, 'B') + B.map(row).join('') + '</table>';
@@ -653,7 +672,7 @@ export class MPMatch {
       if (document.pointerLockElement) document.exitPointerLock();
       game.menu.showResults({
         win, title: win === 'win' ? '胜利' : win === 'draw' ? '平局' : '失败',
-        sub: this.ffa ? `第 ${place} 名` : `${Math.floor(this.scores.A)} : ${Math.floor(this.scores.B)}`,
+        sub: this.teamScores?Array.from(this.teamScores.values()).join(' : '):this.ffa ? `第 ${place} 名` : `${Math.floor(this.scores.A)} : ${Math.floor(this.scores.B)}`,
         stats: [['得分', pl.stats.score], ['击杀', pl.stats.kills], ['死亡', pl.stats.deaths], ['K/D', (pl.stats.kills / Math.max(1, pl.stats.deaths)).toFixed(2)], ['命中率', Math.round(pl.stats.hits / Math.max(1, pl.stats.shots) * 100) + '%'], ['经验值', '+' + xp]],
         board: this.scoreboardHTML(), again: () => this.again ? this.again() : game.startGame(this.cfg.kind || 'mp', this.cfg), noAgain: this.noAgain,
       });

@@ -1,9 +1,10 @@
 // Pointer lock 仍归画布；鼠标偏移选择扇区，不转动镜头。
 export const PINGS = [
+  ['pin','常驻','⚑','#51ffdc'],
   ['mark','一般','◎','#8fe3ff'], ['enemy','敌人','✕','#ff5341'], ['loot','物品','▣','#ffcf40'],
   ['attack','进攻','▲','#ff8635'], ['guard','退守','◆','#ab9cff']
 ];
-export const pingInfo = id => PINGS.find(p => p[0] === id) || PINGS[0];
+export const pingInfo = id => PINGS.find(p => p[0] === id) || PINGS[1];
 export class Wheel {
   constructor(game) {
     this.game = game;
@@ -54,3 +55,22 @@ export class Wheel {
     if (action === 'ping') g.pingAt(this.options[i]); else mode.useStreak(i);
   }
 }
+// Permanent markers are keyed independently of transient caps.
+export function insertPing(list,p){
+  if(p.kind==='pin')return [...list.filter(a=>a.kind!=='pin'||a.by!==p.by),p];
+  const timed=list.filter(a=>a.kind!=='pin');
+  const mine=timed.filter(a=>a.by===p.by);
+  if(p.by&&mine.length>=3)list=list.filter(a=>a!==mine[0]);
+  else if(timed.length>=8)list=list.filter(a=>a!==timed[0]);
+  return [...list,p];
+}
+// Split only the recoverable component from the camera. No recoil applied twice.
+export function sightKick(ws,s){
+  return s?.followKick&&!ws?.usesOpticLens&&!ws?.w?.alt?Math.min(.16,Math.max(0,ws?.rp||0)):0;
+}
+export function sightDirection(camera,ws,s,out){
+  camera.updateWorldMatrix(true,false);
+  const k=sightKick(ws,s);
+  return out.set(0,Math.sin(k),-Math.cos(k)).transformDirection(camera.matrixWorld);
+}
+export function sightOffset(camera,ws,s,height){return -.5*height*camera.projectionMatrix.elements[5]*Math.tan(sightKick(ws,s));}

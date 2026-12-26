@@ -1,3 +1,15 @@
+import {mountTeams} from './squads.js';
+import {areas} from './neonLayout.js';
+function areaPicker(o){
+  return `<label class="areaChoice" ${o.map==='neon'?'':'hidden'}>作战区域 <select aria-label="作战区域">${areas.map(([n,text])=>`<option value="${n}" ${(o.areas??7)===n?'selected':''}>${text}</option>`).join('')}<option disabled>老城巷 + 主城区 · 不相连</option></select></label>`;
+}
+function areaEvents(root,o,push){
+  const field=root.querySelector('.areaChoice');if(!field)return;
+  field.querySelector('select').onchange=e=>{o.areas=+e.target.value;push?.();};
+  root.querySelectorAll('.segnet[data-k=map] div,.mapc').forEach(b=>b.addEventListener('click',()=>{
+    field.hidden=(b.dataset.v||b.dataset.map)!=='neon';
+  }));
+}
 import {openOutfit,secretKeys,outfitFrame} from './wardrobe.js';
 import {costumeGear} from './operators.js';
 import {releaseSuit} from './costume.js';
@@ -395,7 +407,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v2.3.1 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v2.4.0 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r,'[data-replays]',()=>replayMenu(this));
     this.on(r,'[data-last-clip]',()=>this.game.lastClip?.save());
@@ -484,6 +496,7 @@ export class Menu {
             ${modeNotice(L.mode)}
             <div style="font-size:12px;color:#888;letter-spacing:3px;margin-top:10px">地图</div>
             <div class="maps">${MP_MAPS.map(m => `<div class="mapc ${m.id === L.map ? 'sel' : ''}" data-map="${m.id}"><div class="mapart">${MAP_ART[m.id] || ''}</div><div class="mapinfo"><b>${m.name}</b><span>${m.style} — ${m.desc}</span></div></div>`).join('')}</div>
+            ${areaPicker(L)}
           </div>
           <div class="lobby-col" style="flex:1;max-width:460px;overflow-y:auto">
             <div class="panel"><div class="opts">
@@ -507,7 +520,7 @@ export class Menu {
           </div>
         </div>
       </div>`, 'solid', 'lobby');
-    capturePicker(this,r,'mp');
+    capturePicker(this,r,'mp');areaEvents(r,L);
     const upd = () => {
       r.querySelector('.modeNotice').hidden = L.mode !== 'dom';
       r.querySelector('#limitTxt').textContent = '\u4ec5\u5728\u5bf9\u5c40\u65f6\u95f4\u7ed3\u675f\u65f6\u7ed3\u7b97\u80dc\u8d1f';
@@ -542,7 +555,7 @@ export class Menu {
       if (aiTotal > 30 && !(await this.confirmAi(aiTotal, '开始'))) return;
       const scoreLimit = L.mode === 'dom' ? 200 : L.mode === 'ffa' ? 25 : 50;
       this.showLoadingOverlay('正在匹配对局…');
-      setTimeout(() => this.game.startGame('mp', { mode: L.mode, map: L.map, diff: L.diff, allies: L.mode === 'ffa' ? 0 : L.allies, enemies: L.enemies, scoreLimit, timeLimit: L.time, filming:!!L.filming }), 600);
+      setTimeout(() => this.game.startGame('mp', { mode: L.mode, map: L.map, areas:L.areas??7, diff: L.diff, allies: L.mode === 'ffa' ? 0 : L.allies, enemies: L.enemies, scoreLimit, timeLimit: L.time, filming:!!L.filming }), 600);
     });
   }
   perk(id) { for (const col of PERKS) for (const p of col) if (p.id === id) return p; return { name: id, desc: '', icon: '' }; }
@@ -594,12 +607,12 @@ export class Menu {
     const hint = `<div class="brief" style="max-height:70vh;overflow-y:auto">
       <div class="op">LAN / FRP</div>
       <h1>局域网 / 跨局域网联机</h1>
-      <p>房主：启动本机游戏服务器，进入本机大厅建房。跨网时把 FRP 的 TCP 隧道转到本机游戏端口。</p>
+      <p>房主：启动本机游戏服务器，进入本机大厅建房。跨网请把 FRP 的 TCP 隧道转到本机游戏服务 <b>${esc(location.host)}</b>；若重开后端口改变，记得更新隧道。</p>
       <p>加入：在此输入房主的局域网地址或 FRP 公网地址。无需换网页，使用本机配装和存档。</p>
       <div style="margin-top:14px;padding:14px;background:#0d1013;border:1px solid #29323a;border-radius:7px">
         <label for="netAddress" style="display:block;color:#aaa;font-size:13px;margin-bottom:7px">房主地址 · 域名或 IP + 端口（可粘贴完整网址）</label>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="netAddress" value="${esc(net.address)}" placeholder="例如 frp-rib.com:25822" autocomplete="url" style="flex:1;min-width:240px;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:9px 12px;font-size:15px;outline:none"><button class="btn" id="netConnect">连接此地址</button></div>
-        <div id="netAddrMsg" style="color:#888;font-size:12px;margin-top:7px">自动忽略 http:// 和 https:// 前缀；加密 WebSocket 请显式填 wss://。</div>
+        <div id="netAddrMsg" style="color:#888;font-size:12px;margin-top:7px">普通 TCP：粘贴 域名:公网端口 或 tcp:// 地址。网页前缀会忽略；TLS 反代请使用 wss://。</div>
       </div>
       <div style="margin-top:14px;font-size:14px;color:#aad7ec">自动发现 · 本机与局域网服务器</div>
       <div id="lanList" style="display:flex;gap:8px;flex-wrap:wrap;max-height:18vh;overflow:auto;padding:8px 0;color:#aaa;font-size:13px">正在等待局域网服务器…</div>
@@ -612,7 +625,7 @@ export class Menu {
       const input = r.querySelector('#netAddress'), msg = r.querySelector('#netAddrMsg'), button = r.querySelector('#netConnect');
       try {
         net.setAddress(input.value);
-        button.disabled = true; button.textContent = '正在连接…'; msg.style.color = '#aaa'; msg.textContent = '正在连接 WebSocket 房间服务器…';
+        button.disabled = true; button.textContent = '正在连接…'; msg.style.color = '#aaa'; msg.textContent = '正在等待游戏握手 · '+net.socketURL();
         await net.connect();
         if (!r.isConnected) return;
         this.showNetLobbyUI();
@@ -646,7 +659,7 @@ export class Menu {
         <div style="margin-top:14px;padding:14px;background:#0d1013;border:1px solid #29323a;border-radius:7px">
           <label for="netRoomAddress" style="display:block;color:#aaa;font-size:13px;margin-bottom:7px">切换到其他房间服务器</label>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="netRoomAddress" value="${esc(net.address)}" placeholder="frp-rib.com:25822（留空使用当前网页服务器）" autocomplete="url" style="flex:1;min-width:240px;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:9px 12px;font-size:15px;outline:none"><button class="btn" id="netRoomConnect">连接服务器</button></div>
-          <div id="netRoomAddrMsg" style="color:#888;font-size:12px;margin-top:7px">每位玩家都连接到同一个游戏服务器。</div>
+          <div id="netRoomAddrMsg" style="color:#888;font-size:12px;margin-top:7px">请输入房主的公网游戏端口，不是本机端口或 FRP 控制端口。</div>
         </div>
         <div id="netBody" style="flex:1;min-height:0;margin-top:12px"><div style="color:#999;letter-spacing:2px;padding:30px 0">正在连接房间服务器…</div></div>
         <div style="margin-top:12px"><button class="btn ghost" data-a="back">返回</button></div>
@@ -690,13 +703,13 @@ export class Menu {
             <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:10px">创建房间</div>
             <div style="display:flex;gap:8px;margin-bottom:10px"><input id="netRName" placeholder="房间名称（留空自动命名）" maxlength="16" style="flex:1;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:8px 12px;font-size:14px;outline:none"></div>
             ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}${modeNotice(S.mode)}
-            ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
+            ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}${areaPicker(S)}
             <div style="font-size:12px;color:#bbb;margin:8px 0">素材拍摄模式 · ${filmInfo}</div>${this.netCfgSeg('filming',[[0,'关闭'],[1,'开启']],+!!S.filming)}
             ${this.netCfgNum('time', 0, 2147483647, S.time ?? 10, '对局时间', '分钟')}
             ${this.netCfgNum('ai', 0, 2147483647, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
             <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
             ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
-            <div style="color:#888;font-size:12px;margin:6px 0 12px">AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 自由混战 25 杀 · 占领 200 分</div>
+            <div style="color:#888;font-size:12px;margin:6px 0 12px">团队死斗请在房间中逐队添加 AI，自由混战按总数添加（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 自由混战 25 杀 · 占领 200 分</div>
             <button class="btn" id="netCreate" style="width:100%">创建并等待玩家</button>
           </div>
         </div>`;
@@ -721,7 +734,7 @@ export class Menu {
           net.join(rv.dataset.id);
         }));
       };
-      paint([]);
+      paint([]);areaEvents(r,S);
       r.querySelectorAll('.segnet').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
         S[sg.dataset.k] = isNaN(+d.dataset.v) ? d.dataset.v : +d.dataset.v;
         if (sg.dataset.k==='mode') r.querySelector('.segnet[data-k=mode] + .modeNotice').hidden=S.mode!=='dom';
@@ -751,7 +764,7 @@ export class Menu {
         const name = (nameEl.value || '').trim() || ((net.name || '指挥官') + ' 的房间');
         const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
         this._netWantRoom = true;
-        net.create(name, { mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
+        net.create(name, { mode: S.mode, map: S.map, areas:S.areas??7, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
       });
       net.refresh();
       const off = net.on('rooms', list => {
@@ -772,7 +785,7 @@ export class Menu {
     const host = !!net.isHost;
     const playing = !!room.playing;
     // 首次进入（或切换房间）时用服务器广播的 cfg 初始化偏好
-    if (room.cfg && (!this._netSet || this._netSetRoomId !== room.id)) this._netSet = { filming:+!!room.cfg.filming, mode: room.cfg.mode || 'tdm', map: room.cfg.map || 'dune', time: room.cfg.timeLimit || 10, ai: room.cfg.ai ?? 2, diff: room.cfg.diff ?? 1 };
+    if (room.cfg && (!this._netSet || this._netSetRoomId !== room.id)) this._netSet = { areas:room.cfg.areas??7, filming:+!!room.cfg.filming, mode: room.cfg.mode || 'tdm', map: room.cfg.map || 'dune', time: room.cfg.timeLimit || 10, ai: room.cfg.ai ?? 2, diff: room.cfg.diff ?? 1 };
     const S = this._netSet = this._netSet || { mode: 'tdm', map: 'dune', time: 10, ai: 2, diff: 1 };
     this._netSetRoomId = room.id;
     const cfgText = host ? S : { mode: room.cfg?.mode || 'tdm', map: room.cfg?.map || 'dune', time: room.cfg?.timeLimit || 10, ai: room.cfg?.ai ?? 0, diff: room.cfg?.diff ?? 1 };
@@ -786,6 +799,7 @@ export class Menu {
           <div style="flex:1;min-width:330px">
             <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:8px">玩家（${room.players.length}/16）</div>
             ${playersHtml}
+            <section data-squads></section>
             <div style="margin-top:18px"><button class="btn" data-a="start" ${host ? '' : 'disabled style="opacity:.45"'}>${playing ? '重新开始对局' : '开始对局'}</button>
             ${host ? '' : `<div style="color:#888;font-size:12px;margin-top:8px">等待房主开始对局${playing ? '（进行中的下一局）' : ''}…</div>`}</div>
             <div style="margin-top:14px"><button class="btn ghost small" data-a="loadout">编辑当前配装</button> <button class="btn ghost small" data-a="leave">退出房间</button></div>
@@ -796,25 +810,27 @@ export class Menu {
             <div data-rec-slot></div>
             ${host ? `
               ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}${modeNotice(S.mode)}
-              ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}
+              ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}${areaPicker(S)}
               <div style="font-size:12px;color:#bbb;margin:8px 0">素材拍摄模式 · ${filmInfo}</div>${this.netCfgSeg('filming',[[0,'关闭'],[1,'开启']],+!!S.filming)}
             ${this.netCfgNum('time', 0, 2147483647, S.time ?? 10, '对局时间', '分钟')}
               ${this.netCfgNum('ai', 0, 2147483647, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
               <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
               ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
-              <div style="color:#888;font-size:12px;margin:6px 0">AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 自由混战 25 杀 · 占领 200 分</div>` : `
-              <div style="font-size:14px;color:#ccc;line-height:2">${NET_MODE_NAMES[cfgText.mode]}${modeNotice(cfgText.mode)}${room.cfg?.filming?' · 素材拍摄模式<br>'+filmInfo:''}<br>${(MP_MAPS.find(m => m.id === cfgText.map) || {}).name || cfgText.map}<br>${cfgText.time} 分钟${cfgText.mode === 'ffa' && cfgText.ai ? ` · AI ${cfgText.ai}（${aiLevelName(cfgText.diff)}）` : ''}</div>`}
+              <div style="color:#888;font-size:12px;margin:6px 0">团队死斗请在房间中逐队添加 AI，自由混战按总数添加（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 自由混战 25 杀 · 占领 200 分</div>` : `
+              <div style="font-size:14px;color:#ccc;line-height:2">${NET_MODE_NAMES[cfgText.mode]}${modeNotice(cfgText.mode)}${room.cfg?.filming?' · 素材拍摄模式<br>'+filmInfo:''}<br>${(MP_MAPS.find(m => m.id === cfgText.map) || {}).name || esc(cfgText.map)}${cfgText.map==='neon'?' · '+(areas.find(([v])=>v===room.cfg?.areas)?.[1]||'全城'):''}<br>${cfgText.time} 分钟${cfgText.mode === 'ffa' && cfgText.ai ? ` · AI ${cfgText.ai}（${aiLevelName(cfgText.diff)}）` : ''}</div>`}
           </div>
         </div>
         <div id="netMsg" class="netmsg"></div>
       </div>`, 'solid', 'netRoom');
     capturePicker(this,r,'net');
+    if(!playing)mountTeams(r,room,net,host);
     this.on(r, '[data-a=loadout]', () => this.showLoadouts('netRoom'));
     if (host) {
       const pushCfg = () => {
         const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
-        net.setCfg({ mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
+        net.setCfg({ ...net.room.cfg,mode: S.mode, map: S.map, areas:S.areas??7, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
       };
+      areaEvents(r,S,pushCfg);
       r.querySelectorAll('.segnet').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
         S[sg.dataset.k] = isNaN(+d.dataset.v) ? d.dataset.v : +d.dataset.v;
         if (sg.dataset.k==='mode') r.querySelector('.segnet[data-k=mode] + .modeNotice').hidden=S.mode!=='dom';
@@ -842,9 +858,10 @@ export class Menu {
     }
     this.on(r, '[data-a=start]', async () => {
       if (!host || !net.room.players.length) return;
-      if (S.mode === 'ffa' && S.ai > 30 && !(await this.confirmAi(S.ai, '开始'))) return;
+      const total=S.mode==='tdm'?(net.room.cfg?.squads||[]).reduce((n,s)=>n+s.bots.length,0):S.mode==='ffa'?S.ai:0;
+      if(total>30&&!(await this.confirmAi(total,'开始')))return;
       const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
-      const cfg = buildNetCfg(net.room, { mode: S.mode, map: S.map, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
+      const cfg = buildNetCfg(net.room, { mode: S.mode, map: S.map, areas:S.areas??7, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
       net.start(cfg);
       this.game.startGame('net', cfg);
       // 旧对局 dispose 会下发 playing=false，补一条 true 保证房间状态正确（在测试赛的「重新开始」时）
@@ -1015,7 +1032,7 @@ export class Menu {
     if (!inGame) this.setCam('lobby');
     const rng = (k, label, min, max, step, fmt = v => v) => `<div class="set-row"><span>${label}</span><div style="display:flex;align-items:center;gap:12px"><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"><span class="val" data-v="${k}">${fmt(S[k])}</span></div></div>`;
     const tog = (k, label) => `<div class="set-row"><span>${label}</span><div class="seg" data-t="${k}"><div data-v="1" class="${S[k] ? 'sel' : ''}">开</div><div data-v="0" class="${!S[k] ? 'sel' : ''}">关</div></div></div>`;
-    const fmts = { crosshairSize: v => v + ' px', crosshairGap: v => v + ' px', crosshairThickness: v => v + ' px', sens: v => (+v).toFixed(2), adsSens: v => (+v).toFixed(2), fov: v => v, volume: v => Math.round(v * 100), renderScale: v => Math.round(v * 100) + '%', buttonScale: v => Math.round(v * 100) + '%' };
+    const fmts = { crosshairOpacity:v=>Math.round(v*100)+'%', crosshairSize: v => v + ' px', crosshairGap: v => v + ' px', crosshairThickness: v => v + ' px', sens: v => (+v).toFixed(2), adsSens: v => (+v).toFixed(2), fov: v => v, volume: v => Math.round(v * 100), renderScale: v => Math.round(v * 100) + '%', buttonScale: v => Math.round(v * 100) + '%' };
     const r = this.render(`
       <div class="settings">
         <div class="hdr" style="margin-bottom:20px">设置<small>画面 · 操作 · 音频</small></div>
@@ -1029,6 +1046,9 @@ export class Menu {
         <div class="qualityNote">${qualityLabel(S.quality)}</div>
         <div class="qualityNote">建议先保持 100% 渲染比例。切档即时生效，基础贴图尺寸重启后更新。</div>
         ${rng('renderScale', '渲染分辨率比例', 0.5, 1, 0.05, fmts.renderScale)}
+        <div class="sightDemo"><canvas width="420" height="100" data-preview></canvas><span>实时预览 · 按住试射</span></div>
+        ${tog('crosshairDot','中心点')}${tog('crosshairOutline','深色轮廓')}${tog('crosshairDynamic','移动扩散')}
+        ${tog('followKick','跟随后坐力')}${rng('crosshairOpacity','准星不透明度',.15,1,.05,fmts.crosshairOpacity)}
         ${rng('crosshairSize', '准星长度', 3, 20, 1, fmts.crosshairSize)}
         ${rng('crosshairGap', '准星间距', 0, 16, 1, fmts.crosshairGap)}
         ${rng('crosshairThickness', '准星粗细', 1, 6, 1, fmts.crosshairThickness)}
@@ -1039,6 +1059,7 @@ export class Menu {
         ${rng('fov', '视野 (FOV)', 65, 100, 1, fmts.fov)}
         ${rng('sens', '鼠标灵敏度', 0.2, 3, 0.05, fmts.sens)}
         ${rng('adsSens', '开镜灵敏度倍率', 0.3, 1.5, 0.05, fmts.adsSens)}
+        <label class="set-row">音效库<select data-sound><option value="cs2">CS2 采样</option><option value="original">原版合成</option></select></label>
         ${rng('volume', '主音量', 0, 1, 0.01, fmts.volume)}
         <div class="set-row"><span>瞄准方式</span><div class="seg" data-t="toggleAim"><div data-v="0" class="${S.toggleAim?'':'sel'}">长按瞄准</div><div data-v="1" class="${S.toggleAim?'sel':''}">切换瞄准</div></div></div>
         <div class="qualityNote">可变倍镜开镜后：近战键（默认 V）循环倍率，滚轮上推放大、下拉缩小。B 切换独立副镜。</div>
@@ -1061,6 +1082,24 @@ export class Menu {
     }));
     r.querySelector('[data-setting="frameLimit"]').value = String(S.frameLimit);
     const bank=r.querySelector('[data-bank]'), audio=this.game.audio;
+    const library=r.querySelector('[data-sound]');library.value=S.soundLibrary==='original'?'original':'cs2';
+    library.onchange=()=>{audio.library=S.soundLibrary=library.value;this.game.saveSettings();};
+    const preview=r.querySelector('[data-preview]'),ctx=preview.getContext('2d');
+    let firing=false;
+    function draw(){
+      const g=S.crosshairGap+(firing&&S.crosshairDynamic?5:0),l=S.crosshairSize,t=S.crosshairThickness;
+      ctx.clearRect(0,0,420,100);ctx.save();ctx.translate(210,firing&&S.followKick?34:50);
+      ctx.globalAlpha=S.crosshairOpacity;
+      for(const border of S.crosshairOutline?[1,0]:[0]){
+        ctx.fillStyle=border?'#061523':S.crosshairColor;
+        for(let i=0;i<4;i++){ctx.fillRect(g-border,-t/2-border,l+2*border,t+2*border);ctx.rotate(Math.PI/2);}
+        if(S.crosshairDot){ctx.beginPath();ctx.arc(0,0,1.5+border,0,Math.PI*2);ctx.fill();}
+      }
+      ctx.restore();
+    }
+    preview.onpointerdown=e=>{preview.setPointerCapture(e.pointerId);firing=true;draw();};
+    preview.onlostpointercapture=()=>{firing=false;draw();};
+    r.addEventListener('input',draw);r.addEventListener('click',draw);draw();
     bank.value=audio.bank;
     bank.onchange=()=>{audio.stopVoice();S.voiceBank=audio.bank=bank.value;this.game.saveSettings();};
     r.querySelector('[data-listen]').onclick=()=>{audio.stopVoice();
@@ -1072,6 +1111,7 @@ export class Menu {
     if (colorSelect) {
       S.crosshairColor = /^#[0-9a-f]{6}$/i.test(S.crosshairColor || '') ? S.crosshairColor : '#ffffff';
       colorSelect.value = S.crosshairColor;
+      colorSelect.addEventListener('input',e=>{S.crosshairColor=e.target.value;draw();});
       colorSelect.addEventListener('change', e => { S.crosshairColor = e.target.value; this.game.saveSettings(); });
     }
     r.querySelector('[data-setting="frameLimit"]').addEventListener('change', e => {

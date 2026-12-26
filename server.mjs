@@ -184,6 +184,13 @@ function onMsg(socket, text) {
       if (!r.ss.length) rooms.delete(r.id); else broadcastLobby(r);
       break;
     }
+    case 'chooseTeam': {
+      const r=roomOf(socket),i=m.index;
+      if(!r||r.playing||r.cfg?.mode!=='tdm'||!Number.isInteger(i)||i<0||i>=(r.cfg.squads?.length||2))break;
+      const c=x.host?m.c:x.cid;
+      if(!r.ss.some(s=>sess.get(s)?.cid===c))break;
+      r.cfg.picks={...r.cfg.picks,[c]:i};broadcastLobby(r);break;
+    }
     case 'cfg': {
       const r = roomOf(socket); if (!r || !x.host) break;
       r.cfg = m.cfg || null;
