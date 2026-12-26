@@ -1,3 +1,4 @@
+import {seekFloorExit} from './botExit.js';
 import {moveAxes,fallPacket} from './bodyPose.js';
 import {hitActor,turnSlide} from './actorMotion.js';
 // AI 士兵
@@ -16,6 +17,18 @@ const DIFF = [
 ].map(([react,aim,degrees,sample])=>({react,aim,turn:degrees*DEG,sample}));
 const helmet=gearOf('standard','helmet'),vest=gearOf('standard','vest');
 const jitter=(p,r)=>p.clone().add(new THREE.Vector3(rand(-r,r),0,rand(-r,r)));
+
+// Penalty in degrees, or -1 when the shot is not credible. Sample only at
+// observation time: neither the aim point nor the penalty follows a live actor.
+const airLimits={shotgun:18,pistol:26,smg:31,ar:46,lmg:50,battle:54,marksman:62,sniper:72};
+function airPenalty(type,e,dy,range){
+  const flying=e.chute||e.anim?.air||e.onGround===false;
+  const high=dy>5,limit=airLimits[type]??44;
+  if(!high&&(!flying||range<9))return 0;
+  if(high&&(dy>limit*.65||dy>range*.83||range>limit*(flying?1:1.35)))return -1;
+  if(flying&&range>limit)return -1;
+  return (flying?1.4:.35)+Math.max(0,dy-4)*.055+range/limit;
+}
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 let botId = 0;
@@ -44,6 +57,32 @@ function routeCandidates(w,y){
   }
   return entries;
 }
+// One reusable index per simulation frame, not a full bot scan per actor.
+// A 2 m margin covers integration since the frame snapshot, including slides.
+function neighbours(g,p){
+  if(g.bots.length<40||g.botFrame==null)return g.bots;
+  const grid=g.botGrid??={bins:new Map(),pool:[],out:[]};
+  const {bins,pool,out}=grid;
+  if(grid.frame!==g.botFrame){
+    grid.frame=g.botFrame;bins.clear();let i=0;
+    for(const b of g.bots){
+      if(!b.alive)continue;
+      const key=Math.floor(b.pos.x/4)*65536+Math.floor(b.pos.z/4);
+      let list=bins.get(key);
+      if(!list){list=pool[i]??=[];i++;list.length=0;bins.set(key,list);}
+      list.push(b);
+    }
+  }
+  out.length=0;
+  for(let x=Math.floor((p.x-2)/4);x<=Math.floor((p.x+2)/4);x++){
+    for(let z=Math.floor((p.z-2)/4);z<=Math.floor((p.z+2)/4);z++){
+      const list=bins.get(x*65536+z);
+      if(list)for(const b of list)out.push(b);
+    }
+  }
+  return out;
+}
+
 export class Bot {
   constructor(game, o) {
     this.game = game;
@@ -104,9 +143,9 @@ export class Bot {
     this.dmgTaken = new Map();
   }
   get crouch() { return this.anim.crouch; }
-  curEye(){return 1.62+(1.05-1.62)*this.anim.crouch;}
+  curEye(){return 1.62-.57*this.anim.crouch-.60*(this.anim.prone||0);}
   eyePos(out){return out.copy(this.pos).setY(this.pos.y+this.curEye());}
-  chestPos(out){return out.copy(this.pos).setY(this.pos.y+this.curEye()-.4);}
+  chestPos(out){return out.copy(this.pos).setY(this.pos.y+Math.max(.24,this.curEye()-.4));}
   forward(out){return out.set(-Math.sin(this.yaw),0,-Math.cos(this.yaw));}
   hitTest(o,d,maxT){return this.alive?hitActor(this,o,d,maxT):null;}
   trackingDelay(distance){return .0035*distance + Math.max(0,distance-25)*.004;}
@@ -157,13 +196,16 @@ export class Bot {
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.hp = this.maxHp; this.alive = true;
     this.anim.dead = false; this.anim.deadT = 0; this.model.root.rotation.set(0, yaw, 0);
     this.model.root.position.copy(pos);this.throwPose=0;
-    Object.assign(this.anim,{action:'',air:false,ride:'',speed:0,aim:0,recoil:0,pitch:0});
+    this.post=null;this.proneT=this.checkPost=this.airError=this._debt=0;
+    this.lastProgPos.copy(pos);this.stuckT=0;this.pathGoal=null;
+    Object.assign(this.anim,{action:'',air:false,ride:'',speed:0,aim:0,recoil:0,pitch:0,prone:0});
     this.mag = this.stats.mag; this.target = null; this.lastSeenPos = null; this.path = null; this.goal = null;
     this.stunT = 0; this.reloadT = 0; this.streak = 0;this.crouchT=this.anim.crouch=0;this.anim.slide=false;this.routeYaw=null;
     this.sliding=false;this.onGround=true;this.slideAfter=0;this.heat=0;this.lastFire=-99;
     this.reserve=this.stats.reserve;this.dmgT=99;this.kick=this.fireT=this.burstLeft=0;
     this.targetVisible=false;this.aimPoint=this.searchGoal=null;this.pitch=0;this.nextRadar=0;
     this.ride = this.route = this.vaultMove = null; this.routeAfter = this.game.time + rand(3,8);
+    this.exitPlan=this.indoorSince=null;this.exitAttempt=this.exitCheck=0;this.exitStuck=false;
     this.grenades = 2;
     this.tacs = 2;
     this.grenadeCD = rand(3, 8); this.tacCD = rand(4, 10);
@@ -181,28 +223,29 @@ export class Bot {
     const game = this.game;
     const eye = this.eyePos(_a);
     const fwd = this.forward(_b);
-    let best = null, bestD = 1e9;
+    let best = null, bestD = 1e9, penalty=0;
     const view = game.world.def.night && !game.nightVisionForBots ? 58 : 92;
     const scan=game.time>=(this.nextRadar||0);
     let clue=null,nearest=Infinity;
     if(scan)this.nextRadar=game.time+rand(.65,1.05);
+    const radar=scan&&game.mode?.uavActive?.(this.team);
     for (const e of game.entities) {
       if (!this.isEnemy(e)) continue;
-      const tc = e.chestPos(_c);
-      const dx = tc.x - eye.x, dy = tc.y - eye.y, dz = tc.z - eye.z;
-      const dist = Math.hypot(dx, dy, dz);
-      if(scan && dist<nearest && (e.revealT>0 || (game.mode?.uavActive?.(this.team)&&!e.hasPerk?.('ghost')))){
-        clue=e.pos;nearest=dist;
+      const dx=e.pos.x-eye.x,dz=e.pos.z-eye.z,flat2=dx*dx+dz*dz;
+      if(scan&&(e.revealT>0||(radar&&!e.hasPerk?.('ghost')))){
+        const d2=flat2+(e.pos.y-eye.y)**2;
+        if(d2<nearest){clue=e.pos;nearest=d2;}
       }
-      if (dist > view) continue;
-      const cos = (dx * fwd.x + dz * fwd.z) / Math.max(0.01, Math.hypot(dx, dz));
-      const tracking = e === this.target && game.time - this.lastSeenT < 1.5;
-      const fovOK = cos > (tracking?.37:.55);
-      if (!fovOK) continue;
-      // 蹲伏或远距离降低发现概率
-      const stealthCheck = !tracking && !this.alerted && this.role === 'guard';
-      if (stealthCheck && dist > view * 0.75) continue;
-      if(!stealthCheck && dist*(e===this.target?.7:1)>=bestD)continue;
+      const weight=e===this.target?.7:1;
+      const tracking=e===this.target&&game.time-this.lastSeenT<1.5;
+      const stealthCheck=!this.alerted&&this.role==='guard'&&!tracking;
+      if(flat2>view*view||Math.abs(e.pos.y-eye.y)>view+2||(!stealthCheck&&flat2*weight*weight>=bestD*bestD))continue;
+      const cos=(dx*fwd.x+dz*fwd.z)/Math.max(.01,Math.sqrt(flat2));
+      if(cos<=(tracking?.37:.55))continue;
+      const tc=e.chestPos(_c),dy=tc.y-eye.y,dist=Math.sqrt(flat2+dy*dy);
+      if(dist>view||(stealthCheck?dist>view*.75:dist*weight>=bestD))continue;
+      const error=airPenalty(this.stats.type,e,dy,dist);
+      if(error<0)continue;
       if (game.world.lineBlocked(eye, tc) && game.world.lineBlocked(eye, e.eyePos(_d))) continue;
       if (game.effects.smokeBlocks(eye, tc)) continue;
       if (stealthCheck) {
@@ -218,11 +261,11 @@ export class Bot {
         if (this.susp < 1) continue;
       }
       const score = dist * (e === this.target ? 0.7 : 1);
-      if (score < bestD) { bestD = score; best = e; }
+      if (score < bestD) { bestD = score; best = e; penalty=error; }
     }
     if (this.susp && game.time - (this.suspSeen || 0) > 0.5) this.susp = Math.max(0, this.susp - 0.04);
     if (best) {
-      if (best !== this.target || !this.targetVisible) {
+      if (best !== this.target || !this.targetVisible || (penalty>1&&!this.airError)) {
         if(this.difficulty>=3&&this.role==='mp'&&!game.mode?.ffa&&game.addPing&&game.time>=(game.botCallAt||0)){
           game.botCallAt=game.time+7;
           game.addPing(best.pos,this.name,this.team,false,'enemy','bot'+this.id);
@@ -232,26 +275,27 @@ export class Bot {
         if (best.isPlayer && best.hasPerk('coldblooded')) react *= 1.8;
         if (!this.alerted) react *= 1.5;
         this.reactUntil=game.time+react;
-        this.acquireT=this.reactUntil+Math.max(this.stats.ads,this.diff.aim*rand(.92,1.18))+this.trackingDelay(this.pos.distanceTo(best.pos));
+        this.acquireT=this.reactUntil+Math.max(this.stats.ads,this.diff.aim*rand(.92,1.18))+this.trackingDelay(this.pos.distanceTo(best.pos))+penalty*.13;
         this.aimDrift=0;this.nextCorrection=0;
         this.burstLeft=0;
       }
+      this.airError=penalty;
       this.target = best; this.targetVisible = true;
       this.aimPoint=best.chestPos(this.aimPoint||new THREE.Vector3());this.searchGoal=null;
       // Hold a small hand-tracking error between observations instead of centering every round.
       const range=eye.distanceTo(this.aimPoint);
       if(game.time>=this.nextCorrection){
-        const radius=(.0015*range+Math.max(0,range-16)*.012)*(this.accuracyMul??1);
+        const radius=(.0015*range+Math.max(0,range-16)*.012+penalty*.008*range)*(this.accuracyMul??1);
         this.aimDrift=rand(-radius,radius);this.aimLift=rand(-.75*radius,.5*radius);
         this.nextCorrection=game.time+this.diff.aim*rand(.85,1.4);
       }
-      this.aimOffset=new THREE.Vector3(this.aimDrift*Math.cos(this.yaw),this.aimLift,-this.aimDrift*Math.sin(this.yaw));
+      (this.aimOffset??=new THREE.Vector3()).set(this.aimDrift*Math.cos(this.yaw),this.aimLift,-this.aimDrift*Math.sin(this.yaw));
       this.route=null;
-      this.lastSeenPos = best.pos.clone(); this.lastSeenT = game.time;
+      (this.lastSeenPos??=new THREE.Vector3()).copy(best.pos);this.lastSeenT=game.time;
       this.searchCount = 0;
       if (!this.alerted) { this.alerted = true; if (this.group && game.alertGroup) game.alertGroup(this.group, best.pos); }
     } else {
-      this.targetVisible = false;
+      this.targetVisible = false;this.airError=0;
       if (this.target && (!this.target.alive || game.time - this.lastSeenT > 6)) this.target = null;
     }
     // 听觉
@@ -284,7 +328,11 @@ export class Bot {
     if (!goal) return out.set(0, 0, 0);
     const dGoal = Math.hypot(goal.x - this.pos.x, goal.z - this.pos.z);
     if (dGoal < 0.8) { this.path = null; return out.set(0, 0, 0); }
-    // 直线可达直接走
+    if(this.role==='mp'&&game.world.cityStarts&&this.pos.y>1.5){
+      // Steer locally until a landing or the incremental floor planner takes over.
+      this.path=this.pathGoal=null;
+      return out.set(goal.x-this.pos.x,0,goal.z-this.pos.z).setLength(speed);
+    }
     const expired=this.path?.partial&&this.path.length===1&&this.pos.distanceToSquared(this.path[0])<1;
     if(expired||!this.pathGoal||this.pathGoal.distanceToSquared(goal)>6.25||game.time-this.pathT>(this.path?4:.75))this.requestPath(goal);
     let next = goal;
@@ -304,17 +352,58 @@ export class Bot {
     return dx*dx+dz*dz < (game.quality?.detail??26)**2;
   }
   advance(dt){
-    // Keep current contacts, close combat, traversal and visible movement at full rate.
+    // Stagger remote bot-on-bot decisions, never a duel with the player.
+    // Carry simulation time rather than dropping movement or cooldowns.
     const g=this.game;
     if((this._offScreen||this.model._simple)&&g.bots.length>=40&&this.alive&&!this.mounted&&!this.ride&&!this.vaultMove&&
-       !this.targetVisible&&this.pos.distanceToSquared(g.camera.position)>625){
+       !this.sliding&&!this.target?.isPlayer&&this.pos.distanceToSquared(g.camera.position)>625){
       this._debt=(this._debt||0)+dt;
-      if(this._debt<.049&&((g.botFrame+this.id)%3))return;
+      // Three frames at 45 Hz would exceed the safe physics step and
+      // immediately undo the saving with two catch-up updates.
+      const stride=this.targetVisible||3*dt>.055?2:3;
+      if(this._debt<.049&&((g.botFrame+this.id)%stride))return;
       dt=this._debt;
     }else dt+=this._debt||0;
     this._debt=0;
     if(dt>.055){this.update(dt/2);this.update(dt/2);}else this.update(dt);
   }
+  holdRoof(dt){
+    const {world:w,time:now}=this.game;
+    if(this.role!=='mp'||this.stats.type!=='sniper'||!w.cityStarts)return false;
+    const close=this.targetVisible&&this.aimPoint&&this.pos.distanceToSquared(this.aimPoint)<100;
+    const free=this.onGround&&!this.mounted&&!this.static&&!this.sliding&&!(this.stunT>0)&&
+      !(this.command?.until>now)&&!close;
+    if(this.post&&(!free||now>this.postUntil||this.pos.distanceToSquared(this.post)>3)){
+      this.post=null;this.checkPost=now+8;
+    }
+    if(free&&!this.post&&this.pos.y>2&&now>=(this.checkPost||0)){
+      this.checkPost=now+2;
+      for(const sites of Object.values(w.cityStarts)){
+        const site=sites.find(p=>Math.abs(p.y-this.pos.y)<.45&&p.distanceToSquared(this.pos)<2.25);
+        if(!site)continue;
+        this.post=site;this.postUntil=now+rand(28,48);this.scanBase=this.yaw;
+        this.peekAt=now+4;this.peekUntil=0;this.postSight=0;
+        this.route=this.path=this.goal=null;
+        break;
+      }
+    }
+    if(this.post){
+      // Check the low sightline against the sampled position. Periodic peeks
+      // also let a covered lookout discover targets beyond a roof guard rail.
+      if(this.targetVisible&&this.aimPoint&&now>=this.postSight){
+        this.postSight=now+.25;
+        if(w.lineBlocked(_c.copy(this.pos).setY(this.pos.y+.45),this.aimPoint))this.peekUntil=now+1.5;
+      }else if(!this.targetVisible&&now>=this.peekAt){
+        this.peekUntil=now+1.7;this.peekAt=now+rand(5,8);
+      }
+    }
+    const low=this.post&&now>=this.peekUntil;
+    this.proneT=this.anim.prone=damp(this.proneT||0,low?1:0,10,dt);
+    if(this.post)this.crouchT=this.anim.crouch=this.proneT;
+    if(this.tag)this.tag.position.y=2.15-1.25*this.proneT;
+    return !!this.post;
+  }
+
   update(dt) {
     const game = this.game;
     const A = this.anim;
@@ -328,6 +417,7 @@ export class Bot {
       return;
     }
     if (this.ride || this.vaultMove) {
+      this.post=null;this.proneT=A.prone=0;
       this.revealT-=dt;
       A.slide=false;A.ride = this.ride?.type || 'vault'; A.speed = 3; A.phase += dt*7;
       if (this.ride) advanceRide(this,dt);
@@ -354,6 +444,7 @@ export class Bot {
     let speed=4.7*mobility;
     const t = this.target;
     const stunned = this.stunT > 0;
+    const holding=this.holdRoof(dt);
     let wantCrouch = false;
 
     if (stunned) {
@@ -373,7 +464,7 @@ export class Bot {
       this.strafeT -= dt;
       if (this.strafeT <= 0) { this.strafeT = rand(0.8, 2.2); this.strafeDir = Math.random() < 0.5 ? -1 : 1; this.wantCrouch = Math.random() < (this.stats.type === 'sniper' || this.stats.type === 'lmg' ? 0.6 : 0.3); }
       wantCrouch = this.wantCrouch;
-      if (!this.static) {
+      if (!this.static&&!holding) {
         const sx = Math.cos(lookYaw), sz = -Math.sin(lookYaw);
         const pref = this.stats.type === 'shotgun' ? 6 : this.stats.type === 'smg' ? 12 : this.stats.type === 'sniper' ? 35 : 20;
         const fx = -Math.sin(lookYaw), fz = -Math.cos(lookYaw);
@@ -388,11 +479,18 @@ export class Bot {
       // 射击
       speed*=.55;
       const facing = Math.abs(angleDiff(this.yaw, lookYaw)) < .032 && Math.abs(lookPitch-this.pitch)<.028;
-      if (!this.mounted && game.time > this.acquireT && facing && this.reloadT <= 0) this.tryFire(dt, t, dist);
+      if (!this.mounted && game.time > this.acquireT && facing && this.reloadT <= 0) this.tryFire(dt, t, Math.hypot(dist,dy));
       // 投掷物（手雷 / 闪光 / 烟雾）
-      if (!this.mounted) this.maybeThrow(dt, t, dist, true);
+      if (!this.mounted&&!holding) this.maybeThrow(dt, t, dist, true);
       // 高度警觉提示
       if (t.isPlayer && t.hasPerk('highalert')) game.hud.highAlert(this.pos);
+    } else if(holding){
+      lookYaw=this.scanBase+1.35*Math.sin(game.time*.44+this.id);
+      if(this.lastSeenPos&&game.time-this.lastSeenT<5)
+        lookYaw=Math.atan2(this.pos.x-this.lastSeenPos.x,this.pos.z-this.lastSeenPos.z);
+      if(this.mag<this.stats.mag&&this.reloadT<=0)this.reload();
+    } else if(this.role==='mp'&&this.seekExit(desired)){
+      if(this.mag<this.stats.mag*.5&&this.reloadT<=0)this.reload();
     } else if (this.lastSeenPos && game.time - this.lastSeenT < 12 && (this.alerted) && !this.static) {
       // 搜索：追到最后目击点后继续在附近扫楼，进屋把躲在里面的敌人清出来
       const lp = this.lastSeenPos;
@@ -441,14 +539,14 @@ export class Bot {
     }
     if(this.ride||this.vaultMove)return;
     if(this.routeYaw!=null){lookYaw=this.routeYaw;this.routeYaw=null;}
-    if (this.static) desired.set(0, 0, 0);
+    if (this.static||holding) desired.set(0, 0, 0);
     // 限速
     const dl = Math.hypot(desired.x, desired.z);
     const maxS=(wantCrouch ? 2.4*this.gearSpeed*carryFactor(this.stats.weight)*(this.targetVisible?.55:1) : speed)*(stunned?.5:1);
     if (dl > maxS) desired.multiplyScalar(maxS / dl);
     // 分离
-    for (const o of game.bots) {
-      if (this.mounted || o === this || !o.alive || Math.abs(o.pos.y-this.pos.y)>1.7) continue;
+    if(!holding&&!this.mounted)for (const o of neighbours(game,this.pos)) {
+      if (o === this || !o.alive || Math.abs(o.pos.y-this.pos.y)>1.7) continue;
       const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, d2 = dx * dx + dz * dz;
       if (d2 < 0.7 && d2 > 0.0001) { const d = Math.sqrt(d2); desired.x += dx / d * 1.5; desired.z += dz / d * 1.5; }
     }
@@ -457,7 +555,7 @@ export class Bot {
       lookYaw=Math.atan2(-desired.x,-desired.z);
       desired.multiplyScalar(clamp(1-Math.abs(angleDiff(this.yaw,lookYaw))/2.1,.08,1));
     }
-    if(!this.static && !stunned && this.role==='mp' && game.time>=(this.nextSlideTest||0) && this.vel.lengthSq()>21){
+    if(!holding && !this.static && !stunned && this.role==='mp' && game.time>=(this.nextSlideTest||0) && this.vel.lengthSq()>21){
       this.nextSlideTest=game.time+.42;
       const threat=this.targetVisible&&game.time>=this.reactUntil;
       const lane=_c.copy(this.vel).setY(0).normalize().multiplyScalar(4).add(this.pos);lane.y+=.75;
@@ -485,7 +583,12 @@ export class Bot {
     // 卡住检测
     this.stuckT += dt;
     if (this.stuckT > 1.5) {
-      if (this.lastProgPos.distanceTo(this.pos) < 0.4 && dl > 0.5) { this.path = null; this.pathT = -99; this.goal = null; this.strafeDir *= -1; }
+      if(this.lastProgPos.distanceToSquared(this.pos)<.16&&!holding&&!this.mounted&&!this.static&&
+         !this.targetVisible&&!(this.route?.wait>game.time)&&(dl>.5||this.route||this.goal||this.searchGoal)){
+        this.path=this.pathGoal=this.goal=this.route=this.searchGoal=null;this.strafeDir*=-1;
+        if(this.exitPlan){this.exitAttempt++;this.exitPlan=null;}
+        this.exitStuck=true;this.exitCheck=0;
+      }
       this.lastProgPos.copy(this.pos); this.stuckT = 0;
     }
     // 朝向
@@ -500,7 +603,7 @@ export class Bot {
     const gain=1-Math.exp(-3.5*dt/this.diff.aim);
     this.yaw+=clamp(ad*gain,-turn*dt,turn*dt);
     this.pitch+=clamp((lookPitch-this.pitch)*gain,-turn*.7*dt,turn*.7*dt);
-    this.crouchT = damp(this.crouchT, wantCrouch ? 1 : 0, 8, dt);
+    if(!holding)this.crouchT = damp(this.crouchT, wantCrouch ? 1 : 0, 8, dt);
     // 动画
     moveAxes(A,this.vel,this.yaw);
     A.air=!this.onGround; A.sprint=spd>5.7&&!this.targetVisible; A.aim=this.targetVisible&&game.time>=this.acquireT?1:0;
@@ -519,6 +622,8 @@ export class Bot {
     // 脚步声
     if (spd > 3 && Math.random() < dt * 3) {game.audio.step(this.pos, game.world.def.surface || 'dirt', 0.25);game.effects?.weather?.splash?.(this.pos,'foot',this.yaw);}
   }
+
+  seekExit(out){return seekFloorExit(this,out,routeCandidates);}
 
   behave(dt, desired) {
     const game = this.game;
@@ -624,10 +729,11 @@ export class Bot {
     const to=r.points[r.i];
     if (!to) { this.route=null; return false; }
     if(this.pos.distanceTo(to)>(r.entry?.link.type==='stairs'?.72:r.window?.64:1.02)){
-      // Upper floors cannot use the ground-only path grid. Walk the landing directly.
-      const delta=to.clone().sub(this.pos).setY(0);
-      if((this.pos.y>1.5||delta.lengthSq()<4)&&!w.lineBlocked(this.eyePos(_a),_b.copy(to).add(new THREE.Vector3(0,1.1,0))))desired.copy(delta).setLength(3.65*this.stats.mobility);
-      else this.steer(to,3.65*this.stats.mobility,desired);
+      const speed=3.65*this.stats.mobility;
+      if(this.pos.y>1.5&&w.cityStarts)desired.subVectors(to,this.pos).setY(0).setLength(speed);
+      else if((this.pos.y>1.5||this.pos.distanceToSquared(to)<4)&&
+        !w.lineBlocked(this.eyePos(_a),_b.copy(to).setY(to.y+1.1)))desired.subVectors(to,this.pos).setY(0).setLength(speed);
+      else this.steer(to,speed,desired);
       return true;
     }
     if (r.entry) {
@@ -671,7 +777,7 @@ export class Bot {
     const speed=Math.hypot(this.vel.x,this.vel.z),precision=['sniper','marksman'].includes(st.type);
     const base=precision&&speed<.18?0:st.adsSpread*(1+speed/6*(precision?5:1.2));
     const recovery=precision&&st.fire!=='bolt'?Math.max(0,1-(game.time-this.lastFire)/.41)*st.recoilV*.105:0;
-    const spread=(base+recovery)*(1+Math.max(0,this.heat-.6)*.44)+(.42+Math.min(2.6,dist*.027)+speed*.14)*this.accuracyMul;
+    const spread=(base+recovery)*(1+Math.max(0,this.heat-.6)*.44)+(.42+Math.min(2.6,dist*.027)+speed*.14)*this.accuracyMul+(this.airError||0);
     this.heat=Math.min(1.3,this.heat+warmth(st));this.lastFire=game.time;
     const pitch=this.pitch+this.kick,cp=Math.cos(pitch);
     const dir=new THREE.Vector3(-Math.sin(this.yaw)*cp,Math.sin(pitch),-Math.cos(this.yaw)*cp);
@@ -711,11 +817,12 @@ export class Bot {
   maybeThrow(dt, target, dist, visible) {
     const game = this.game;
     if (this.stunT > 0 || this.sliding || this.game.time<this.acquireT) return;
+    if(!(this.grenades>0&&this.grenadeCD<=0)&&!(visible&&this.tacs>0&&this.tacCD<=0))return;
     const seen = this.lastSeenPos;
     if (!seen) return;
     if (!visible && game.time - this.lastSeenT > 5) return;
     const d = Math.hypot(seen.x - this.pos.x, seen.z - this.pos.z);
-    if (d < 6.5 || d > 30) return;
+    if (d < 6.5 || d > 30 || Math.abs(seen.y-this.pos.y)>6 || (visible&&this.airError>1)) return;
     const chest = new THREE.Vector3(seen.x, seen.y + 1.1, seen.z);
     const blocked = !visible || game.world.lineBlocked(this.eyePos(new THREE.Vector3()), chest);
 

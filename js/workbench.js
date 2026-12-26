@@ -19,13 +19,16 @@ function reason(id,slot,item,plan){
 }
 const label=key=>key==='camo'?'涂装':db.SLOT_NAMES[key]||key;
 const mode={semi:'半自动',auto:'全自动',bolt:'栓动',pump:'泵动',burst:'点射'};
-export function workbench(menu,ci,which,fxList){
+export function workbench(menu,ci,which,fxList,draft){
  const c=menu.game.profile.classes[ci],id=c[which],weapon=db.WEAPONS[id];
  const primary=which==='primary',ak=primary?'patt':'satt',ck=primary?'pcamo':'scamo';
- const base=filteredKit(id,c[ak]);let kit={...base},skin=c[ck]||'none',undo=[],bay=weapon.slots[0]||'camo';
+ const base=filteredKit(id,c[ak]);
+ const resume=draft?.id===id&&draft.ci===ci&&draft.which===which;
+ let kit=resume?filteredKit(id,draft.att):{...base},skin=resume?draft.camo:c[ck]||'none';
+ const undo=resume?draft.undo:[];
  const original=db.statBars(db.computeStats(id,base)),keys=[...weapon.slots,'camo'];
  const entries=k=>(db.ATTACHMENTS[k]||[]).filter(a=>db.attachmentAllowed(id,k,a));
- bay=keys.find(s=>s==='camo'||entries(s).length)||'camo';
+ let bay=resume&&keys.includes(draft.bay)?draft.bay:keys.find(s=>s==='camo'||entries(s).length)||'camo';
  menu.setCam('gunsmith');menu.gunRotY=-Math.PI*.47;menu.gunRotX=.09;menu.gunSpin=false;menu.camTarget.pos.z=2;
  const page=menu.render(`<div class="bench" data-workbench>
  <header><button type="button" class="btn small ghost" data-a="back">‹ 返回</button><div><small>枪匠　/　${text(weapon.cls)}　·　${text(weapon.ref)}</small><h2>${text(weapon.name)}</h2></div><output data-count></output></header>
@@ -35,7 +38,9 @@ export function workbench(menu,ci,which,fxList){
  <aside><div class="bench-filter"><strong></strong><input type="search" placeholder="搜索名称 / 编号" aria-label="检索配件"></div>
  <div class="bench-parts"></div><div class="bench-help" role="status"></div></aside>
  <article><div class="bench-info"></div><div class="bench-bars"></div></article>
- <footer><div><button type="button" data-undo>撤销</button><button type="button" data-clear-kit>清空配件</button></div><small>预览不写入配装，返回放弃草稿</small><button type="button" class="btn small" data-save-kit>保存改装</button></footer></div>`,'','gunsmith');
+ <footer><div><button type="button" data-undo>撤销</button><button type="button" data-clear-kit>清空配件</button></div>
+ <small>试枪不写入配装，返回放弃草稿</small>
+ <div><button type="button" class="btn small ghost" data-range ${menu.game.editingKit||menu.game.net?.room?'disabled title="请先退出对局或联机房间"':''}>靶场试枪</button><button type="button" class="btn small" data-save-kit>保存改装</button></div></footer></div>`,'','gunsmith');
  const $=sel=>page.querySelector(sel),search=$('input'),list=$('.bench-parts'),help=$('.bench-help');
  const stats=(att,paint=skin,name='')=>{
   const s=db.computeStats(id,att),bars=db.statBars(s),kg=s.weight??3.2;
@@ -85,6 +90,7 @@ export function workbench(menu,ci,which,fxList){
  $('[data-spin]').onclick=()=>{menu.gunSpin=!menu.gunSpin;$('[data-spin]').textContent=menu.gunSpin?'停止':'旋转';};
  $('[data-center]').onclick=()=>{menu.gunRotY=-Math.PI*.47;menu.gunRotX=.09;menu.camTarget.pos.z=menu.gsZoom=2;menu.gunSpin=false;$('[data-spin]').textContent='旋转';};
  const baseButton=$('[data-base]');baseButton.onpointerdown=e=>{baseButton.setPointerCapture(e.pointerId);stats(base,c[ck],'进入时的配置');};baseButton.onlostpointercapture=()=>stats(kit);
+ $('[data-range]').onclick=()=>menu.tryGunAtRange({ci,which,id,att:filteredKit(id,kit),camo:skin,bay,undo,from:menu.loadoutFrom});
  $('[data-save-kit]').onclick=()=>{
   const clean=filteredKit(id,kit);
   c[ak]=clean;c[ck]=skin;menu.game.saveProfile();menu.showLoadouts();

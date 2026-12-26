@@ -118,11 +118,11 @@ export class World {
   }
 
   // All scenery including dynamic props uses the current map's finishes.
-  surfaceMat(name) { return mat(this.def.id==='neon'?citySurface(name):name); }
+  surfaceMat(name) { return mat(this.def.id==='neon'&&!this.legacyStreet?citySurface(name):name); }
   // ---------- 基础构建 ----------
   box(cx, y0, cz, w, h, d, matName = 'concrete', opt = {}) {
     if (!(w>0 && h>0 && d>0)) return null;
-    const finish=this.def.id==='neon'?citySurface(matName):matName;
+    const finish=this.def.id==='neon'&&!this.legacyStreet?citySurface(matName):matName;
     const m = mat(finish);
     const key=[cx,y0,cz,w,h,d,opt.rotY||0].join('/');
     if (opt.visible !== false && !this.staticBoxes.has(key)) {
@@ -130,7 +130,9 @@ export class World {
       if(this.def.id==='neon' && !opt.panel && !this.staticReady && matName!=='asphaltWet'){
         const trim=opt.collide===false && Math.max(w,h,d)<=3.5 && ((w<=.14)+(h<=.14)+(d<=.14)>=2) && /^(metal|steel|darkMetal|wood|concreteDark|container)/.test(matName);
         cityBox(this,m,cx,y0+h/2,cz,w,h,d,opt.texScale||m.userData.texScale||2,
-          !opt.rotY&&(opt.worldUV||/^(brick|plaster|concrete|tiles|sidewalk|city)/.test(finish)),trim,opt.rotY,opt.facade,opt.inside);
+          !opt.rotY&&(opt.worldUV||/^(brick|plaster|concrete|tiles|sidewalk|city)/.test(finish)),trim,opt.rotY,opt.facade,opt.inside||this.furnishing,opt.cinema,
+          opt.collide===false&&!opt.cinema&&!opt.inside&&Math.min(w,h,d)<.16&&Math.max(w,h,d)<8&&
+          !/lamp|Paint|Azure|Rose|Jade|Warm|tailLamp|Glass/.test(finish));
       }else{
       const g = opt.panel ? freightShell(w,h,d,opt.panel) : boxGeo(w, h, d, opt.texScale || m.userData.texScale || 2);
       if (opt.rotY) g.rotateY(opt.rotY);
@@ -934,7 +936,7 @@ export class World {
       if (dir === 's') cz = z - len / 2 + sl * (i + 0.5);
       if (dir === 'e') { bw = sl; bd = w; cx = x - len / 2 + sl * (i + 0.5); }
       if (dir === 'w') { bw = sl; bd = w; cx = x + len / 2 - sl * (i + 0.5); }
-      this.box(cx, y0, cz, bw, hh, bd, matName);
+      this.box(cx, y0, cz, bw, hh, bd, matName,{inside:!!this.stairCore});
     }
   }
 
@@ -962,7 +964,7 @@ export class World {
         if (!f) for (const c of opt.doors?.[side] || []) arr.push({c:len/2+c,w:1.7,y0:0,y1:2.4});
         if(side==='n')for(const offset of opt.liftOffsets||[]){
           arr.push({c:len/2+offset,w:2,y0:0,y1:2.45});
-          this.box(cx+offset,y-.14,z0,2,.14,t,'steel');
+          if(f)this.box(cx+offset,y-.14,z0,2,.14,t,'steel');
         }
         const offset = opt.landings?.[f]?.[side];
         if (offset != null) {
@@ -971,14 +973,16 @@ export class World {
         }
         const width=opt.windowWidth??1.3, top=opt.windowTop??2.1;
         for (const c of wins[side] || [-len/4,len/4]) {
+          // A flight directly behind a side window must be a solid bay.
+          if(nx&&((nx<0&&hx0-x0<1.5)||(nx>0&&x1-hx1<1.5))&&cz+c+width/2>hz0&&cz+c-width/2<hz1)continue;
           if (arr.some(o=>Math.abs(o.c-len/2-c)<(width+o.w)/2+.12)) continue;
           arr.push({c:len/2+c,w:width,y0:1,y1:top});
-          this.windows.push({x:cx+nx*w/2+(nz?c:0),z:cz+nz*d/2+(nx?c:0),nx,nz,width,y0:y+1,y1:y+top});
+          this.windows.push({x:cx+nx*w/2+(nz?c:0),z:cz+nz*d/2+(nx?c:0),nx,nz,width,legacy:!!this.legacyStreet,axis:nx||2*nz,coat:opt.bands?.[f]||matName,y0:y+1,y1:y+top});
         }
         return arr;
       };
       const cladding=opt.bands?.[f]||matName;
-      const city=this.def.id==='neon',finish=city?'cityPlaster':cladding;
+      const city=this.def.id==='neon'&&!this.legacyStreet,finish=city?'cityPlaster':cladding;
       const face=axis=>city?{axis,color:mat(citySurface(cladding)).color}:null;
       this.wall(x0,z0,x1,z0,fh,t,finish,ops(w,'n',0,-1),y,face(-2));
       this.wall(x0,z1,x1,z1,fh,t,finish,ops(w,'s',0,1),y,face(2));
@@ -1006,7 +1010,9 @@ export class World {
         }
         // 连通上一层的楼梯：偶数层在左道朝北爬，奇数层在右道朝南折返
         const north = f % 2 === 0;
+        this.stairCore=city;
         this.stairs((north ? hx0 : hx0 + lane) + lane / 2, (hz0 + hz1) / 2, lane, hd, rise, north ? 'n' : 's', city?'cityPlaster':matName, y);
+        this.stairCore=false;
       }
     }
     // 楼内主光：点光不投影，一盏就能把各层都照亮（比每层一盏省得多）
@@ -1283,12 +1289,22 @@ export class World {
     if(this.def.layout){
       this.selectLights(this.game.camera.position);
       this.cityStarts={old:[],newtown:[],core:[]};
+      this.streetStarts={old:[],newtown:[],core:[]};
+      const clear=(x,y,z)=>!this.solidAt(x,y+.32,z,.51)&&!this.solidAt(x,y+1.35,z,.51)&&
+        Math.abs(this.groundHeight(x,z,y,.42)-y)<.035&&this.ceilingHeight(x,z,y,.46)>y+2;
       for(const t of this.towers){
-        const lo=t.district==='core'?19:t.district==='newtown'?4:1;
-        for(let f=lo;f<t.floors;f++)for(const k of [-1,1]){
-          const x=t.x+k*.84,z=t.z-.72,y=f*t.fh;
-          if(this.solidAt(x,y+.9,z,.5)||Math.abs(this.groundHeight(x,z,y,.4)-y)>.03||this.ceilingHeight(x,z,y,.4)<y+2)continue;
-          this.cityStarts[t.district].push(new THREE.Vector3(x,y,z));
+        const y=t.H+.3;
+        for(const a of [-.28,0,.28])for(const b of [-.25,0,.25]){
+          const x=t.x+a*t.width,z=t.z+b*t.depth;
+          if(clear(x,y,z))this.cityStarts[t.district].push(new THREE.Vector3(x,y,z));
+        }
+      }
+      for(const id of this.regions||[]){
+        const r=this.def.layout.regions[id];
+        for(let x=r.x0+4;x<r.x1-3;x+=6)for(let z=r.z0+4;z<r.z1-3;z+=6){
+          if(this.indoorRects.some(t=>x>t.x0-1&&x<t.x1+1&&z>t.z0-1&&z<t.z1+1))continue;
+          const y=this.groundHeight(x,z,0,.43);
+          if(y<=.2&&clear(x,y,z))this.streetStarts[id].push(new THREE.Vector3(x,y,z));
         }
       }
     }
@@ -1435,14 +1451,16 @@ export class World {
   // 收集与 xz 矩形相交格子中的候选盒索引；返回 null 表示未启用索引（调用方走线性回退）
   // A storey cache only for densely stacked columns. Preserve the original
   // candidate order, including movable gates at their largest extent.
-  _layer(G,c,y){
-    const row=Math.floor(y/6),key=row*G.n*G.n+c;
+  _layer(G,c,y,pair=false){
+    // Crossing a six-metre boundary is common at street level. Cache the
+    // overlapping pair in source order, distinct from a single row.
+    const row=Math.floor(y/6),key=(2*row+Number(pair))*G.n*G.n+c;
     let ids=G.layers.get(key);
     if(!ids){
       ids=[];
       for(let i=G.offsets[c];i<G.offsets[c+1];i++){
         const id=G.items[i],b=this.boxes[id];
-        if(b.y0<=row*6+6 && (b.maxY??b.y1)>=row*6)ids.push(id);
+        if(b.y0<=row*6+(pair?12:6) && (b.maxY??b.y1)>=row*6)ids.push(id);
       }
       G.layers.set(key,ids);
     }
@@ -1460,11 +1478,8 @@ export class World {
     for (let z = iz0; z <= iz1; z++) for (let x = ix0; x <= ix1; x++) {
       const c = z * n + x;
       if(offsets[c+1]-offsets[c]>24&&high-low<6){
-        if(Math.floor(low/6)===Math.floor(high/6)){
-          for(const id of this._layer(G,c,low))this._pushCand(id);
-        }else for(let k=offsets[c];k<offsets[c+1];k++){
-          const id=items[k],b=this.boxes[id];if(b.y0<=high&&b.y1>=low)this._pushCand(id);
-        }
+        const pair=Math.floor(low/6)!==Math.floor(high/6);
+        for(const id of this._layer(G,c,low,pair))this._pushCand(id);
       }else for (let k = offsets[c], e = offsets[c + 1]; k < e; k++) this._pushCand(items[k]);
     }
     return this._cand;
@@ -1553,8 +1568,12 @@ export class World {
   }
   // 圆柱体与方块碰撞，修改 pos，返回是否着地
   collide(pos, vel, radius, height, step = 0.45) {
+    // Range plates are moving entities; don't put them in the static ray grid,
+    // which would intercept their own scored hits before RangeTarget.hitTest.
+    if(this.rangePlates)for(const t of this.rangePlates)t.block(pos,vel,radius,height);
     const bx = this.boxes;
     for (let iter = 0; iter < 2; iter++) {
+      const beforeX=pos.x,beforeZ=pos.z;
       const cand = this._gatherBoxes(pos.x - radius, pos.z - radius, pos.x + radius, pos.z + radius,pos.y+step,pos.y+height);
       if (cand) {
         for (let ci = 0; ci < this._candCount; ci++) {
@@ -1580,6 +1599,7 @@ export class World {
             else if (m === n) pos.z = b.z0 - radius; else pos.z = b.z1 + radius;
           }
         }
+        if(pos.x===beforeX&&pos.z===beforeZ)return;
         continue;
       }
       for (let i = 0; i < bx.length; i++) {
@@ -1698,24 +1718,24 @@ export class World {
     for (const w of this.windows) {
       if(w.pane&&!w.pane.broken)continue;
       const dx = w.x - pos.x, dz = w.z - pos.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 0.2 || d > 1.75) continue;
-      const ux = dx / d, uz = dz / d;
-      const side = -(ux * w.nx + uz * w.nz);           // 窗→玩家 的方向：>0 在屋外，<0 在屋内（ux/uz 是玩家→窗）
-      if (Math.abs(side) < 0.55) continue;
-      if (fx * ux + fz * uz < 0.4) continue;         // 大致面朝窗户
-      if (gliding) {
-        // 只从室外贴窗进入。横向限制防止在窗边隔着实墙抓住窗台。
-        if (side < .6 || d > 1.45 || Math.abs(dx*w.nz-dz*w.nx) > .65) continue;
-        if (w.y0 > pos.y + 1.65 || w.y0 < pos.y - .38) continue;
-      } else if (w.y0 > pos.y + 1.5 || w.y0 < pos.y + .25) continue;
-      // 落点在墙的另一侧
+      const normal=-(dx*w.nx+dz*w.nz),side=Math.sign(normal),depth=Math.abs(normal);
+      const lateral=Math.abs(dx*w.nz-dz*w.nx),half=(w.width||1.3)*.5;
+      if(depth>(gliding?2.65:1.95)||depth<.025||lateral>half+(gliding?.23:.025))continue;
+      // Measure approach against the wall normal, not the vector to the window centre.
+      if(-side*(fx*w.nx+fz*w.nz)<(gliding?.2:.34))continue;
+      if(gliding){
+        if(side<0||w.y0>pos.y+1.9||pos.y>w.y0+.86)continue;
+      }else if(w.y0>pos.y+1.5||w.y0<pos.y+.2)continue;
+      const d=depth+.68*lateral+.23*Math.abs(w.y0-pos.y-1);
+      if(best&&d>=best.d)continue;
+      const nearY=Math.min(w.y1-.18,w.y0+.46);
+      if(this.lineBlocked(new THREE.Vector3(pos.x,nearY,pos.z),new THREE.Vector3(w.x,nearY,w.z)))continue;
       const tx = w.x - w.nx * Math.sign(side) * 1.25, tz = w.z - w.nz * Math.sign(side) * 1.25;
       // A tall lintel may be less than one step below the next floor. Probe
       // from the sill, never from the lintel, for both directions of a vault.
       const gy = this.groundHeight(tx, tz, w.y0, .25, .38);
       if(!gliding){
-        if(this.solidAt(w.x,w.y0+.51,w.z,.26)||Math.abs(dx*w.nz-dz*w.nx)>.62)continue;
+        if(this.solidAt(w.x,w.y0+.51,w.z,.26))continue;
         if(gy>=pos.y-1.4&&(this.ceilingHeight(tx,tz,gy,.33)<gy+1.82||this.solidAt(tx,gy+.45,tz,.33)))continue;
       }
       if (gliding) {
@@ -1724,9 +1744,9 @@ export class World {
         this.collide(landing,new THREE.Vector3(),.36,1.8,.05);
         if (Math.hypot(landing.x-tx,landing.z-tz)>.001 || this.solidAt(w.x,w.y0+.52,w.z,.26)) continue;
       }
-      const air = gy < pos.y - 1.4;                   // 翻出高楼：外面没有同层地面
+      const air = !gliding&&gy < pos.y - 1.4;                   // 翻出高楼：外面没有同层地面
       const inside = side < 0;
-      if (!air && Math.abs(gy - pos.y) > 1.4) continue;
+      if (!gliding&&!air && Math.abs(gy - pos.y) > 1.4) continue;
       if (this.solidAt(tx, (air ? pos.y : gy) + 0.9, tz, 0.3)) continue;
       if (!best || d < best.d) best = { d, x: tx, z: tz, y: air ? pos.y : gy, sill: w.y0, air, inside, win: w };
     }

@@ -34,7 +34,9 @@ export function apartments(w,t){
         wall(s*(lo+(door-.8-lo)/2),front,door-.8-lo,.16);
         wall(s*(half+door+.8)/2,front,half-door-.8,.16);
         box(s*door,front,2.38,1.6,.78,.16,'cityPlaster',true);
-        box(s*door,front-.095,2.38,1.82,.125,.09,'cityOak');
+        // Single three-sided reveal; do not overlap the wall/header underside.
+        box(s*door,front,2.368,1.76,.135,.226,'cityOak');
+        for(const jamb of [-1,1])box(s*door+jamb*.832,front,0,.076,2.368,.208,'cityFrame');
         wall(s*lo,(back+front)/2,.14,d);
         if(north)wall(s*(lo+half)/2,back,half-lo,.16);
         const left=north?half:lo,sign=north?-1:1;
@@ -89,10 +91,10 @@ export function bays(w,t){
     if(shape==='L'&&s<0)continue;
     const a=width*(shape==='step'&&s<0?.19:.285),u=x+s*width*.292;
     const d=shape==='step'&&s>0?2.02:shape==='L'?1.82:1.15;
-    for(const k of [-1,1])w.box(u+k*(a/2-.09),0,z1+.18+d/2,.18,t.H,d,'cityPlaster');
+    for(const k of [-1,1])w.box(u+k*(a/2-.09),0,z1+.18+d/2,.18,t.H,d,'citySlate');
     for(let f=0;f<floors;f++){
       const y=f*fh;
-      w.box(u,y-.13,z1+.18+d/2,a,.13,d,'cityTile');
+      w.box(u,y-.13,z1+.18+d/2,a,.13,d,'citySlate');
       w.box(u,y,z1+.18+d,a,1.05,.1,'cityFrit');
       w.box(u,y+1.05,z1+.18+d,a,.07,.14,'steel',trim);
       w.box(u,y+2.88,z1+.18+d,a,.28,.14,'citySlate',trim);

@@ -16,9 +16,10 @@ import {releaseSuit} from './costume.js';
 import {replayMenu} from './replay.js';
 import {capturePicker} from './record.js';
 import {directorMenu} from './director.js';
-import {encodeKit,decodeKit} from './kitCode.js';
+import {encodeKit,decodeKit,encodeGun,withGunCode} from './kitCode.js';
 import {store} from './storage.js';
 import {workbench} from './workbench.js';
+import {drawReticle,reticleDefaults} from './reticle.js';
 import { consolePanel } from './orders.js';
 import { bladeDrawer, finish } from './blade.js';
 import {selectSpeaker} from './audio.js';
@@ -326,7 +327,7 @@ export class Menu {
     if (screen === 'outfit') {this.game.saveProfile();this.showLoadouts();return true;}
     if (screen === 'locker') { this.showLoadouts(); return true; }
     if (screen === 'settings') { if (this.settingsFrom === 'pause') this.showPause(); else this.showMain(); return true; }
-    if (screen === 'keybinds') { this._releaseCapture?.(); this.showSettings(this.keybindFrom || 'main'); return true; }
+    if (screen === 'keybinds') { this._releaseCapture?.(); this.showSettings(this.keybindFrom || 'main',this.settingsCategory||'controls'); return true; }
     if (screen === 'pause') {
       if (performance.now() - this.pauseAt > 300) this.resume();
       return true;
@@ -407,7 +408,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v2.4.0 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v2.4.1 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r,'[data-replays]',()=>replayMenu(this));
     this.on(r,'[data-last-clip]',()=>this.game.lastClip?.save());
@@ -884,7 +885,7 @@ export class Menu {
     const streaks = P.streaks.map(id => KILLSTREAKS.find(k => k.id === id));
     const r = this.render(`
       <div class="loadout">
-        <div class="hdr">武器装备<small>自定义配装 · ${P.selClass === ci ? '当前使用中' : '未装备'}</small> <button class="btn small" data-i18n-skip data-a="outfit">${this.game.settings.language==='en'?'Operator · Colour':'人物外观 · 配色'}</button> <button class="btn small ghost" data-a="shareKit">改枪码 · 导入 / 导出</button></div>
+        <div class="hdr">武器装备<small>自定义配装 · ${P.selClass === ci ? '当前使用中' : '未装备'}</small> <button class="btn small" data-i18n-skip data-a="outfit">${this.game.settings.language==='en'?'Operator · Colour':'人物外观 · 配色'}</button> <button class="btn small ghost" data-a="shareKit">整套配装码 · 导入 / 导出</button></div>
         <div style="display:flex;gap:24px;margin-top:26px;flex:1;min-height:0">
           <div class="classes">${P.classes.map((k, i) => `<div class="cls ${i === ci ? 'sel' : ''}" data-i="${i}">${esc(k.name)}${i === P.selClass ? ' <span style="color:var(--acc)">●</span>' : ''}<small>${WEAPONS[k.primary].name} · ${WEAPONS[k.secondary].name}</small></div>`).join('')}
             <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">
@@ -893,8 +894,8 @@ export class Menu {
             </div>
           </div>
           <div class="cls-detail" style="max-width:640px">
-            <div class="slotc" data-s="primary"><div class="sl">主武器 · ${WEAPONS[c.primary].cls}</div><div class="sv">${WEAPONS[c.primary].name}</div><div class="ss">${attNames(c.primary, c.patt)}</div><div style="margin-top:10px;display:flex;gap:8px"><button class="btn small" data-g="primary">枪匠</button><button class="btn small ghost" data-w="primary">更换武器</button></div></div>
-            <div class="slotc" data-s="secondary"><div class="sl">副武器 · ${WEAPONS[c.secondary].cls}</div><div class="sv">${WEAPONS[c.secondary].name}</div><div class="ss">${attNames(c.secondary, c.satt)}</div><div style="margin-top:10px;display:flex;gap:8px"><button class="btn small" data-g="secondary">枪匠</button><button class="btn small ghost" data-w="secondary">更换武器</button></div></div>
+            <div class="slotc" data-s="primary"><div class="sl">主武器 · ${WEAPONS[c.primary].cls}</div><div class="sv">${WEAPONS[c.primary].name}</div><div class="ss">${attNames(c.primary, c.patt)}</div><div class="gun-actions"><button class="btn small" data-g="primary">枪匠</button><button class="btn small ghost" data-w="primary">更换武器</button><button class="btn small ghost" data-gun-code="primary">改枪码</button></div></div>
+            <div class="slotc" data-s="secondary"><div class="sl">副武器 · ${WEAPONS[c.secondary].cls}</div><div class="sv">${WEAPONS[c.secondary].name}</div><div class="ss">${attNames(c.secondary, c.satt)}</div><div class="gun-actions"><button class="btn small" data-g="secondary">枪匠</button><button class="btn small ghost" data-w="secondary">更换武器</button><button class="btn small ghost" data-gun-code="secondary">改枪码</button></div></div>
             <button class="slotc wide knifeEntry" type="button" data-knife><span class="sl">近战刀　[${this.game.bindLabel('blade')}] · 轻击 35 / 重击 75</span><b>${finish(c.blade).name}　›</b></button>
             <div class="slotc" data-p="lethal"><div class="sl">致命装备</div><div class="sv">${L ? L.name : '无'}</div><div class="ss">${L ? L.desc : ''}</div></div>
             <div class="slotc" data-p="tactical"><div class="sl">战术装备</div><div class="sv">${T ? T.name : '无'}</div><div class="ss">${T ? T.desc : ''}</div></div>
@@ -914,6 +915,7 @@ export class Menu {
     this.on(r, '[data-a=equip]', () => { P.selClass = ci; this.game.saveProfile(); this.showLoadouts(); });
     this.on(r, '[data-a=rename]', () => { const n = prompt('配装名称', c.name); if (n && n.trim()) { c.name = n.trim().slice(0, 12); this.game.saveProfile(); this.showLoadouts(); } });
     this.on(r, '[data-g]', (el, e) => { e.stopPropagation(); this.showGunsmith(ci, el.dataset.g); });
+    this.on(r, '[data-gun-code]', (el,e) => { e.stopPropagation(); this.shareKit(ci,el.dataset.gunCode); });
     this.on(r, '[data-w]', (el, e) => { e.stopPropagation(); this.pickWeapon(ci, el.dataset.w); });
     this.on(r, '.slotc[data-s]', el => this.pickWeapon(ci, el.dataset.s));
     this.on(r,'[data-knife]',()=>bladeDrawer(this,ci));
@@ -935,29 +937,39 @@ export class Menu {
     d.querySelector('[data-a=pback]').addEventListener('click', close);
     return d;
   }
-  shareKit(ci){
-    const g=this.game,c=g.profile.classes[ci];
-    const d=this.picker('改枪码',`目标：第 ${ci+1} 套 · ${esc(c.name)}　｜　包含主副武器、配件、迷彩、刀、装备与技能`,
-      `<div style="max-width:680px;display:grid;gap:14px;margin-top:24px">
-        <button class="btn small" data-export>复制当前配装码</button>
-        <textarea maxlength="4096" spellcheck="false" style="height:128px;padding:14px;color:white;background:#121c22;border:1px solid #567;resize:vertical;word-break:break-all;user-select:text" placeholder="粘贴改枪码，预览后再替换"></textarea>
-        <div role="status" style="color:#c6e8ee;line-height:1.6">只替换当前选中的一套，不影响等级或其他配装。</div>
-        <button class="btn" data-import disabled>确认替换第 ${ci+1} 套</button></div>`);
+  shareKit(ci,slot){
+    const g=this.game,c=g.profile.classes[ci],single=!!slot;
+    const label=slot==='primary'?'主武器':'副武器';
+    const target=single?`${label} · ${WEAPONS[c[slot]].name}`:'整套配装 · 主副武器、配件、迷彩、刀、装备与技能';
+    const d=this.picker(single?'单枪改枪码':'整套配装码',`目标：第 ${ci+1} 套 · ${esc(c.name)}　｜　${target}`,
+      `<div class="kit-sharing">
+        <button class="btn small" data-export>${single?'复制这把枪的改枪码':'复制当前配装码'}</button>
+        <textarea maxlength="4096" spellcheck="false" aria-label="改枪码" placeholder="粘贴 ${single?'MFG1 单枪改枪码':'MF1 整套配装码'}，预览后再替换"></textarea>
+        <div role="status">${single?'只替换'+label+'及其配件和迷彩，其他装备与技能不变。':'只替换当前选中的一套，不影响等级或其他配装。'}</div>
+        <button class="btn" data-import disabled>确认替换${single?label:`第 ${ci+1} 套`}</button></div>`);
     const area=d.querySelector('textarea'),note=d.querySelector('[role=status]'),apply=d.querySelector('[data-import]');
+    const read=()=>single?withGunCode(c,slot,area.value):decodeKit(area.value);
     area.oninput=()=>{
       apply.disabled=true;
       try{
-        const v=decodeKit(area.value);note.textContent=`${v.name} · ${WEAPONS[v.primary].name} + ${WEAPONS[v.secondary].name} · ${Object.keys(v.patt).length+Object.keys(v.satt).length} 件配件`;
+        const v=read();
+        if(single){
+          const parts=slot==='primary'?v.patt:v.satt,paint=slot==='primary'?v.pcamo:v.scamo;
+          const names=Object.entries(parts).map(([k,id])=>findAttachment(k,id).name);
+          note.textContent=`${WEAPONS[v[slot]].name} · ${CAMOS.find(x=>x.id===paint).name} · ${names.join(' / ')||'无配件'}`;
+        }else note.textContent=`${v.name} · ${WEAPONS[v.primary].name} + ${WEAPONS[v.secondary].name} · ${Object.keys(v.patt).length+Object.keys(v.satt).length} 件配件`;
         apply.disabled=false;
-      }catch{note.textContent='请粘贴完整且兼容的 MF1 改枪码。现有配装未改变。';}
+      }catch{
+        note.textContent=single?'请检查 MFG1 码与目标栏位。主副武器不可重复，副武器栏装主武器需火力过载。':'请粘贴完整且兼容的 MF1 配装码。现有配装未改变。';
+      }
     };
     d.querySelector('[data-export]').onclick=async()=>{
-      area.value=encodeKit(c);area.select();apply.disabled=true;
+      area.value=single?encodeGun(c,slot):encodeKit(c);area.select();apply.disabled=true;
       try{await navigator.clipboard.writeText(area.value);note.textContent='已复制，可直接发给其他玩家。';}
       catch{note.textContent='已选中改枪码，请按 Ctrl+C 复制。';}
     };
     apply.onclick=()=>{
-      let v;try{v=decodeKit(area.value);}catch{area.oninput();return;}
+      let v;try{v=read();}catch{area.oninput();return;}
       if(c.model)v.model=c.model;if(c.tint)v.tint=c.tint;
       g.profile.classes[ci]=v;g.saveProfile();this._pickerClose();this.showLoadouts();
     };
@@ -1022,55 +1034,116 @@ export class Menu {
   }
 
   // ---------------- 枪匠 ----------------
-  showGunsmith(ci,which) { workbench(this,ci,which,fxList); }
+  showGunsmith(ci,which,draft) { workbench(this,ci,which,fxList,draft); }
+  async tryGunAtRange(draft){
+    const g=this.game,{ci,which,id,att,camo}=draft;
+    // Never replace a running match or leave a LAN room to preview a gun.
+    if(g.editingKit||g.net?.room||g.profile.classes[ci]?.[which]!==id)return;
+    const primary=which==='primary';
+    const trial={...g.profile.classes[ci],[primary?'patt':'satt']:{...att},[primary?'pcamo':'scamo']:camo};
+    const cfg={kind:'training',map:'range',speed:this.training?.speed||1};
+    await g.startGame('training',cfg);
+    if(g.mode?.cfg!==cfg||!g.player)return;
+    // TrainingRange starts with the equipped class. Replace only the live loadout,
+    // before the first frame, leaving even an unequipped preset untouched.
+    const kit=g.mode.loadout(trial);
+    if(trial.blade)kit.blade=trial.blade;
+    g.player.equip(kit);
+    if(!primary)g.player.ws.switchTo(1);
+    g.mode.benchDraft=draft;
+  }
 
   // ---------------- 设置 ----------------
-  showSettings(from) {
+  showSettings(from,initialCategory='common') {
     this.settingsFrom = from;
     const S = this.game.settings;
     const inGame = from === 'pause';
     if (!inGame) this.setCam('lobby');
     const rng = (k, label, min, max, step, fmt = v => v) => `<div class="set-row"><span>${label}</span><div style="display:flex;align-items:center;gap:12px"><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"><span class="val" data-v="${k}">${fmt(S[k])}</span></div></div>`;
     const tog = (k, label) => `<div class="set-row"><span>${label}</span><div class="seg" data-t="${k}"><div data-v="1" class="${S[k] ? 'sel' : ''}">开</div><div data-v="0" class="${!S[k] ? 'sel' : ''}">关</div></div></div>`;
-    const fmts = { crosshairOpacity:v=>Math.round(v*100)+'%', crosshairSize: v => v + ' px', crosshairGap: v => v + ' px', crosshairThickness: v => v + ' px', sens: v => (+v).toFixed(2), adsSens: v => (+v).toFixed(2), fov: v => v, volume: v => Math.round(v * 100), renderScale: v => Math.round(v * 100) + '%', buttonScale: v => Math.round(v * 100) + '%' };
+    const word=(zh,en)=>S.language==='en'?en:zh;
+    for(const [key,value] of Object.entries(reticleDefaults))S[key]??=value;
+    const categories=[['common','常用','Quick'],['display','画面','Display'],['controls','操作','Controls'],
+      ['reticle','准星','Reticle'],['audio','声音','Audio'],['interface','界面与存档','Interface & saves']];
+    const pixels=(k,label)=>`<label class="set-row"><span>${label}</span><span class="pixel-input"><input type="number" min="0" step="any" data-k="${k}" value="${Number.isFinite(S[k])&&S[k]>=0?S[k]:reticleDefaults[k]}"> px</span></label>`;
+    const color=(k,label)=>`<label class="set-row"><span>${label}</span><input type="color" data-setting="${k}"></label>`;
+    const select=(k,label,values)=>`<label class="set-row"><span>${label}</span><select data-setting="${k}">${values.map(([v,zh,en])=>`<option value="${v}" ${v===S[k]?'selected':''}>${word(zh,en)}</option>`).join('')}</select></label>`;
+    const fmts = { crosshairOpacity:v=>Math.round(v*100)+'%', sens: v => (+v).toFixed(2), adsSens: v => (+v).toFixed(2), fov: v => v, volume: v => Math.round(v * 100), renderScale: v => Math.round(v * 100) + '%', buttonScale: v => Math.round(v * 100) + '%' };
     const r = this.render(`
-      <div class="settings">
-        <div class="hdr" style="margin-bottom:20px">设置<small>画面 · 操作 · 音频</small></div>
-        <div class="set-row"><span>语言</span><div class="seg" data-lang data-i18n-skip><div data-v="zh" class="${S.language==='en'?'':'sel'}">中文</div><div data-v="en" class="${S.language==='en'?'sel':''}">English</div></div></div>
-        <div class="set-row"><span>全屏模式</span><button class="btn ghost small" data-a="fullscreen">${document.fullscreenElement?'退出全屏':'进入全屏'}</button></div>
-        <div class="qualityNote" data-full-note>请允许浏览器锁定 Esc，用于暂停和返回。长按 Esc 仍可紧急退出。</div>
-        ${tog('quiet','免打扰模式')}
-        <div class="qualityNote">隐藏战斗弹窗、击杀播报与方向提示。系统通知请开启 Windows「请勿打扰」。<br><span data-osd></span></div>
-        <div class="set-row"><span>按键设置</span><button class="btn ghost small" data-a="keybinds">自定义键位…</button></div>
-        <div class="set-row gradeRow"><span>画面质量</span><div class="seg" data-q="1">${PRESETS.map(q => `<div data-v="${q.id}" class="${S.quality === q.id ? 'sel' : ''}">${q.name}</div>`).join('')}</div></div>
-        <div class="qualityNote">${qualityLabel(S.quality)}</div>
-        <div class="qualityNote">建议先保持 100% 渲染比例。切档即时生效，基础贴图尺寸重启后更新。</div>
-        ${rng('renderScale', '渲染分辨率比例', 0.5, 1, 0.05, fmts.renderScale)}
-        <div class="sightDemo"><canvas width="420" height="100" data-preview></canvas><span>实时预览 · 按住试射</span></div>
-        ${tog('crosshairDot','中心点')}${tog('crosshairOutline','深色轮廓')}${tog('crosshairDynamic','移动扩散')}
-        ${tog('followKick','跟随后坐力')}${rng('crosshairOpacity','准星不透明度',.15,1,.05,fmts.crosshairOpacity)}
-        ${rng('crosshairSize', '准星长度', 3, 20, 1, fmts.crosshairSize)}
-        ${rng('crosshairGap', '准星间距', 0, 16, 1, fmts.crosshairGap)}
-        ${rng('crosshairThickness', '准星粗细', 1, 6, 1, fmts.crosshairThickness)}
-        <div class="set-row"><span>准星颜色</span><input type="color" data-setting="crosshairColor" value="${S.crosshairColor || '#ffffff'}" style="width:52px;height:32px;padding:2px;background:#101418;border:1px solid #444;border-radius:5px"></div>
-        <div class="set-row"><span>帧率上限</span><select data-setting="frameLimit"><option value="0">跟随浏览器 / 显示器</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option><option value="165">165 FPS</option><option value="240">240 FPS</option></select></div>
-        ${rng('buttonScale', '界面按钮尺寸', 0.75, 1.25, 0.05, fmts.buttonScale)}
-        <div class="qualityNote">网页无法切换显卡驱动垂直同步；实际帧率也受浏览器和显示器刷新率限制。渲染分辨率比例会降低画面内部像素数，不会更改 Windows 桌面分辨率。</div>
-        ${rng('fov', '视野 (FOV)', 65, 100, 1, fmts.fov)}
-        ${rng('sens', '鼠标灵敏度', 0.2, 3, 0.05, fmts.sens)}
-        ${rng('adsSens', '开镜灵敏度倍率', 0.3, 1.5, 0.05, fmts.adsSens)}
-        <label class="set-row">音效库<select data-sound><option value="cs2">CS2 采样</option><option value="original">原版合成</option></select></label>
-        ${rng('volume', '主音量', 0, 1, 0.01, fmts.volume)}
-        <div class="set-row"><span>瞄准方式</span><div class="seg" data-t="toggleAim"><div data-v="0" class="${S.toggleAim?'':'sel'}">长按瞄准</div><div data-v="1" class="${S.toggleAim?'sel':''}">切换瞄准</div></div></div>
-        <div class="qualityNote">可变倍镜开镜后：近战键（默认 V）循环倍率，滚轮上推放大、下拉缩小。B 切换独立副镜。</div>
-        ${tog('invertY', '反转 Y 轴')}
-        ${tog('voice', '语音播报')}
-        <div class="set-row"><span>播报音色</span><div class="voiceSelect"><select aria-label="播报音色" data-bank><option value="field">前线 · 沉稳男声</option><option value="tower">塔台 · 清晰女声</option></select><button type="button" class="btn ghost small" data-listen>试听</button></div></div>
-        <div class="qualityNote" data-voice-note>优先使用自然普通话音色，可选声音取决于浏览器和系统语音包。</div>
-        ${tog('showFps', '显示帧数')}
-        ${tog('damageNumbers', '伤害数字')}
-        <div style="font-size:11px;color:#777;margin-top:8px">阴影、过滤和泛光立即生效。天气密度在换图后生效，纹理分辨率在刷新页面后生效。</div>
-        <div style="margin-top:24px;display:flex;gap:12px"><button class="btn" data-a="back">返回</button><button class="btn ghost small" data-a="resetp">重置存档</button></div><div class="qualityNote">${store.status}</div>
+      <div class="settings settings-index">
+        <header><div class="hdr">设置</div><button class="btn small ghost" data-a="back">返回</button></header>
+        <nav class="settings-tabs" aria-label="设置分类">${categories.map(([id,zh,en])=>`<button type="button" data-category="${id}">${word(zh,en)}</button>`).join('')}</nav>
+        <div class="settings-body">
+          <section data-panel="common interface">
+            <div class="set-row"><span>语言</span><div class="seg" data-lang data-i18n-skip><div data-v="zh" class="${S.language==='en'?'':'sel'}">中文</div><div data-v="en" class="${S.language==='en'?'sel':''}">English</div></div></div>
+          </section>
+          <section data-panel="common display">
+            <div class="set-row"><span>全屏模式</span><button class="btn ghost small" data-a="fullscreen">${document.fullscreenElement?'退出全屏':'进入全屏'}</button></div>
+            <div class="qualityNote" data-full-note>请允许浏览器锁定 Esc，用于暂停和返回。长按 Esc 仍可紧急退出。</div>
+          </section>
+          <section data-panel="common interface">
+            ${tog('quiet','免打扰模式')}
+            <div class="qualityNote">隐藏战斗弹窗、击杀播报与方向提示。系统通知请开启 Windows「请勿打扰」。<br><span data-osd></span></div>
+          </section>
+          <section data-panel="common controls">
+            <div class="set-row"><span>按键设置</span><button class="btn ghost small" data-a="keybinds">自定义键位…</button></div>
+            <div class="set-row"><span>瞄准方式</span><div class="seg" data-t="toggleAim"><div data-v="0" class="${S.toggleAim?'':'sel'}">长按瞄准</div><div data-v="1" class="${S.toggleAim?'sel':''}">切换瞄准</div></div></div>
+          </section>
+          <section data-panel="controls">
+            <div class="qualityNote">可变倍镜开镜后：近战键（默认 V）循环倍率，滚轮上推放大、下拉缩小。B 切换独立副镜。</div>
+            ${rng('sens', '鼠标灵敏度', 0.2, 3, 0.05, fmts.sens)}
+            ${rng('adsSens', '开镜灵敏度倍率', 0.3, 1.5, 0.05, fmts.adsSens)}
+            ${tog('invertY', '反转 Y 轴')}
+          </section>
+          <section data-panel="display">
+            <div class="set-row gradeRow"><span>画面质量</span><div class="seg" data-q="1">${PRESETS.map(q => `<div data-v="${q.id}" class="${S.quality === q.id ? 'sel' : ''}">${q.name}</div>`).join('')}</div></div>
+            <div class="qualityNote" data-quality-note>${qualityLabel(S.quality)}</div>
+            <div class="qualityNote">建议先保持 100% 渲染比例。切档即时生效，基础贴图尺寸重启后更新。</div>
+            ${rng('renderScale', '渲染分辨率比例', 0.5, 1, 0.05, fmts.renderScale)}
+            <div class="set-row"><span>帧率上限</span><select data-setting="frameLimit"><option value="0">跟随浏览器 / 显示器</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option><option value="165">165 FPS</option><option value="240">240 FPS</option></select></div>
+            <div class="qualityNote">网页无法切换显卡驱动垂直同步；实际帧率也受浏览器和显示器刷新率限制。渲染分辨率比例会降低画面内部像素数，不会更改 Windows 桌面分辨率。</div>
+            ${rng('fov', '视野 (FOV)', 65, 100, 1, fmts.fov)}
+            <div style="font-size:11px;color:#777;margin-top:8px">阴影、过滤和泛光立即生效。天气密度在换图后生效，纹理分辨率在刷新页面后生效。</div>
+          </section>
+          <section data-panel="audio">
+            <label class="set-row">音效库<select data-sound><option value="cs2">CS2 采样</option><option value="original">原版合成</option></select></label>
+            ${rng('volume', '主音量', 0, 1, 0.01, fmts.volume)}
+            ${tog('voice', '语音播报')}
+          </section>
+          <section data-panel="common audio">
+            <div class="set-row"><span>播报音色</span><div class="voiceSelect"><select aria-label="播报音色" data-bank><option value="field">前线 · 沉稳男声</option><option value="tower">塔台 · 清晰女声</option></select><button type="button" class="btn ghost small" data-listen>试听</button></div></div>
+            <div class="qualityNote" data-voice-note>优先使用自然普通话音色，可选声音取决于浏览器和系统语音包。</div>
+          </section>
+          <section data-panel="interface">
+            ${rng('buttonScale', '界面按钮尺寸', 0.75, 1.25, 0.05, fmts.buttonScale)}
+            ${tog('showFps', '显示帧数')}
+            ${tog('damageNumbers', '伤害数字')}
+            <div class="save-settings"><div class="qualityNote">${store.status}</div><button class="btn ghost small" data-a="resetp">重置存档</button></div>
+          </section>
+          <section data-panel="reticle">
+            <div class="sightDemo">
+              <canvas width="420" height="140" data-preview></canvas>
+              <span>${word('实时预览 · 按住试射','Live · Hold to fire')}</span>
+              <button type="button" data-motion aria-pressed="true">${word('模拟移动','Simulate movement')}</button>
+              <small data-phase></small>
+            </div>
+            ${select('crosshairShape',word('准星类型','Shape'),[['cross','十字','Cross'],['t','T 型','T'],['circle','圆形','Circle']])}
+            ${tog('crosshairDynamic',word('动态准星 · 移动扩散','Dynamic spread'))}
+            ${tog('followKick','跟随后坐力')}
+            <div class="reticle-grid">
+              ${pixels('crosshairSize',word('长度 / 圆半径','Length / radius'))}
+              ${pixels('crosshairGap','准星间距')}
+              ${pixels('crosshairThickness','准星粗细')}
+              ${color('crosshairColor','准星颜色')}
+              ${tog('crosshairDot','中心点')}
+              ${tog('crosshairOutline',word('轮廓','Outline'))}
+              ${pixels('crosshairOutlineThickness',word('轮廓粗细','Outline width'))}
+              ${color('crosshairOutlineColor',word('轮廓颜色','Outline color'))}
+            </div>
+            ${select('crosshairOutlineSide',word('轮廓位置','Outline edge'),[['full','完整轮廓','Full'],['top','半轮廓 · 上','Top only'],['bottom','半轮廓 · 下','Bottom only'],['left','半轮廓 · 左','Left only'],['right','半轮廓 · 右','Right only']])}
+            ${rng('crosshairOpacity','准星不透明度',0,1,.05,fmts.crosshairOpacity)}
+          </section>
+        </div>
       </div>`, inGame ? 'solid' : 'dim', 'settings');
     r.querySelectorAll('input[type=range]').forEach(inp => inp.addEventListener('input', () => {
       const k = inp.dataset.k; S[k] = +inp.value;
@@ -1085,21 +1158,51 @@ export class Menu {
     const library=r.querySelector('[data-sound]');library.value=S.soundLibrary==='original'?'original':'cs2';
     library.onchange=()=>{audio.library=S.soundLibrary=library.value;this.game.saveSettings();};
     const preview=r.querySelector('[data-preview]'),ctx=preview.getContext('2d');
-    let firing=false;
-    function draw(){
-      const g=S.crosshairGap+(firing&&S.crosshairDynamic?5:0),l=S.crosshairSize,t=S.crosshairThickness;
-      ctx.clearRect(0,0,420,100);ctx.save();ctx.translate(210,firing&&S.followKick?34:50);
-      ctx.globalAlpha=S.crosshairOpacity;
-      for(const border of S.crosshairOutline?[1,0]:[0]){
-        ctx.fillStyle=border?'#061523':S.crosshairColor;
-        for(let i=0;i<4;i++){ctx.fillRect(g-border,-t/2-border,l+2*border,t+2*border);ctx.rotate(Math.PI/2);}
-        if(S.crosshairDot){ctx.beginPath();ctx.arc(0,0,1.5+border,0,Math.PI*2);ctx.fill();}
-      }
-      ctx.restore();
-    }
+    const motion=r.querySelector('[data-motion]'),phase=r.querySelector('[data-phase]');
+    let firing=false,moving=true,started=0,raf=0;
+    const draw=()=>{
+      if(!preview.isConnected||this.settingsCategory!=='reticle')return;
+      const t=performance.now()-started;
+      const stride=moving?Math.max(0,Math.min(1,.5-Math.cos(t*Math.PI/1500))):0;
+      const kick=firing?1-.65*((t%150)/150):0;
+      const title=firing?word('射击','Firing'):stride?word('移动','Moving'):word('静止','Still');
+      if(phase.textContent!==title)phase.textContent=title;
+      ctx.clearRect(0,0,preview.width,preview.height);
+      drawReticle(ctx,preview.width/2,preview.height/2-(S.followKick?kick*16:0),S,10*stride+8*kick);
+      if((moving||firing)&&!raf)raf=requestAnimationFrame(()=>{raf=0;draw();});
+    };
+    const activate=category=>{
+      this.settingsCategory=category;
+      r.querySelectorAll('[data-category]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.category===category)));
+      r.querySelectorAll('[data-panel]').forEach(p=>{p.hidden=!p.dataset.panel.split(' ').includes(category);});
+      r.querySelector('.settings-body').scrollTop=0;
+      started=performance.now();draw();
+    };
+    this.on(r,'[data-category]',b=>activate(b.dataset.category));
+    motion.onclick=()=>{moving=!moving;motion.setAttribute('aria-pressed',String(moving));started=performance.now();draw();};
     preview.onpointerdown=e=>{preview.setPointerCapture(e.pointerId);firing=true;draw();};
     preview.onlostpointercapture=()=>{firing=false;draw();};
-    r.addEventListener('input',draw);r.addEventListener('click',draw);draw();
+    r.querySelectorAll('.pixel-input input').forEach(inp=>{
+      const k=inp.dataset.k;
+      inp.oninput=()=>{
+        const value=inp.valueAsNumber;
+        if(!Number.isFinite(value)||value<0)return;
+        S[k]=value;draw();this.game.saveSettings();
+      };
+      inp.onblur=()=>{inp.value=Number.isFinite(S[k])&&S[k]>=0?S[k]:reticleDefaults[k];};
+    });
+    r.querySelectorAll('input[type=color]').forEach(inp=>{
+      const k=inp.dataset.setting;
+      inp.value=/^#[0-9a-f]{6}$/i.test(S[k])?S[k]:reticleDefaults[k];
+      inp.oninput=()=>{S[k]=inp.value;draw();};
+      inp.onchange=()=>{S[k]=inp.value;this.game.saveSettings();};
+    });
+    r.querySelectorAll('select[data-setting^="crosshair"]').forEach(inp=>{
+      inp.onchange=()=>{S[inp.dataset.setting]=inp.value;draw();this.game.saveSettings();};
+    });
+    r.querySelector('[data-k="crosshairOpacity"]').addEventListener('input',draw);
+    r.querySelector('[data-panel="reticle"]').addEventListener('click',draw);
+    activate(initialCategory);
     bank.value=audio.bank;
     bank.onchange=()=>{audio.stopVoice();S.voiceBank=audio.bank=bank.value;this.game.saveSettings();};
     r.querySelector('[data-listen]').onclick=()=>{audio.stopVoice();
@@ -1107,13 +1210,6 @@ export class Menu {
       const who=selectSpeaker(window.speechSynthesis?.getVoices()||[],bank.value);
       r.querySelector('[data-voice-note]').textContent=!ok?'当前浏览器不支持语音合成。':who?'当前语音：'+who.name:'使用系统默认声线；可在系统中添加普通话语音包。';
     };
-    const colorSelect = r.querySelector('[data-setting="crosshairColor"]');
-    if (colorSelect) {
-      S.crosshairColor = /^#[0-9a-f]{6}$/i.test(S.crosshairColor || '') ? S.crosshairColor : '#ffffff';
-      colorSelect.value = S.crosshairColor;
-      colorSelect.addEventListener('input',e=>{S.crosshairColor=e.target.value;draw();});
-      colorSelect.addEventListener('change', e => { S.crosshairColor = e.target.value; this.game.saveSettings(); });
-    }
     r.querySelector('[data-setting="frameLimit"]').addEventListener('change', e => {
       S.frameLimit = Number(e.target.value) || 0; this.game._lastRenderedAt = 0; this.game.saveSettings();
     });
@@ -1143,7 +1239,7 @@ export class Menu {
     })));
     r.querySelectorAll('.seg[data-q] div').forEach(d => d.addEventListener('click', () => {
       S.quality = d.dataset.v; r.querySelectorAll('.seg[data-q] div').forEach(x => x.classList.toggle('sel', x === d));
-      r.querySelector('.qualityNote').textContent=qualityLabel(S.quality);
+      r.querySelector('[data-quality-note]').textContent=qualityLabel(S.quality);
       this.game.saveSettings(); this.game.qualityPending=true;
     }));
     r.querySelectorAll('.seg[data-lang] div').forEach(d => d.addEventListener('click', () => {
@@ -1151,6 +1247,7 @@ export class Menu {
       r.querySelectorAll('.seg[data-lang] div').forEach(x => x.classList.toggle('sel', x === d));
       setLang(S.language);
       this.game.saveSettings();
+      this.showSettings(from,this.settingsCategory);
     }));
     this.on(r, '[data-a=keybinds]', () => this.showKeybinds(from));
     this.on(r, '[data-a=resetp]', async () => { if (confirm('确定要重置所有配装与经验值吗？')) { store.removeItem('mf_profile'); if(await store.flush())location.reload(); } });
@@ -1286,6 +1383,8 @@ export class Menu {
     const g = this.game;
     const camp = g.mode && g.mode.constructor.name === 'Campaign';
     const training = g.mode && g.mode.kind === 'training';
+    const draft=training&&g.mode.benchDraft;
+    const canReturn=draft&&g.profile.classes[draft.ci]?.[draft.which]===draft.id;
     const r = this.render(`
       <div class="pause">
         <div class="hdr" style="margin-bottom:30px">${g.mode?.isNet?'仅本机暂停 · 对局继续':'已暂停'}<small>${camp ? '战役 · 午夜清道夫' : training ? '训练场' : '多人对战'}</small></div>
@@ -1295,6 +1394,7 @@ export class Menu {
         ${camp ? '<div class="mbtn" data-a="cp"><div class="ico">↺</div><div class="mt">读取检查点</div></div>' : '<div class="mbtn" data-a="class"><div class="ico">⚙</div><div class="mt">更换配装</div></div>'}
         ${(camp || !(g.mode && g.mode.isNet && !g.net.isHost)) ? `<div class="mbtn" data-a="restart"><div class="ico">⟲</div><div class="mt">${camp ? '重新开始任务' : training ? '重新开始训练' : '重新开始对局'}</div></div>` : ''}
         <div class="mbtn" data-a="settings"><div class="ico">☰</div><div class="mt">设置</div></div>
+        ${canReturn?'<div class="mbtn" data-a="backToBench"><div class="ico">⚙</div><div class="mt">返回枪匠 · 继续改装</div></div>':''}
         <div class="mbtn" data-a="quit"><div class="ico">✕</div><div class="mt">退出到主菜单</div></div>
         <div style="margin-top:20px;font-size:12px;color:#777">按 Esc 继续</div>
       </div>`, 'solid', 'pause');
@@ -1316,9 +1416,16 @@ export class Menu {
         }
         return;
       }
+      if(canReturn)return this.tryGunAtRange(draft);
       g.startGame(camp ? 'campaign' : (cfg && cfg.kind) || 'mp', cfg);
     });
     this.on(r, '[data-a=settings]', () => this.showSettings('pause'));
+    this.on(r,'[data-a=backToBench]',()=>{
+      g.exitToMenu();
+      this.selClass=draft.ci;
+      this.loadoutFrom=draft.from;
+      this.showGunsmith(draft.ci,draft.which,draft);
+    });
     this.on(r, '[data-a=quit]', () => { if (!camp && g.mode.isNet) g.net?.setPlaying(false); g.exitToMenu(); });
   }
   resume() {

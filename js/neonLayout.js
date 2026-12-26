@@ -1,7 +1,7 @@
 // Three consecutive parcels, west to east. Never construct a disconnected match.
 export const layout={
   bounds:{x0:-400,x1:400,z0:-200,z1:200},
-  regions:{old:{x0:-380,x1:-220,z0:-80,z1:80},newtown:{x0:-220,x1:20,z0:-80,z1:80},
+  regions:{old:{x0:-300,x1:-140,z0:-80,z1:80},newtown:{x0:-140,x1:20,z0:-80,z1:80},
     core:{x0:20,x1:320,z0:-150,z1:150}}
 };
 export const areas=[[7,'全城'],[1,'老城巷'],[2,'新幢'],[4,'主城区 · 300 × 300 m'],[3,'老城巷 + 新幢'],[6,'新幢 + 主城区']];
@@ -11,8 +11,8 @@ export function regionsFor(mask=7){
 }
 export function districtAt(x,z,mask=7){
   if(z>=-80&&z<80){
-    if(x>=-380&&x< -220&&(mask&1))return 'old';
-    if(x>=-220&&x<20&&(mask&2))return 'newtown';
+    if(x>=-300&&x< -140&&(mask&1))return 'old';
+    if(x>=-140&&x<20&&(mask&2))return 'newtown';
   }
   return (mask&4)&&x>=20&&x<320&&z>=-150&&z<150?'core':null;
 }

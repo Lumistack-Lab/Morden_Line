@@ -449,7 +449,7 @@ export class WeaponSystem {
       game.effects.blood(best.chestPos(new THREE.Vector3()), fwd, false);
     } else {
       const hit = game.world.raycast(origin, fwd, 1.8);
-      if (hit) { if(hit.box.panel)game.world.alterPanel(hit.box.panel,this.heavyMelee?75:35);game.effects.impact(hit.point, hit.normal, hit.box.mat || 'concrete'); if(!(this.bladeEquipped && game.audio.bladeHit?.(false,this.heavyMelee))) game.audio.click(700, 0.08, 0.4); }
+      if (hit) { if(hit.box.panel)game.world.alterPanel(hit.box.panel,this.heavyMelee?75:35);game.effects.impact(hit.point, hit.normal, hit.box.mat || 'concrete',!hit.box.panel); if(!(this.bladeEquipped && game.audio.bladeHit?.(false,this.heavyMelee))) game.audio.click(700, 0.08, 0.4); }
     }
   }
   melee(heavy=false) {
@@ -636,7 +636,7 @@ export class WeaponSystem {
     pos.x += -0.06 * s; pos.y += -0.05 * s; pos.z += 0.03 * s;
     rx += -0.25 * s; ry += 0.7 * s; rz += 0.35 * s;
     // 滑铲
-    if (pl.sliding) { rz -= 0.3; }
+    rz -= .3*(pl.slideBlend||0);
     // 状态动画
     const k = this.stateDur ? clamp(this.stateT / this.stateDur, 0, 1) : 1;
     if(this.state==='reload'){
@@ -681,7 +681,6 @@ export class WeaponSystem {
     if (w.info.ironParts) {
       for (const part of w.info.ironParts) part.visible = false;
     }
-    if(w.info.reticle)w.info.reticle.visible=third||this.adsT<=.4||scoped;
     if (this.nadeRig) {
       // 手里托着雷：右下角、雷体前倾（引信朝前上方），投出时先向后引臂再挥出
       const sty = this.state === 'cook' ? this.throwStyle : this.pendingThrowStyle;

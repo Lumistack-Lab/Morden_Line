@@ -171,7 +171,7 @@ export class Effects {
     this.tracers.push({ a: from.clone(), d: to.clone().sub(from).normalize(), len, t: 0, speed: 350, c: color });
   }
 
-  impact(point, normal, matName = 'concrete') {
+  impact(point, normal, matName = 'concrete', permanentSurface=true) {
     if(normal.y>.9&&this.weather?.splash?.(point,'bullet'))return;
     const soft = /sand|dirt|grass|snow|plaster|sandbag/.test(matName);
     const metal = /metal|container|Metal|steel/.test(matName);
@@ -185,7 +185,7 @@ export class Effects {
     const cnt = soft ? 6 : 4;
     for (let i = 0; i < cnt; i++) this.smoke.emit({ x: point.x + n.x * 0.05, y: point.y + n.y * 0.05, z: point.z + n.z * 0.05, vx: n.x * rand(0.5, 2.5) + rand(-0.4, 0.4), vy: n.y * rand(0.5, 2) + rand(0, 0.8), vz: n.z * rand(0.5, 2.5) + rand(-0.4, 0.4), g: 1.5, drag: 3, life: rand(0.5, 1.1), s0: 0.08, s1: soft ? 0.7 : 0.45, c0: col, a0: soft ? 0.55 : 0.4 });
     for (let i = 0; i < 4; i++) this.smoke.emit({ x: point.x, y: point.y, z: point.z, vx: n.x * rand(2, 5) + rand(-2, 2), vy: rand(1, 4), vz: n.z * rand(2, 5) + rand(-2, 2), g: 12, life: 0.5, s0: 0.035, s1: 0.03, c0: col.map(c => c * 0.6), a0: 1, floor: 0 });
-    this.decal(point, n, 0.09 + Math.random() * 0.04, this.decalMat);
+    if(permanentSurface)this.decal(point, n, 0.09 + Math.random() * 0.04, this.decalMat);
   }
   // 金属靶面火花（不带弹孔贴花，避免靶子移动/倒下后残留悬空弹孔）
   spark(point, normal) {

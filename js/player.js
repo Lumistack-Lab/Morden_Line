@@ -76,7 +76,7 @@ export class Player {
   }
   respawn(pos, yaw) {
     if (this.mounted) this.game.mode?.stations?.leave(this);
-    this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0;
+    this.pos.copy(pos); this.vel.set(0, 0, 0); this.slideBlend=0;this.yaw = yaw; this.pitch = 0;
     this.hp = this.maxHp; this.alive = true; this.dmgT = 99; this.proneT = 0; this.prone = false; this.ride = null; this.crouchT = 0; this.crouching = false; this.sliding = false; this.slideCooldown = 0; this.slideBuffer = 0;
     this._deathFall = null;
     if (this._avatarAnim) { Object.assign(this._avatarAnim, { dead: false, deadT: 0, fall: null }); }
@@ -280,12 +280,13 @@ export class Player {
     if (!w) return false;
     if (gliding) this.stowChute();
     this.vault = {
-      t: 0, dur: gliding?.46:.56, air: w.air, sill:w.sill,top:w.win.y1,
+      t: 0, dur: gliding?.38:.43, speed:clamp(Math.hypot(this.vel.x,this.vel.z),1.4,5.2),
+      cross:Math.hypot(this.pos.x-w.win.x,this.pos.z-w.win.z), air: w.air, sill:w.sill,top:w.win.y1,
       from: this.pos.clone(),
       to: new THREE.Vector3(w.x, w.y, w.z),
       arc: Math.max(0.35, w.sill - (this.pos.y + w.y) * .5 + 0.25),
     };
-    this.vel.set(0, 0, 0);
+    this.vel.y=0;
     this.sprinting = false; this.sliding = false; this.crouching = false;
     this.game.audio.whoosh(this.pos);
     this.ws.state = this.ws.state === 'reload' ? 'idle' : this.ws.state;
@@ -296,10 +297,12 @@ export class Player {
     v.t += dt;
     const k = Math.min(1, v.t / v.dur);
     const ease=u=>{u=Math.min(1,Math.max(0,u));return u*u*(3-2*u);};
-    const e=ease((k-.14)/.72),rise=ease(k/.31),fall=ease((k-.69)/.31);
-    this.pos.x=lerp(v.from.x,v.to.x,e);this.pos.z=lerp(v.from.z,v.to.z,e);
+    const contact=v.cross/(v.cross+1.25),u=Math.max(.08,contact-.17),a=Math.min(.84,contact+.19);
+    const horizontal=k*.56+.44*ease(k),rise=ease(k/u),fall=ease((k-a)/(1-a));
+    const x=this.pos.x,z=this.pos.z;
+    this.pos.x=lerp(v.from.x,v.to.x,horizontal);this.pos.z=lerp(v.from.z,v.to.z,horizontal);
     this.pos.y=lerp(lerp(v.from.y,v.sill+.06,rise),v.to.y,fall);
-    this.vel.set(0, 0, 0);
+    if(dt>0)this.vel.set((this.pos.x-x)/dt,0,(this.pos.z-z)/dt);
     this.onGround = false;
     this.updateAvatar(dt);
     // 翻越途中仍让枪跟随视角，避免手臂卡在半空
@@ -309,13 +312,8 @@ export class Player {
       this.pos.copy(v.to);
       this.vault = null;
       this.onGround = !v.air;
-      if (v.air) {
-        // 从高楼窗翻出：带一点向外的初速，随后自由落体，空格手动开伞
-        const dx = v.to.x - v.from.x, dz = v.to.z - v.from.z;
-        const l = Math.hypot(dx, dz) || 1;
-        this.vel.set(dx / l * 1.6, -1.2, dz / l * 1.6);
-      } else this.vel.set(0, 0, 0);
-      this.eyeSmooth = this.pos.y + this.curEye();
+      const dx=v.to.x-v.from.x,dz=v.to.z-v.from.z,len=Math.hypot(dx,dz)||1;
+      this.vel.set(dx/len*v.speed,v.air?-1.2:0,dz/len*v.speed);
     }
   }
   punch(a) { this.punchV += a; }
@@ -436,6 +434,7 @@ export class Player {
       const c = world.ceilingHeight(this.pos.x, this.pos.z, this.pos.y, this.radius);
       if (c < this.pos.y + 1.85) this.crouching = true;
     }
+    this.slideBlend=damp(this.slideBlend||0,this.sliding?1:0,this.sliding?16:10,dt);
     this.crouchT = damp(this.crouchT, this.crouching ? 1 : 0, 12, dt);
     const mob = ws.bladeEquipped?1.06:ws.w?.stats.mobility??1;
     let speed = 4.7 * mob;
@@ -463,7 +462,7 @@ export class Player {
     if (input.jumpPressed && this.onGround) {
       if (this.prone) this.crouching = true;
       else if (this.crouching) this.crouching = false;
-      else if (this.tryVault()) { /* 翻窗：位置由 updateVault 接管 */ }
+      else if (this.tryVault()) { this.updateVault(dt);return; }
       else { this.vel.y = 5.6; this.onGround = false; this.sliding = false; }
     }
     // 开伞后按目标速度阻尼，不再叠加自由落体重力或跑步加速。
@@ -560,7 +559,7 @@ export class Player {
   }
   updateCamera(dt) {
     const cam = this.game.camera, ws = this.ws;
-    const eyeT = this.pos.y + this.curEye() - (this.sliding ? 0.25 : 0);
+    const eyeT = this.pos.y + this.curEye() - ((this.slideBlend||0)*.25);
     this.eyeSmooth = this.ride?.type==='elevator' ? eyeT : damp(this.eyeSmooth, eyeT, 18, dt);
     if (Math.abs(this.eyeSmooth - eyeT) > 1) this.eyeSmooth = eyeT;
     if(this.vault)this.eyeSmooth=Math.min(this.vault.top-.19,Math.max(this.vault.sill+.3,this.eyeSmooth));
@@ -586,7 +585,7 @@ export class Player {
       cam.translateY(.34);
     } else if (this.thirdPerson) {
       // 越肩第三人称：镜头沿准星射线后移，射线仍穿过角色右肩前方。
-      const pivotY = Math.max(0.55, this.curEye() - (this.sliding ? 0.6 : 0)) + 0.06;
+      const pivotY = Math.max(0.55, this.curEye() - ((this.slideBlend||0)*.6)) + 0.06;
       const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
       const cp = Math.cos(camPitch);
       const fx = -Math.sin(camYaw) * cp, fy = Math.sin(camPitch), fz = -Math.cos(camYaw) * cp;
@@ -615,7 +614,7 @@ export class Player {
       }
       cam.position.copy(_tpPivot).addScaledVector(_tpBack, dist);
     }
-    const rollTarget = this.sliding ? -0.06 : (ws.sprintT * Math.sin(ws.bobPhase) * 0.01);
+    const rollTarget = lerp(ws.sprintT*Math.sin(ws.bobPhase)*.01,-.06,this.slideBlend||0);
     cam.rotation.z += (rollTarget - cam.rotation.z) * (1 - Math.exp(-9 * dt));
     // 第三人称开镜不放大主镜头 FOV（否则视野会被镜倍率拉近）；仅第一人称沿用镜倍率。
     const tp = this.thirdPerson && !this.mounted;

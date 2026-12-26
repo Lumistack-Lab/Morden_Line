@@ -59,6 +59,7 @@ class RangeTarget {
     this.mesh = this.build();
     this.sync();
     this.game.scene.add(this.mesh);
+    (this.game.world.rangePlates??=new Set()).add(this);
   }
 
   build() {
@@ -148,7 +149,21 @@ class RangeTarget {
     return knocked;
   }
 
-  dispose() { this.game.scene.remove(this.mesh); }
+  block(p,v,r,h) {
+    const x=p.x-this.pos.x,z=p.z-this.pos.z;
+    if(Math.abs(x)>r+PLATE_R || Math.abs(z)>r+1.14 || p.y+h<this.baseY)return;
+    const up=this.baseY+HINGE_Y,angle=this.pivot.rotation.x;
+    if(p.y>up+1.05*Math.cos(angle)+.035)return;
+    const plate=p.y+h>up-.05,half=plate?PLATE_R:.08;
+    const depth=plate?1.05*Math.max(0,Math.sin(angle)):0;
+    const u=x-THREE.MathUtils.clamp(x,-half,half),d=z-THREE.MathUtils.clamp(z,-.055,depth+.035);
+    const len=Math.hypot(u,d);if(len>=r)return;
+    const nx=len?u/len:0,nz=len?d/len:(z>depth/2?1:-1);
+    if(len){p.x+=nx*(r-len);p.z+=nz*(r-len);}
+    else p.z=this.pos.z+(nz>0?depth+.035+r:-.055-r);
+    const inward=Math.min(0,nx*v.x+nz*v.z);v.x-=inward*nx;v.z-=inward*nz;
+  }
+  dispose() { this.game.world.rangePlates?.delete(this);this.game.scene.remove(this.mesh); }
 }
 
 export class TrainingRange {

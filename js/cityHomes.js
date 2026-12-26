@@ -1,7 +1,6 @@
 import {apartments,bays} from './cityFlats.js';
 import {skyLift} from './skyLift.js';
 import {lift,room} from './mapKit.js';
-import {sign} from './districts.js';
 const trim={collide:false};
 const walls=['cityPearl','citySlate','cityChampagne','citySlate','cityPearl'];
 const plans=['双钥匙公寓','转角住宅','联合办公','公寓酒店','空中会所'];
@@ -187,9 +186,10 @@ export function buildHome(w,b,crown){
     landings[level]={...landings[level],s:0};
   }
   const bands={};if(belt)for(let f=0;f<floors;f+=6)bands[f]='citySlate';
-  const windowWidth=[2.4,1.7,2.65,1.52,2.25][style];
+  const windowWidth=belt?1.85:[2.4,1.7,2.65,1.52,2.25][style];
   const face=[-width*.27,width*.27],ends=[-depth*.29,depth*.29];
-  const windows={n:face,s:face,w:east?ends:[ends[1]],e:east?[ends[1]]:ends};
+  const windows=belt?{n:[-width*.28,-width*.125,width*.125,width*.28],s:[-width*.28,-width*.125,width*.125,width*.28],
+    w:[depth*.26],e:[-depth*.17,depth*.27]}:{n:face,s:face,w:east?ends:[ends[1]],e:east?[ends[1]]:ends};
   w.tower(x,z,width,depth,floors,wall,{eastCore:east,landings,roofStairs:true,windows,windowWidth,
     windowTop:2.69,bands,roofMat:'citySlate',unitCore:!belt,liftOffsets:b.liftXs.map(v=>v-x),
     floorMat:'cityTile',lightColor:0xffdeb1,
@@ -198,7 +198,9 @@ export function buildHome(w,b,crown){
   if(belt){
     room(w,x,t.z1,'n',2.12,1.08);
     w.box(x,0,z,width-.36,.034,depth-.36,'cityTile');
+    w.furnishing=true;
     for(let f=0;f<floors;f++)furnish(w,t,f,(style+Math.floor(f/6))%5);
+    w.furnishing=false;
   }else{
     room(w,x,t.z0,'s',1.45,1.08);
     for(const u of t.liftXs)skyLift(w,t,levels,u);
@@ -208,13 +210,25 @@ export function buildHome(w,b,crown){
     for(const f of galleryFloors)gallery(w,t,f);
     for(const terrace of terraces)skyGarden(w,t,terrace);
     facade(w,t);
+    // Enamel returns, service ribs and stepped light channels at parapet level.
+    // Keep the four corners clear of all door/bridge/zip anchors.
+    const skin={collide:false,cinema:true};
+    for(const s of [-1,1])for(const k of [-1,1]){
+      const u=x+s*(width/2+.195),v=z+k*(depth/2-.67);
+      w.box(u,.11,v,.12,t.H-.18,1.38,belt?'cityChampagne':'citySlate',trim);
+      const ink=['cityRose','cityAzure','cityJade','cityWarm','cityAzure'][(t.id+(s>0?1:0))%5];
+      for(const offset of [-.48,.48])w.box(u+s*.079,.26,v+offset,.05,t.H-.64,.09,'cityFrame',skin);
+      for(let f=0;f<floors;f++){
+        const y=f*t.fh;
+        for(let n=0;n<3;n++)w.box(u+s*.09,y+.3+n*.14,v,.11,.053,.81,'cityAlloy',skin);
+        if((f+t.id)%5!==1)w.box(u+s*.135,y+.87,v,.058,2.27,.097,ink,skin);
+        if(f%4===0)w.box(u+s*.17,y+.8,v,.06,.137,1.19,ink,skin);
+      }
+    }
   }
   const side=belt?'e':'n',axis=belt?z-6.33:x+(east?-1:1)*(width/2-1.44);
   crown(w,t,side,axis);
   const base=0;
   lift(w,belt?t.x1+.2:axis,belt?axis:t.z0-.2,side,t.H+.3,base);
-  {
-    const titles=['云庭公寓','澜岸住宅','星港公寓','回声庭院','天际住宅'];
-    sign(w,x,2.81,belt?t.z1+.26:t.z0-.26,4.18,.61,belt?'新幢 / '+(id+1):titles[style]+' '+(id+1),'#bcd8d8',belt?0:Math.PI);
-  }
+
 }

@@ -1,4 +1,10 @@
-# Morden Line · Modern Frontline 2.4.0
+# Morden Line · Modern Frontline 2.4.1
+
+**2.4.1 · Old Lanes and sky courts**
+
+- Map-specific weather returns. Old Lanes uses the 1.8.2 streets, Newtown has four blocks across and three 52 m sky courts connect the modern districts to elevated routes. Regular city spawns are on rooftops or streets.
+- One-minute pings, persistent pins, private team pings and combat hotspots on a north-up minimap and the compass.
+- Try the current build at the range from Gunsmith or share one weapon code. Categorised settings include animated spread previews, T and circle reticles and custom outlines.
 
 **2.4.0 · Neon districts and multiplayer**
 

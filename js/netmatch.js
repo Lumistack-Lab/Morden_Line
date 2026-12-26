@@ -1,4 +1,5 @@
 import {teamKey,chosen} from './squads.js';
+import { canTeamPing } from './radarTeams.js';
 import {reset as repairWorld} from './panels.js';
 import {outfitKey} from './operators.js';
 import {cabinState,observeCabin} from './skyLift.js';
@@ -201,7 +202,12 @@ export class NetMatch extends MPMatch {
     this.game.audio.shot(m.sn || 'm4', p, !!m.sup,m.weapon);
     if (!m.sup && !m.hide) this.game.effects.flashLight(p, 0xffb060, 3, 0.05, 8);
     if (m.sup && np.team===this.game.player.team && np.pos.distanceTo(this.game.player.pos)<18)this.game.audio.click(460,.04,.04,p);
-    if(this.net.isHost && np!==this.game.player)this.game.makeNoise(np.pos, Number.isFinite(m.noise)?Math.max(3,Math.min(100,m.noise)):(m.sup?12:70),np.team);
+    if (np !== this.game.player) {
+      const noise = Number.isFinite(m.noise) ? clamp(m.noise,3,100) : (m.sup ? 12 : 70);
+      if (!m.sup && np.hasState !== false) this.game.fireRadar?.add(np.pos, this.game.time, noise);
+      // The host also feeds bot hearing. Don't count this same shot twice.
+      if (this.net.isHost) this.game.makeNoise(np.pos, noise, np.team, false, false);
+    }
     if (m.tr) this.game.effects.tracer(p.clone().addScaledVector(d, 0.5), p.clone().addScaledVector(d, m.tr), m.tracer?[4.7,.64,.22]:[1.4,1,.55]);
   }
   // 各端直升机轨迹独立，用呼叫者和序号定位；旧包才使用同队顺序。
@@ -210,7 +216,10 @@ export class NetMatch extends MPMatch {
   }
   on_nade(m) {
     const owner = this.who({ c: m.s===this.hostCid && this.botCfg.some(b=>b.c===m.b) ? m.b : m.s });
-    if(m.ty==='rocket' && owner)owner.revealT=1.5;
+    if (m.ty === 'rocket' && owner) {
+      owner.revealT = 1.5;
+      if (owner.hasState !== false) this.game.fireRadar?.add(owner.pos, this.game.time, 70);
+    }
     const mark = validMark(m.mark) ? V3(m.mark) : null;
     const proj = new Projectile(this.game, m.ty, V3(m.p), V3(m.v), owner, m.f,
       { netVis:true, launcher:m.launcher, kit:m.kit, mark });
@@ -244,13 +253,16 @@ export class NetMatch extends MPMatch {
     }
     if (tk) ws.breakTank(tk, { netVis: true });
   }
-  // 标点：全房间可见
+  // Never trust a client-supplied team or owner ID, even on older relays.
   on_ping(m) {
-    const who=this.roster.find(r=>r.c===m.s);
-    if(!who||!Array.isArray(m.p)||m.p.length!==3||!m.p.every(Number.isFinite))return;
-    const bot=m.s===this.hostCid&&this.botCfg.find(b=>b.c===m.botCid);
-    const owner=bot||who;
-    this.game.addPing(V3(m.p),m.k==='pin'?owner.n:String(m.n||'').slice(0,32),owner.t,false,m.k||'mark','c'+owner.c);
+    const who = this.roster.find(r => r.c === m.s);
+    if (this.over || !who || !Array.isArray(m.p) || m.p.length !== 3 || !m.p.every(Number.isFinite)) return;
+    if (m.k === 'team' && (m.botCid != null || !canTeamPing(this, who.t) ||
+        who.t !== this.teamOf(this.myCid) || who.t !== this.game.player?.team)) return;
+    const bot = m.s === this.hostCid && this.botCfg.find(b => b.c === m.botCid);
+    const owner = bot || who;
+    const name = m.k === 'pin' || m.k === 'team' ? owner.n : String(m.n || '').slice(0,32);
+    this.game.addPing(V3(m.p), name, owner.t, false, m.k || 'mark', 'c' + owner.c);
   }
   on_drop(m) {
     if (m.s === this.myCid) return;
@@ -410,6 +422,7 @@ export class NetMatch extends MPMatch {
     if (p.distanceToSquared(s.pos)>9) return;
     const cid=m.s===this.hostCid && this.botCfg.some(b=>b.c===m.botCid)?m.botCid:m.s;
     const who=this.players.get(cid); if(who)who.revealT=1.5;
+    this.game.fireRadar?.add(p, this.game.time, 65);
     this.game.audio.shot(s.kind==='turret'?'rifle_heavy':'m4',p);
     this.game.effects.tracer(p,p.clone().addScaledVector(d,clamp(m.tr,0,stationRange(s.kind))),[1.4,1,0.45]);
     this.game.effects.flashLight(p,0xffb060,3,0.06,8);
@@ -445,9 +458,10 @@ export class NetMatch extends MPMatch {
     this.net.bc({ e: 'tank', i, p: [rp(tk.x), Math.round(tk.h), rp(tk.z)] });
   }
   netPing(pos, kind = 'mark', name = '') {
-    if (!this.net || this.net.state !== 'on') return;
+    if (this.over || !this.net || this.net.state !== 'on') return;
     const pl = this.game.player;
-    this.net.bc({ e: 'ping', p: [rp(pos.x), rp(pos.y), rp(pos.z)], n: name || (pl ? pl.name : ''), t: pl ? pl.team : '', k: kind, b: this.game.pingOwner() });
+    if (kind === 'team' && (!canTeamPing(this, pl?.team) || pl.team !== this.teamOf(this.myCid))) return;
+    this.net.bc({ e: 'ping', p: [rp(pos.x), rp(pos.y), rp(pos.z)], n: name || pl?.name || '', k: kind });
   }
   netDrop(weaponId, att, pos, mag, reserve) {
     this.net.bc({ e: 'drop', w: weaponId, att: att || {}, p: [rp(pos.x), rp(pos.y), rp(pos.z)], mag, res: reserve });

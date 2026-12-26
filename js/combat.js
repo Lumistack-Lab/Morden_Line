@@ -129,7 +129,7 @@ export function fireHitscan(game, shooter, o, d, stats, weaponName, opts = {}) {
     r.killed = killed; r.dmg = dmg;
   } else if (r.world) {
     const box = r.world.box;
-    game.effects.impact(r.point, r.world.normal, box.mat || 'concrete');
+    game.effects.impact(r.point, r.world.normal, box.mat || 'concrete',!box.panel);
     // 打在车辆/油桶上：累积结构损伤，打爆后由 game.onPropBreak 引发爆炸
     if(box.panel)game.world.alterPanel(box.panel,damageAt(stats,r.t)*(stats.breach||1));
     if (box.hitProp) {

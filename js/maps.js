@@ -546,10 +546,3 @@ export const MAPS = {
     },
   },
 };
-// Keep weather, surface, fog depth and the campaign stealth flag independent.
-for(const map of Object.values(MAPS)){
-  const e=map.env,city=map.id==='neon',stealth=map.night===true;
-  Object.assign(e,{sky:'night',skyTop:0x020718,skyHorizon:0x152945,cityGlow:0x18385e,
-    sunColor:0x9dbaff,sun:stealth?.55:1.15,hemi:stealth?.26:1.02,sky2:0x7293c9,ground:0x283759,
-    fog:0x101f39,exposure:city?1.05:1.1,envIntensity:stealth?.22:.53});
-}

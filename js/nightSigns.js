@@ -3,6 +3,7 @@ import * as T from 'three';
 // One atlas and one cutout draw for the whole neighbourhood, not one light per glyph.
 const names=['蓝 岸','深 潮','东 港','夜 线','光 井','新 幢','北 辰','云 庭','夜 航','星 台','潮 汐','老 巷'];
 export function neonLetters(w){
+  if(w.def.id!=='neon')return;
   const cv=document.createElement('canvas');cv.width=1024;cv.height=1024;
   const c=cv.getContext('2d'),inks=['#3bffff','#ff5aa7','#9b9bff','#4cffca'];
   c.textAlign='center';c.textBaseline='middle';c.font='bold 59px "Microsoft YaHei",sans-serif';
@@ -21,19 +22,23 @@ export function neonLetters(w){
     }
     idx.push(n,n+1,n+2,n,n+2,n+3);
   }
-  let i=0;
+  const mounts=w.signMounts=[];
   for(const t of w.towers||[]){
-    const k=i++,h=t.fh||3.4;
+    if(t.district==='old')continue;
     for(const s of [-1,1]){
-      const z=s>0?t.z1:t.z0;
-      if(!Number.isFinite(z))continue;
-      board(t.x,h-.16,z+s*.64,3.28,s>0?0:Math.PI,k%12);
-      if(t.floors>8)board(t.x+s*t.width*.26,t.H+.48,z+s*.63,4.65,s>0?0:Math.PI,(k+5)%12);
+      const edge=s>0?t.z1:t.z0,side=s>0?'s':'n';
+      // Use the solid central spandrel, never a lift bay or free air above the roof.
+      for(const start of [0,Math.floor(t.floors*.72)]){
+        let floor=start;
+        while(floor<t.floors-1 && (t.landings[floor]?.[side]!=null||t.landings[floor+1]?.[side]!=null||
+              t.galleryFloors.includes(floor+1)||t.terraces.some(p=>p.level===floor+1)))floor++;
+        if(floor>=t.floors-1||mounts.at(-1)?.t===t&&mounts.at(-1).side===side&&mounts.at(-1).floor===floor)continue;
+        const len=t.district==='newtown'?2.64:3.05,h=len*.26,x=t.x,y=(floor+1)*t.fh-.035,z=edge+s*.53;
+        w.box(x,y-h*.5-.035,edge+s*.34,len+.1,h+.07,.35,'cityBlack',{collide:false});
+        board(x,y,z,len,s>0?0:Math.PI,(t.id+(s>0?3:0)+(start?5:0))%12);
+        mounts.push({t,side,floor,x,y,z,len,h});
+      }
     }
-  }
-  if(w.def.id!=='neon')for(let j=0;j<16;j++){
-    const a=j*Math.PI/8,d=(w.def.size/2+1)/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)));
-    board(d*Math.sin(a),4+(j%3)*1.6,d*Math.cos(a),5.6,a+Math.PI,j%12);
   }
   if(!pos.length)return;
   const g=new T.BufferGeometry();g.setIndex(idx);g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));

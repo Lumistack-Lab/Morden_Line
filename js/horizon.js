@@ -67,16 +67,21 @@ function paintSkyline(id,seed,width,q) {
 
 export function setHorizon(w) {
   const id=w.def.id, half=w.half, q=qualityOf(w.game.settings.quality),rng=mulberry32(w.def.seed+402);
-  if(id==='neon')return; // full 3D streets and roofs instead of the flat ring
-  const radius=half*Math.SQRT2+75, height=radius*Math.PI/2;
+  if(id==='neon'&&!w.regions?.includes('old'))return;
+  const radius=(id==='neon'?80:half)*Math.SQRT2+75, height=radius*Math.PI/2;
   const map=paintSkyline(id,w.def.seed,Math.min(w.game.renderer.capabilities.maxTextureSize,q.skyWidth),q);
   const backdrop=new THREE.MeshBasicMaterial({map,side:THREE.BackSide,alphaTest:.32,fog:id==='frost',depthWrite:true,color:id==='neon'?0xc1cae0:0xf0f0f0});
   const ring=w.mesh(new THREE.CylinderGeometry(radius,radius,height,128,1,true),backdrop,0,height*.31,0,{cast:false});
+  if(id==='neon'){
+    ring.position.x=-220;
+    if(w.regions.length>1)ring.geometry.setDrawRange(ring.geometry.index.count/2,ring.geometry.index.count/2);
+  }
   ring.receiveShadow=false;ring.userData.keep=true;ring.renderOrder=1;
   w.skyRing=ring;w.skyTier=q.id;
   w.ownedArt.push(backdrop,{dispose:()=>backdrop.map.dispose()});
   updateSkyline(w,q);
   // 对齐世界边界的四个局部坐标系；外围道具不进入战场、AI 导航与射线碰撞列表。
+  if(id==='neon')return; // keep the painted night skyline behind the 3D perimeter
   for(let i=0;i<4;i++) {
     const along=i%2, sign=i<2?1:-1;
     function block(t,d,y,length,thick,rise,m,solid=false) {

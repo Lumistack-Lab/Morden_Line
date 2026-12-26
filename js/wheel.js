@@ -1,10 +1,22 @@
+import { canTeamPing } from './radarTeams.js';
 // Pointer lock 仍归画布；鼠标偏移选择扇区，不转动镜头。
 export const PINGS = [
   ['pin','常驻','⚑','#51ffdc'],
   ['mark','一般','◎','#8fe3ff'], ['enemy','敌人','✕','#ff5341'], ['loot','物品','▣','#ffcf40'],
-  ['attack','进攻','▲','#ff8635'], ['guard','退守','◆','#ab9cff']
+  ['attack','进攻','▲','#ff8635'], ['guard','退守','◆','#ab9cff'],
+  ['team','团队','◈','#73f794']
 ];
 export const pingInfo = id => PINGS.find(p => p[0] === id) || PINGS[1];
+const publicPings = PINGS.filter(([kind]) => kind !== 'team');
+export const pingOptions = game => canTeamPing(game.mode, game.player?.team) ? PINGS : publicPings;
+export const pingDuration = kind => kind === 'pin' ? Infinity : 60;
+export function visiblePings(game) {
+  const list = game.pings || [];
+  if (!list.some(p => p.kind === 'team')) return list;
+  const team = game.player?.team;
+  const enabled = canTeamPing(game.mode, team) && game.playMode !== 'spectator';
+  return list.filter(p => p.kind !== 'team' || (enabled && p.team === team));
+}
 export class Wheel {
   constructor(game) {
     this.game = game;
@@ -37,7 +49,7 @@ export class Wheel {
         if (!g.down('ping')) { this.hold = null; g.pingAt(); return; }
         this.hold += dt;
         if (this.hold < 0.24) return;
-        this.open('ping', PINGS, '选择标记');
+        this.open('ping', pingOptions(g), '选择标记');
       }
     }
     this.x += inp.mdx; this.y += inp.mdy;
@@ -58,7 +70,8 @@ export class Wheel {
 // Permanent markers are keyed independently of transient caps.
 export function insertPing(list,p){
   if(p.kind==='pin')return [...list.filter(a=>a.kind!=='pin'||a.by!==p.by),p];
-  const timed=list.filter(a=>a.kind!=='pin');
+  // A private ping must not displace a public one only on allied clients.
+  const timed=list.filter(a=>a.kind!=='pin' && (a.kind==='team')===(p.kind==='team'));
   const mine=timed.filter(a=>a.by===p.by);
   if(p.by&&mine.length>=3)list=list.filter(a=>a!==mine[0]);
   else if(timed.length>=8)list=list.filter(a=>a!==timed[0]);

@@ -1,13 +1,13 @@
 import * as T from 'three';
-const mat4=new T.Matrix4(),empty=new T.Matrix4().makeScale(0,0,0);
+const mat4=new T.Matrix4(),empty=new T.Matrix4().makeTranslation(0,-8192,0);
 function draw(p){
   const {x,y,z,sx,sy,sz,mesh,index}=p;
   if(index<0)return;
-  if(p.broken)mesh.setMatrixAt(index,empty);
+  if(p.broken||p.slide>=1)mesh.setMatrixAt(index,empty);
   else {
     // Slide the leaf into the jamb; the resting edge stays inside the wall.
     const u=p.slide||0;
-    mat4.makeScale(sx*(1-u),sy,sz).setPosition(x-u*sx/2,y,z);
+    mat4.makeScale(Math.max(.001,sx*(1-u)),sy,sz).setPosition(x-u*sx/2,y,z);
     mesh.setMatrixAt(index,mat4);
   }
   mesh.instanceMatrix.needsUpdate=true;
@@ -28,14 +28,23 @@ export function makePanels(w){
   }
   i=0;
   for(const a of w.windows){
-    if(i++%4||!a.width)continue;
+    if(a.legacy||!a.width)continue;
+    const belt=w.districtAt?.(a.x,a.z)==='newtown';
+    if(i++%(belt?2:4))continue;
     const len=a.width-.03;
     a.pane=panel('窗玻璃',a.x,(a.y0+a.y1)/2,a.z,a.nx?.032:len,a.y1-a.y0,a.nz?.032:len,12);
+  }
+  for(const [x,y,z,sx,sy,sz]of w.plazaGlass||[]){
+    const length=Math.max(sx,sz),n=Math.ceil(length/2.2),step=length/n;
+    for(let j=0;j<n;j++){
+      const d=(j+.5)*step-length/2;
+      panel('窗玻璃',x+(sx>sz?d:0),y,z+(sz>sx?d:0),sx>sz?step:sx,sy,sz>sx?step:sz,18);
+    }
   }
   for(const [name,list]of sets){
     const glass=name.includes('玻璃');
     const m=w.surfaceMat(glass?'cityGlass':name==='木门'?'cityOak':'cityAlloy').clone();
-    if(glass){m.side=T.DoubleSide;m.opacity=name==='玻璃门'?.54:.29;m.transparent=true;m.depthWrite=false;m.color.setHex(0x51d0ef);}
+    if(glass){m.side=T.FrontSide;m.opacity=name==='玻璃门'?.54:.29;m.transparent=true;m.depthWrite=false;m.color.setHex(0x51d0ef);}
     const mesh=new T.InstancedMesh(new T.BoxGeometry(),m,list.length);
     mesh.userData.keep=true;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     const groups=new Map();
@@ -43,7 +52,8 @@ export function makePanels(w){
       Object.assign(p,{index,mesh});draw(p);
       const key=[Math.floor(p.x/20),Math.floor(p.y/12),Math.floor(p.z/20)].join(',');
       if(!groups.has(key))groups.set(key,{bounds:new T.Box3(),items:[],base:0});
-      const group=groups.get(key);group.items.push(p);group.bounds.expandByPoint(p);
+      const group=groups.get(key);group.items.push(p);const x=p.sx*.5,y=p.sy*.5,z=p.sz*.5;
+      group.bounds.expandByPoint({x:p.x-x,y:p.y-y,z:p.z-z}).expandByPoint({x:p.x+x,y:p.y+y,z:p.z+z});
     });
     w.panelBatches.push({mesh,groups:[...groups.values()],door:list[0].door});
     w.root.add(mesh);w.ownedArt.push(mesh,m);
@@ -104,7 +114,7 @@ export function sealWindows(w){
   if(w.def.id!=='neon'||!w.windows.length)return;
   w._boxIndexOn=true;w._buildBoxIndex();const blocked=[];
   w.windows=w.windows.filter(a=>{
-    if(!a.width)return true;
+    if(!a.width||a.legacy)return true;
     for(const d of [.52,1.25]){
       const x=a.x-d*a.nx,z=a.z-d*a.nz;
       if(w.solidAt(x,a.y0+.32,z,.34)||w.solidAt(x,a.y0-.37,z,.33)){blocked.push(a);return false;}
@@ -112,6 +122,7 @@ export function sealWindows(w){
     return true;
   });
   w._boxIndexOn=false;
-  for(const a of blocked)w.box(a.x,a.y0,a.z,a.nx?.17:a.width,a.y1-a.y0,a.nz?.17:a.width,'cityPlaster');
+  for(const a of blocked)w.box(a.x,a.y0,a.z,a.nx?.35:a.width,a.y1-a.y0,a.nz?.35:a.width,'cityPlaster',
+    {facade:a.axis?{axis:a.axis,color:w.surfaceMat(a.coat).color}:null});
   w.sealedWindows=blocked.length;
 }

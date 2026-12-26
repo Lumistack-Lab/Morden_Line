@@ -6,7 +6,7 @@ import { Player } from './player.js';
 import { Stations } from './stations.js';
 import { Bot } from './ai.js';
 import { MAPS } from './maps.js';
-import { KILLSTREAKS, BOT_NAMES, WEAPONS, ATTACHMENTS, attachmentAllowed, computeStats } from './data.js';
+import { KILLSTREAKS, BOT_NAMES, WEAPONS, ATTACHMENTS, attachmentAllowed, normalizeKit } from './data.js';
 import { fireHitscan, Projectile } from './combat.js';
 import { Comet } from './comet.js';
 import { Phosphorus, dropPoint, zoneRadius } from './supportZones.js';
@@ -22,21 +22,36 @@ const isHumanE = e => !!(e && (e.isPlayer || (e.cid != null && e.hitBot == null)
 const supportCost = (def, hardline=false) => Math.max(100, def.kills*100 - (hardline && def.id!=='comet' ? 100 : 0));
 const hueOf = s => { let h = 0; const t = String(s); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 360; return h; };
 
-const BOT_WEAPONS = [
-  'm4', 'm4', 'ak', 'ak', 'scar', 'qbz95', 'qbz191', 'qbz03', 'g36c', 'aug',
-  'mp5', 'mp5', 'vector', 'p90', 'mp7', 'qcw05',
-  'pkm', 'qbb95', 'm249', 'm870', 'sks', 'qbu88', 'svd', 'l115',
-];
-
-function randomAtt(wid) {
-  const att = {};
-  const slots = WEAPONS[wid].slots.slice().sort(() => Math.random() - 0.5).slice(0, 3);
-  for (const s of slots) {
-    const opts = ATTACHMENTS[s].filter(a => attachmentAllowed(wid, s, a));
-    if (opts.length && Math.random() < 0.7) att[s] = pick(opts).id;
+// Draw roles without replacement, then rotate every available model in that class.
+const classes=['ar','smg','battle','marksman','shotgun','sniper','lmg','pistol'];
+const arsenals=classes.map(type=>Object.keys(WEAPONS).filter(id=>WEAPONS[id].type===type));
+const weights={
+  yard:   [5,5,2,1,2,1,2,2],
+  neon:   [5,3,2,2,1,4,2,1],
+  open:   [5,2,3,3,1,3,2,1],
+  mixed:  [6,4,2,2,2,1,2,1],
+};
+const kits={
+  range:{optic:'sniper',barrel:'long',under:'bipod',muzzle:'brake',stock:'heavy'},
+  patrol:{optic:'acog',under:'vgrip',muzzle:'comp',mag:'ext',rear:'rubber'},
+  rush:{optic:'reddot',barrel:'short',rear:'stip',stock:'tac',laser:'tac'},
+  quiet:{optic:'reddot',muzzle:'suppressor',laser:'mw1',mag:'fast',under:'agrip'},
+};
+function botKit(id){
+  const type=WEAPONS[id].type;
+  const preset=type==='sniper'?kits.range:type==='marksman'||type==='battle'||type==='lmg'?kits.patrol:
+    type==='pistol'?kits.quiet:type==='shotgun'?kits.rush:pick([kits.patrol,kits.rush,kits.quiet]);
+  const att=normalizeKit(id,preset);
+  for(const s of WEAPONS[id].slots){
+    if(Object.keys(att).length>=4)break;
+    if(!att[s]&&s!=='kit'&&(s!=='ammo'||Object.keys(att).length<3)){
+      const part=ATTACHMENTS[s].find(a=>attachmentAllowed(id,s,a,att));
+      if(part)att[s]=part.id;
+    }
   }
   return att;
 }
+function draw(bag){return bag.splice(Math.floor(Math.random()*bag.length),1)[0];}
 
 export class MPMatch {
   constructor(game, cfg) {
@@ -104,15 +119,22 @@ export class MPMatch {
     const easy=this.cfg.filming && team!==this.game.player?.team;
     return {difficulty:Math.max(0,this.botDiff(level)-(easy?2:0)),hp:easy?90:100};
   }
+  botLoadout(previousWeapon) {
+    let weaponId=previousWeapon;
+    if(!Object.hasOwn(WEAPONS,weaponId)||WEAPONS[weaponId].type==='launcher'){
+      const map=this.cfg.map;
+      const mix=weights[map]||(['frost','airfield'].includes(map)?weights.open:weights.mixed);
+      if(!this.roleBag?.length)this.roleBag=mix.flatMap((n,i)=>arsenals[i].length?Array(n).fill(i):[]);
+      const i=draw(this.roleBag),bags=this.gunBags??=[];
+      if(!bags[i]?.length)bags[i]=arsenals[i].slice();
+      weaponId=draw(bags[i]);
+    }
+    return {weaponId,att:botKit(weaponId)};
+  }
   addBot(team, name, style, diff, previousWeapon) {
-    const game = this.game;
-    const close = ['smg','ar','assault','rifle'], far = ['sniper','marksman','battle'];
-    const preferred = {dune:close,frost:far,neon:close,yard:['shotgun','pistol','smg'],airfield:far}[this.cfg.map] || close;
-    const all = Object.keys(WEAPONS).filter(id=>WEAPONS[id].type!=='launcher');
-    const pool = all.filter(id=>preferred.includes(WEAPONS[id].type));
-    const wid = Object.hasOwn(WEAPONS,previousWeapon) ? previousWeapon : pick(pool.length && Math.random()<0.83 ? pool : BOT_WEAPONS);
-    const sp = this.spawnPoint(team);
-    const bot = new Bot(game, { team, name, style: 'enemy', weaponId: wid, att: randomAtt(wid), ...this.botProfile(team,diff), pos: sp.pos, yaw: sp.yaw, role: 'mp', tag: team === game.player?.team && !this.ffa, tagColor: '#6cf', camo: 'none' });
+    const game=this.game,loadout=this.botLoadout(previousWeapon);
+    const sp=this.spawnPoint(team,WEAPONS[loadout.weaponId].type==='sniper');
+    const bot = new Bot(game, { team, name, style: 'enemy', ...loadout, ...this.botProfile(team,diff), pos: sp.pos, yaw: sp.yaw, role: 'mp', tag: team === game.player?.team && !this.ffa, tagColor: '#6cf', camo: 'none' });
     game.addBot(bot);
     return bot;
   }
@@ -136,7 +158,8 @@ export class MPMatch {
     if (rd) {
       if(!g.pinDeploy) g.redeployAt = null;
       const w = g.world;
-      if (w && !w.solidAt(rd.x, rd.y + 0.9, rd.z, 0.35) && g.validDeploy?.(rd,team)!==false) {
+      const indoor=w?.cityStarts&&(rd.layer==='inside'||w.insideBuilding?.(rd));
+      if (w && !indoor && !w.solidAt(rd.x, rd.y + 0.9, rd.z, 0.35) && g.validDeploy?.(rd,team)!==false) {
         return { pos: new THREE.Vector3(rd.x, rd.y, rd.z), yaw: g.player ? g.player.yaw : 0 };
       }
     }
@@ -169,29 +192,51 @@ export class MPMatch {
     this.remainingSectors.splice(this.remainingSectors.indexOf(sector),1);
     return {pos:p.clone(),yaw:Math.atan2(p.x,p.z)};
   }
-  spawnPoint(team) {
-    const w = this.game.world;
-    if(w.cityStarts){
-      const n=this.citySpawnIndex??0;this.citySpawnIndex=n+1;
-      const requested=n%9===3?'old':n%9===6||n%9===8?'newtown':'core';
-      const sector=w.cityStarts[requested].length?requested:w.regions[n%w.regions.length];
-      const actors=this.game.entities.filter(e=>e.alive&&e.pos);
-      // Pick a neighbouring block, away from direct fire, rather than putting
-      // successive waves on opposite corners of the 760 m wide city.
-      const center=actors.find(e=>e.isPlayer)?.pos||this.cityFocus;
-      let best,score=Infinity;
-      for(let i=0;i<32;i++){
-        const p=pick(w.cityStarts[sector]);if(!p)break;
-        const risk=actors.some(e=>p.distanceToSquared(e.pos)<(e.team===team?5:196));
-        if(risk)continue;
-        const cost=(center?Math.abs(p.distanceTo(center)-41):0)+Math.random()*28;
-        if(cost<score){best=p;score=cost;}
+  citySpawn(team,preferRoof) {
+    const {world:w,entities}=this.game;
+    const actors=entities.filter(e=>e.alive&&e.pos);
+    // Bias most waves toward a nearby fight, but allow new fronts in other districts.
+    // A deserted match has no front: never anchor every future spawn to
+    // the first roof. Occasionally seed another district once a fight exists.
+    const focus=!actors.length?null:Math.random()<.3?pick(actors).pos:
+      actors.find(e=>e.isPlayer)?.pos||this.cityFocus;
+    const roofs=w.cityStarts,streets=w.streetStarts;
+    const roofFirst=preferRoof||Math.random()<.60;
+    let best,score=Infinity;
+    for(const pool of roofFirst?[roofs,streets]:[streets,roofs]){
+      const groups=Object.values(pool||{}).filter(list=>list.length);
+      if(!groups.length)continue;
+      const first=Math.floor(Math.random()*groups.length);
+      for(let i=0;i<groups.length;i++){
+        const list=groups[(first+i)%groups.length];
+        const count=Math.min(list.length,Math.ceil(36/groups.length));
+        const offset=Math.random()*list.length;
+        for(let j=0;j<count;j++){
+          const p=list[Math.floor(offset+j*list.length/count)%list.length];
+          let risk=0;
+          for(const e of actors){
+            const d=p.distanceToSquared(e.pos);
+            if(d<2.25)risk+=100;
+            else if(d<(e.team===team?5:196))risk+=1+(196-d)/196;
+          }
+          const cost=risk*2000+(focus?Math.abs(p.distanceTo(focus)-38):0)+Math.random()*32;
+          if(cost<score){score=cost;best=p;}
+        }
       }
-      if(best){
-        if(!this.cityFocus)this.cityFocus=best.clone();
-        return {pos:best.clone(),yaw:Math.atan2(best.x-(center?.x??200),best.z-(center?.z??0))};
-      }
+      if(score<2000)break;
     }
+    // Never fall through to randomWalkable: that grid also includes apartments.
+    if(!best){
+      const fixed=[...w.spawns.A,...w.spawns.B].filter(p=>!w.insideBuilding?.(p)&&!w.solidAt?.(p.x,p.y+.9,p.z,.35));
+      if(!fixed.length)throw new Error('City has no outdoor starts');
+      best=pick(fixed);
+    }
+    if(!actors.length||!this.cityFocus)this.cityFocus=best.clone();
+    return {pos:best.clone(),yaw:focus?Math.atan2(best.x-focus.x,best.z-focus.z):rand(-Math.PI,Math.PI)};
+  }
+  spawnPoint(team,preferRoof=false) {
+    const w = this.game.world;
+    if(w.cityStarts)return this.citySpawn(team,preferRoof);
     if(w.spawnSectors?.length)return this.yardSpawn(team,w.spawnSectors);
     const fixed = this.ffa ? [...w.spawns.A, ...w.spawns.B]
       : team === 'A' ? w.spawns.A : team === 'B' ? w.spawns.B : [...w.spawns.A, ...w.spawns.B];
@@ -532,7 +577,7 @@ export class MPMatch {
           game.lock();
         }
       } else if (r.t <= 0) {
-        const sp = this.spawnPoint(r.e.team);
+        const sp = this.spawnPoint(r.e.team,r.e.stats?.type==='sniper');
         r.e.respawn(sp.pos, sp.yaw);
         this.respawns.splice(i, 1);
       }

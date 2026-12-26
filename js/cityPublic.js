@@ -38,9 +38,10 @@ function square(w,{x,z,r,name},main){
     for(const i of [-1,1])for(const j of [-1,1])w.box(u+i*4,.125,z+22+j*1.82,.24,3.28,.24,'steel');
     w.box(u,3.405,z+22,9.62,.26,5.41,'citySlate');
     w.box(u,3.34,z+20.2,8.12,.057,.14,'cityWarm',trim);
-    w.box(u,.125,z+23.88,7.88,2.96,.09,'glass');
+    (w.plazaGlass??=[]).push([u,1.605,z+23.88,7.88,2.96,.09]);
     w.box(u,.125,z+22.84,5.6,.48,.78,'cityChampagne');
-    sign(w,u,2.46,z+23.78,4,.6,name,'#bce6db',Math.PI);
+    for(const s of [-1,1])w.box(u+s*1.6,2.58,z+24.07,.085,.84,.085,'cityFrame',trim);
+    sign(w,u,2.54,z+24.11,4,.6,name,'#bce6db',0);
   }
 }
 function playground(w,{x,z},mirror){
@@ -101,7 +102,7 @@ export function publicSpace(w){
   const core=w.regions.includes('core'),belt=w.regions.includes('newtown');
   w.plazas=core?[{name:'星环广场',x:170,z:0,r:28},{name:'栖霞庭',x:72,z:-96,r:12},{name:'南园',x:268,z:96,r:12}]:[];
   w.plazas.forEach((p,i)=>square(w,p,i===0));
-  w.playgrounds=belt?[{x:-134,z:-30},{x:-66,z:30}]:[];
+  w.playgrounds=belt?[{x:-79,z:-24},{x:-36,z:24}]:[];
   w.playgrounds.forEach((p,i)=>playground(w,p,i?1:-1));
   if(core){
     boulevard(w,true,170,-146,-28,[-115,-78,-44]);
@@ -110,17 +111,17 @@ export function publicSpace(w){
     boulevard(w,false,0,198,317,[214,250,286]);
   }
   if(belt){
-  // Smaller lanes taper into a shared pedestrian surface in the transition belt.
-  for(const z of [-45,-15,15,45])for(let x=-213;x<14;x+=6)w.box(x,.012,z,2.7,.012,.11,'whitePaint',trim);
-  for(const x of [-185,-151,-117,-83,-49,-15]){
-    for(let z=-76;z<76;z+=5)w.box(x,.006,z,.12,.013,2.44,'yellowPaint',trim);
-    for(const z of [-54,-22,7,36,67]){
-      w.box(x+3,0,z,1.08,.5,2.7,'citySlate');w.box(x+3,.5,z,1,.27,2.63,'grass',trim);
-      if(z===36||z===-54)w.tree(x+3,z,.81);
+    boulevard(w,false,0,-140,20,[-99,-56,-19]);
+    for(const z of [-39,40])for(let x=-137;x<16;x+=6)w.box(x,.012,z,2.7,.012,.11,'whitePaint',trim);
+    for(const x of [-99,-56,-19])for(const s of [-1,1]){
+      for(let j=10;j<78;j+=5)w.box(x,.006,s*j,.12,.013,2.44,'yellowPaint',trim);
+      for(const j of [36,67]){
+        w.box(x+3,0,s*j,1.08,.5,2.7,'citySlate');w.box(x+3,.5,s*j,1,.27,2.63,'grass',trim);
+        w.tree(x+3,s*j,.81);
+      }
     }
   }
-  }
-  for(const [x,z] of [[-212,15],[-118,15],[-52,-45],[78,2.62],[262,-2.9],[167.5,125]])if(w.districtAt(x,z))w.car(x,z,x>164&&x<175?0:Math.PI/2,0x465a71);
+  for(const [x,z] of [[-101,16],[-55,-38],[-16,45],[78,2.62],[262,-2.9],[167.5,125]])if(w.districtAt(x,z))w.car(x,z,x>164&&x<175?0:Math.PI/2,0x465a71);
 }
 
 // Extend each arm of the actual T boundary, not the old square horizon.
@@ -142,8 +143,9 @@ export function outskirts(w){
     }
   }
   const rects=w.regions.map(id=>w.def.layout.regions[id]);
-  for(const r of rects){band(r.x0,r.x1,-620,r.z0);band(r.x0,r.x1,r.z1,620);}
-  band(-620,rects[0].x0,-620,620);band(rects.at(-1).x1,620,-620,620);
+  for(const r of rects){if(r===w.def.layout.regions.old)continue;band(r.x0,r.x1,-620,r.z0);band(r.x0,r.x1,r.z1,620);}
+  if(!w.regions.includes('old'))band(-620,rects[0].x0,-620,620);
+  if(w.regions.at(-1)!=='old')band(rects.at(-1).x1,620,-620,620);
   // Mark dry parcels in the shared wetness image. Value 255 is outside the
   // procedural road's [37,186] range and explicitly skipped by the SSR pass.
   const tex=w.streetMap;if(!tex)return;

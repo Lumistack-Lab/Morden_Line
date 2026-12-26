@@ -95,20 +95,7 @@ function sight(a, w, info, p) {
   const {add, box, tube, dark, steel, furn} = p;
   const sy = info.sight.y, z = w.model.pistol ? -.031 : .07 - w.model.recv*.45;
   switch (a.shape) {
-    case 'closed':
-      for (const side of [-1,1]) add(box(.006,.036,.042),dark,.018*side,sy,z-.006);
-      add(box(.042,.007,.042),dark,0,sy+.021,z-.006);
-      break;
-    case 'open':
-      for (const side of [-1,1]) add(box(.01,.015,.031),steel,.021*side,sy-.011,z-.008,0,0,.31*side);
-      break;
-    case 'micro':
-      add(box(.048,.008,.028),dark,0,sy-.017,z);
-      break;
-    case 'wide': case 'prism':
-      if (a.shape === 'wide') add(box(.059,.009,.066),dark,0,sy+.03,z-.01);
-      else add(tube(.029,.028,.048,12,true),dark,0,sy,z-.04);
-      break;
+    // Complete low-power housings are built once at the actual rail mount.
     case 'side':
       add(box(.016,.071,.095),dark,-.033,sy-.048,z);
       add(box(.065,.012,.05),steel,-.014,sy-.022,z);

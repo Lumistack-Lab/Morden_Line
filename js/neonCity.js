@@ -36,18 +36,14 @@ export function expandNeon(w){
   w.districtAt=(x,z)=>districtAt(x,z,mask);
   w.def={...w.def,districtAt:w.districtAt,playableAt:(x,z)=>!!w.districtAt(x,z)};
   w.skySites=[];w.elevators=[];
-  w.districts=[{name:'老城巷',x:-300,z:0,color:'#ffbd8e'},{name:'新幢',x:-100,z:0,color:'#ffdd78'},
+  w.districts=[{name:'老城巷',x:-220,z:0,color:'#ffbd8e'},{name:'新幢',x:-60,z:0,color:'#ffdd78'},
     {name:'主城区',x:170,z:0,color:'#8df4ff'}].filter((_,i)=>mask&(1<<i));
-  if(mask&1)oldLanes(w,-300);
+  if(mask&1)oldLanes(w,-220);
   perimeter(w);publicSpace(w);
   const city=planCity(ids);
   w.landingCount=city.blocks.reduce((n,t)=>n+(t.district==='core'?2*(t.floors+1):0),0);
   for(const b of city.blocks)buildHome(w,b,crown);
   city.connect(w);outskirts(w);
-  for(const t of w.towers)if(t.district==='core'&&t.id%3===0){
-    const color=[0x81c1bd,0xc19862,0x7594b7,0x9aa4bd][t.id%4];
-    w.neon(t.x+t.width*.5-1.55,8.1,t.z1+.36,1.24,6.35,color,0);
-  }
   // Ground positions are fallback spawns only. Capture the upper concourse, not the road under it.
   const west=layout.regions[ids[0]],east=layout.regions[ids.at(-1)];
   const lane=x=>[-62,-42,-23,-9,4,22,39,58].map(z=>new Vector3(x,0,z));

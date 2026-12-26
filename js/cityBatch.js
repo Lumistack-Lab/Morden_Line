@@ -5,9 +5,9 @@ import * as T from 'three';
 // A matrix per box, not 36 copies of its position, normal and UV. The grid is
 // unbounded: numeric keys for the former four columns aliased distant streets.
 const transform=new T.Matrix4();
-export function cityBox(world,m,x,y,z,w,h,d,scale,worldUV,trim,angle=0,facade=null,inside=false){
+export function cityBox(world,m,x,y,z,w,h,d,scale,worldUV,trim,angle=0,facade=null,inside=false,cinema=false,finish=false){
   const pages=world.cityPages??=new Map();
-  const cell=(inside?'i':'')+Math.floor(x/16)+','+Math.floor(y/9)+','+Math.floor(z/16),key=cell+':'+m.id;
+  const cell=(cinema?'c':finish?'f':inside?'i':'')+Math.floor(x/16)+','+Math.floor(y/9)+','+Math.floor(z/16),key=cell+':'+m.id;
   let page=pages.get(key);
   if(!page){page={cell,m,solid:[],detail:[]};pages.set(key,page);}
   if(facade)(page.faces??=[]).push(page.solid.length/8,facade.axis,facade.color);
@@ -26,30 +26,61 @@ function cityUV(shader){
     ${uv}`);
 }
 function facadeFinish(shader){
-  // Signed 1 = X and 2 = Z. Only the outward face carries façade colour;
-  // inner walls, window reveals, stairs and ceilings keep their warm paint.
+  // Return the outside finish around every cut edge; never tint the interior face.
   shader.vertexShader='attribute vec4 facade; varying vec4 vFacade;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     float outward=abs(facade.w)>1.5?normal.z:normal.x;
-    vFacade=vec4(facade.rgb,step(.5,outward*facade.w));`);
+    vFacade=vec4(facade.rgb,step(.5,abs(facade.w))*step(-.01,outward*facade.w));`);
   shader.fragmentShader='varying vec4 vFacade;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-    diffuseColor.rgb=mix(diffuseColor.rgb,vFacade.rgb*vec3(.12,.19,.32),vFacade.a);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vFacade.rgb*vec3(.33,.49,.73),vFacade.a);
     #ifdef STANDARD
       totalEmissiveRadiance*=1.-vFacade.a;
     #endif
     #include <map_fragment>`);
 }
-function material(w,source,tier){
-  const key=source.id+':'+tier, bank=w.cityMaterials??=new Map();
+// Glazed spandrels: a ceramic rib with an inset run of LED tubes. Floor
+// phase is in world metres so adjacent wall/window cuts never restart it.
+function enamel(shader){
+  const varying='varying vec4 vCityBand;\n';
+  shader.vertexShader=varying+shader.vertexShader.replace('#include <project_vertex>',`
+    vec3 street=(instanceMatrix*vec4(position,1.)).xyz;
+    vec2 span=abs(facade.w)>1.5?street.xz:street.zx;
+    vCityBand=vec4(span.x,street.y,span.y,step(.5,outward*facade.w));
+    #include <project_vertex>`);
+  shader.fragmentShader=varying+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+    #include <emissivemap_fragment>
+    float row=mod(vCityBand.y,3.3);
+    float edge=max(.008,fwidth(vCityBand.y));
+    float bay=fract(vCityBand.x*.625);
+    float phase=fract(floor(vCityBand.z*2.)*.173+floor(vCityBand.y/9.9)*.23);
+    float tint=smoothstep(.39,.61,phase);
+    vec3 ink=mix(vec3(.035,.86,2.3),vec3(2.05,.039,.46),tint);
+    float cut=smoothstep(.018,.08,min(bay,1.-bay));
+    float tubes=1.-smoothstep(.042,.042+edge,abs(row-.47));
+    float rib=1.-smoothstep(.15,.15+edge,abs(row-.47));
+    float lit=vCityBand.w*(1.-smoothstep(.19,.7,edge));
+    diffuseColor.rgb*=1.-.43*rib*lit;
+    totalEmissiveRadiance+=ink*lit*(cut*tubes*(.54+phase)+.18*exp(-abs(row-.47)*5.));`);
+}
+function material(w,source,tier,band=false){
+  const key=source.id+':'+tier+':'+band, bank=w.cityMaterials??=new Map();
   if(bank.has(key))return bank.get(key);
   const simple=source.isMeshStandardMaterial&&!source.transparent&&!source.emissive.getHex()&&!source.alphaTest;
-  const flat=tier==='flat'&&source.isMeshStandardMaterial&&!source.transparent&&!source.alphaTest&&(simple||source.emissiveMap===source.map&&source.map);
+  const flat=tier==='flat'&&source.isMeshStandardMaterial&&!source.transparent&&!source.alphaTest;
   const m=flat?new T.MeshBasicMaterial({map:source.map,color:source.color}):
     simple&&tier==='diffuse'?new T.MeshLambertMaterial({map:source.map,color:source.color}):source.clone();
-  if(flat)m.color.multiply(new T.Color(.45,.53,.68));
+  if(flat){
+    m.color.multiply(new T.Color(.43,.51,.63));
+    if(!source.emissiveMap)m.color.add(source.emissive.clone().multiplyScalar(source.emissiveIntensity));
+  }
   const walls=source.userData.paintInside;
-  m.onBeforeCompile=(shader,r)=>{cityUV(shader);if(walls)facadeFinish(shader);if(tier==='pbr')source.onBeforeCompile(shader,r);};
-  m.customProgramCacheKey=()=>`cityUV/${tier}/${walls?1:0}/${source.customProgramCacheKey()}`;
+  m.userData.cityBand=band;
+  m.onBeforeCompile=(shader,r)=>{
+    cityUV(shader);if(walls)facadeFinish(shader);
+    if(band)enamel(shader);
+    if(tier==='pbr')source.onBeforeCompile(shader,r);
+  };
+  m.customProgramCacheKey=()=>`cityUV/${tier}/${walls?1:0}/${band?1:0}/${source.customProgramCacheKey()}`;
   w.ownedArt.push(m);bank.set(key,m);return m;
 }
 // Keep one immutable source per spatial cell. Only upload changed runs;
@@ -67,7 +98,7 @@ function stream(page,all){
   let n=0,first=-1;
   for(const part of parts){
     const len=part.cell.show?(all?part.n:part.solid):0;
-    if(!len)continue;
+    if(!len){part.at=-1;continue;}
     if(part.at!==n||part.sent!==len||!page.last){
       if(first<0)first=n;
       part.at=n;part.sent=len;
@@ -78,8 +109,6 @@ function stream(page,all){
     }
     n+=len;
   }
-  // A disappearing run invalidates its old slot even if it later comes back there.
-  for(const p of parts)if(!p.cell.show||(!all&&!p.solid))p.at=-1;
   if(first>=0)for(const {target,size} of page.buffers){
     target.clearUpdateRanges();target.addUpdateRange(first*size,(n-first)*size);target.needsUpdate=true;
   }
@@ -90,11 +119,15 @@ export function viewCity(world,camera,q){
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   if(!world?.cityCells)return;
   const eye=camera.position,shadow=q.id==='lite'?0:q.span+6;
-  const range=2.4/(world.scene.fog?.density||.0084);
+  // Shells remain visible through the fog. Fine fixtures use smaller
+  // budgets than the silhouette; zoom restores the longer sight line.
+  const density=world.scene.fog?.density||.0084;
+  const zoom=Math.max(1,camera.projectionMatrix.elements[5]*.73);
+  const range=Math.min(2.4,(q.id==='lite'?1.72:q.id==='medium'?1.97:2.4)*zoom)/density;
   const record=world.resident??={eye:new T.Vector3(),rotation:new T.Quaternion()};
-  if(record.q===q&&record.fov===camera.fov&&record.aspect===camera.aspect&&
+  if(record.q===q&&record.range===range&&record.fov===camera.fov&&record.aspect===camera.aspect&&
      record.eye.distanceToSquared(eye)<1.5&&record.rotation.angleTo(camera.quaternion)<.044)return;
-  record.q=q;record.fov=camera.fov;record.aspect=camera.aspect;
+  record.range=range;record.q=q;record.fov=camera.fov;record.aspect=camera.aspect;
   record.eye.copy(eye);record.rotation.copy(camera.quaternion);
   // Pad the side planes for camera motion inside one residency interval.
   const expanded=record.expanded??=new T.Frustum();
@@ -104,28 +137,94 @@ export function viewCity(world,camera,q){
   }
   expanded.setFromProjectionMatrix(projection.multiply(camera.matrixWorldInverse));
   for(const plane of expanded.planes)plane.constant+=1.35;
+  // Only repaint the modern exterior. Both upper tiers retain the PBR pass.
+  for(const page of world.cityMeshes)if(page.m.userData.paintInside){
+    const band=q.id==='cinema';
+    if(page.mesh.material.userData.cityBand!==band)
+      page.mesh.material=material(world,page.m,world.citySurfaceTier||q.surface,band);
+  }
   // Scope zoom increases the draw distance. Do not alter physical cover.
-  const interior=(q.id==='lite'?55:q.id==='medium'?92:q.id==='high'?153:range)*Math.max(1,camera.projectionMatrix.elements[5]*.73);
+  const interior=(q.id==='lite'?34:q.id==='medium'?72:q.id==='high'?137:range)*zoom;
   viewPanels(world,expanded,eye,interior,range);
   let changed=false;
   for(const cell of world.cityCells){
     const d=cell.box.distanceToPoint(eye);
-    const limit=cell.inside?Math.min(range,interior):range;
-    const show=d<shadow||(d<limit&&expanded.intersectsBox(cell.box));
+    const limit=cell.inside?Math.min(range,interior):cell.finish?Math.min(range,(q.id==='lite'?38:q.id==='medium'?86:range)*zoom):range;
+    const show=(!cell.cinema||q.id==='cinema')&&(d<shadow||(d<limit&&expanded.intersectsBox(cell.box)));
     if(show!==cell.show){cell.show=show;changed=true;}
   }
   for(const page of world.cityMeshes)if(changed||!page.last)stream(page,world.citySurfaceTier==='pbr');
+}
+// Keep the original destructible groups for damage, repair and higher tiers.
+// Intact cars share a body; paint stays per instance. Barrel decals use two
+// different UV cuts, so never reuse a shell across different label variants.
+function buildTraffic(w){
+  const groups=new Map();
+  for(const p of w.props){
+    if(!p.alive||!p.group?.children.length||!['car','truck','barrel'].includes(p.kind))continue;
+    const parts=p.group.children;
+    if(parts.some(o=>!o.isMesh||!o.material?.color||o.children.length))continue;
+    p.group.updateMatrix();p.batched=true;
+    const variant=p.kind==='barrel'?Math.abs(Math.floor(p.x+p.z))%2:0;
+    parts.forEach((o,i)=>{
+      const m=o.material,g=o.geometry;
+      const key=[p.kind,variant,i,g.attributes.position.count,g.index?.count,m.map?.id,m.emissive?.getHex(),m.type,m.transparent].join('/');
+      let slot=groups.get(key);
+      if(!slot){slot={geometry:g,material:m,items:[]};groups.set(key,slot);}
+      o.updateMatrix();slot.items.push({p,color:m.color,matrix:new T.Matrix4().multiplyMatrices(p.group.matrix,o.matrix)});
+    });
+  }
+  const batches=[];
+  for(const {geometry,material:m,items} of groups.values()){
+    const material=m.isMeshStandardMaterial&&!m.transparent&&!m.emissive.getHex()?
+      new T.MeshLambertMaterial({map:m.map,side:m.side,alphaTest:m.alphaTest}):m.clone();
+    material.color.setHex(0xffffff);
+    const mesh=new T.InstancedMesh(geometry,material,items.length);
+    mesh.frustumCulled=false;mesh.userData.keep=true;mesh.matrixAutoUpdate=false;
+    w.root.add(mesh);w.ownedArt.push(mesh,material);batches.push({mesh,items});
+  }
+  return batches;
+}
+function trafficView(w,eye,far,lite){
+  if(lite&&w.props?.length&&!w.traffic)w.traffic=buildTraffic(w);
+  for(const p of w.props||[]){
+    if(!p.group)continue;
+    const limit=far+p.r;
+    let draw=far===Infinity||(eye.x-p.x)**2+(eye.z-p.z)**2<limit*limit;
+    if(draw&&lite&&p.batched){
+      sphere.center.set(p.x,1,p.z);sphere.radius=p.r+1.4;
+      draw=frustum.intersectsSphere(sphere);
+    }
+    p.drawBatch=draw&&lite&&p.batched&&p.alive;
+    p.group.visible=!!(draw&&!p.drawBatch&&(p.alive||p.kind!=='barrel'));
+  }
+  for(const {mesh,items} of w.traffic||[]){
+    if(!lite){mesh.visible=false;continue;}
+    let n=0,changed=false;
+    for(const item of items){
+      const i=item.p.drawBatch?n++:-1;
+      if(i!==item.index&&i>=0){mesh.setMatrixAt(i,item.matrix);mesh.setColorAt(i,item.color);changed=true;}
+      item.index=i;
+    }
+    if(changed){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;}
+    mesh.count=n;mesh.visible=n>0;
+  }
 }
 export function viewActors(game){
   const {camera,world,bots,quality:q}=game;
   if(!world||!camera||!bots)return;
   viewCity(world,camera,q);
   const shadows=q.id==='lite'?0:q.span+6;
+  // Deep fog has less than 1% transmission. Cut complete prop subtrees, not
+  // individual parts: collision, fire, repair and scorched car wrecks stay live.
+  const density=world.scene?.fog?.density;
+  const far=density&&q.id==='lite'?2.2/density:Infinity,eye=camera.position;
+  trafficView(world,eye,far,q.id==='lite');
   for(const b of bots){
     const root=b.model?.root;if(!root)continue;
     const d=camera.position.distanceTo(b.pos);
     sphere.center.copy(b.pos);sphere.center.y+=.95;sphere.radius=2.5;
-    const draw=d<shadows||frustum.intersectsSphere(sphere);
+    const draw=d<shadows||(d<far+3&&frustum.intersectsSphere(sphere));
     b._offScreen=!draw;
     if(draw&&root.userData.culled){b.poseTime=.13;root.visible=true;delete root.userData.culled;}
     if(!draw&&root.visible){root.visible=false;root.userData.culled=true;}
@@ -138,7 +237,7 @@ export function flushCity(world){
   const corner=new T.Vector3();
   for(const p of world.cityPages.values()){
     let cell=cells.get(p.cell);
-    if(!cell)cells.set(p.cell,cell={box:new T.Box3(),show:true,inside:p.cell[0]==='i'});
+    if(!cell)cells.set(p.cell,cell={box:new T.Box3(),show:true,inside:p.cell[0]==='i',cinema:p.cell[0]==='c',finish:p.cell[0]==='f'});
     const key=p.m.id;
     let group=packs.get(key);
     if(!group)packs.set(key,group={m:p.m,count:0,solid:0,parts:[]});

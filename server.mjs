@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { pingTeams, allowPing } from './js/radarTeams.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const requestedPort = Number(process.argv[2] || process.env.PORT || 8080);
@@ -200,26 +201,28 @@ function onMsg(socket, text) {
     case 'playing': {
       const r = roomOf(socket); if (!r || !x.host) break;
       r.playing = !!m.v;
+      if (!r.playing) r.pingTeams = null;
       broadcastLobby(r);
       break;
     }
     case 'start': {
       const r = roomOf(socket); if (!r || !x.host) break;
       r.playing = true;
+      r.pingTeams = pingTeams(m.cfg);
       for (const s of r.ss) if (s !== socket) send(s, { t: 'start', cfg: m.cfg });
       broadcastLobby(r);
       break;
     }
-    case 'bc': {
-      const r = roomOf(socket); if (!r) break;
-      const out = { t: 'bc', c: x.cid, m: m.m };
-      for (const s of r.ss) if (s !== socket) send(s, out);
-      break;
-    }
+    case 'bc':
     case 'dm': {
       const r = roomOf(socket); if (!r) break;
-      const to = r.ss.find(s => sess.get(s)?.cid === m.cid);
-      if (to) send(to, { t: 'bc', c: x.cid, m: m.m });
+      const out = { t: 'bc', c: x.cid, m: m.m };
+      for (const s of r.ss) {
+        if (m.t === 'bc' && s === socket) continue;
+        if (m.t === 'dm' && sess.get(s)?.cid !== m.cid) continue;
+        if (m.m?.e === 'ping' && !allowPing(r.pingTeams, x.cid, sess.get(s)?.cid, m.m)) continue;
+        send(s, out);
+      }
       break;
     }
   }

@@ -9,7 +9,9 @@ import { resetOrders,consolePanel,fly } from './orders.js';
 import {frameInput,deploy,canNight,unrestricted} from './field.js';
 import { LightField } from './lightField.js';
 import { ZoneDial, drawContact } from './zoneDial.js';
-import { Wheel, pingInfo, insertPing, sightDirection } from './wheel.js';
+import { Wheel, pingInfo, insertPing, sightDirection, pingDuration, visiblePings } from './wheel.js';
+import { canTeamPing } from './radarTeams.js';
+import { FireRadar, drawHotspots } from './radar.js';
 // 入口：渲染器、后处理、主循环、状态管理
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -502,7 +504,8 @@ class Game {
     this.paused = false;
     this.time = 0;
     this.entities = []; this.bots = []; this.projectiles = []; this.pickups = []; this.noises = [];
-    this.pings = []; this.pingId = 1;   // 中键标记（世界内可见，联机时同步给所有玩家）
+    this.pings = []; this.pingId = 1;
+    this.fireRadar = new FireRadar();
     this.redeployAt = null;             // 战术地图里选定的部署点
     this.wheel = new Wheel(this);
     this.tacOpen = false; this.tacMode = 'mark';
@@ -888,7 +891,7 @@ class Game {
     if (this.tacOpen) this.closeTacMap(false);
     for (const b of this.bots) b.dispose();
     for (const p of this.projectiles) if (p.mesh) this.scene.remove(p.mesh);
-    for (const p of this.pickups) this.scene.remove(p.mesh);
+    for (const p of this.pickups) this.releasePickup(p);
     if (this.mode && this.mode.dispose) this.mode.dispose();
     if (this.player) { if (this.player.chute) this.player.stowChute(); this.player.dispose?.(); this.player.ws.dispose(); }
     if (this.world) this.world.dispose();
@@ -896,7 +899,7 @@ class Game {
     this.audio.stopAll();
     this.bots = []; this.entities = []; this.projectiles = []; this.pickups = []; this.noises = [];
     this.clearPings();
-    this.noises = [];
+    this.fireRadar = new FireRadar();
     this.redeployAt=null;this.pinDeploy=false;this.awpMark=0;
     this.world = null; this.player = null; this.mode = null;
     this.renderer.toneMappingExposure=1; this.vmScene.environment=null;
@@ -993,7 +996,8 @@ class Game {
     const m = this.mode;
     if (m && m.netNade) m.netNade(type, pos, vel, fuse, launcher,kit,mark);
   }
-  makeNoise(pos, r, team, footstep = false) {
+  makeNoise(pos, r, team, footstep = false, radar = true) {
+    if (radar) this.fireRadar.add(pos, this.time, r, footstep);
     this.noises.push({ pos: pos.clone(), r, team, t: this.time, footstep });
   }
   // ---------- 储油罐爆炸 ----------
@@ -1044,11 +1048,12 @@ class Game {
   }
 
   // ---------- 标点（中键 / 战术地图） ----------
-  // kind: 'mark' 普通地点 | 'enemy' 敌人（红色） | 'loot' 掉落物（黄色） | 'spawn' 部署点
-  pingOwner() { return this.net && this.net.cid ? 'c' + this.net.cid : 'me'; }
+  pingOwner() { return this.mode?.isNet ? 'c' + this.mode.myCid : 'me'; }
   addPing(pos, name = '', team = '', local = false, kind = 'mark', by = '') {
-    const owner=by||(local?this.pingOwner():'');
-    const p={id:this.pingId++,pos:pos.clone(),name,team,kind,by:owner,t:0,dur:kind==='pin'?Infinity:10};
+    if (this.ending || (kind === 'team' && (!canTeamPing(this.mode, team) ||
+        team !== this.player?.team || this.playMode === 'spectator'))) return null;
+    const owner = by || (local ? this.pingOwner() : '');
+    const p = {id:this.pingId++, pos:pos.clone(), name, team, kind, by:owner, t:0, dur:pingDuration(kind)};
     this.pings=insertPing(this.pings,p);
     if(['attack','guard','pin'].includes(kind))for(const b of this.bots||[]){
       if(b.difficulty>=2&&b.team===team&&b.alive&&!this.mode?.ffa){
@@ -1059,8 +1064,9 @@ class Game {
     if (local) {
       this.audio.click(kind === 'enemy' ? 2400 : kind === 'loot' ? 1900 : 2100, 0.06, 0.35);
       const d = this.player ? Math.round(this.player.pos.distanceTo(pos)) : 0;
-      const label = kind === 'enemy' ? `已标记敌人 ${name}` : kind === 'loot' ? `已标记 ${name}` : `已标记 ${d}m`;
-      this.hud.popup(label, kind === 'enemy' ? '#ff5a4a' : kind === 'loot' ? '#ffcf40' : '#8fe3ff');
+      const label = kind === 'enemy' ? `已标记敌人 ${name}` : kind === 'loot' ? `已标记 ${name}` :
+        kind === 'team' ? `仅本队可见 · ${d}m` : kind === 'pin' ? `常驻标记 · ${d}m` : `已标记 ${d}m`;
+      this.hud.popup(label, pingInfo(kind)[3]);
     } else {
       this.audio.click(kind === 'enemy' ? 1900 : 1700, 0.05, 0.22);
     }
@@ -1070,19 +1076,25 @@ class Game {
   traceMark(exact=false) {
     const cam = this.camera, pl = this.player;
     const d=sightDirection(cam,pl?.ws,this.settings,new THREE.Vector3());
-    const reach=Math.max(300,(this.world?.def.size||0)*1.5);
-    const wh=this.world?.raycast(cam.position,d,reach);
-    let bestT=wh?.t??reach;
-    if(d.y<-.0001)bestT=Math.min(bestT,-cam.position.y/d.y);
-    const at=t=>cam.position.clone().addScaledVector(d,t);
-    if(exact)return {pos:at(bestT),kind:'mark',name:''};
-    let ent = null, part = null;
+    // Keep fallback points on the same camera ray, even for sky/edge clicks.
+    const half = this.world.half;
+    let reach = Math.max(300, this.world.def.size * 1.5);
+    for (const axis of ['x','z']) {
+      if (Math.abs(d[axis]) < 1e-6) continue;
+      const t = (Math.sign(d[axis]) * half - cam.position[axis]) / d[axis];
+      if (t > 0) reach = Math.min(reach, t);
+    }
+    if (d.y < -.0001 && cam.position.y > 0) reach = Math.min(reach, -cam.position.y / d.y);
+    let bestT = this.world.raycast(cam.position, d, reach)?.t ?? reach;
+    const at = t => cam.position.clone().addScaledVector(d,t);
+    let ent = null;
     for (const e of this.entities) {
       if (e === pl || !e.alive || !e.hitTest) continue;
       if (pl && e.team === pl.team && !(this.mode && this.mode.ffa)) continue;   // 队友不标红
       const h = e.hitTest(cam.position, d, bestT);
-      if (h && h.t < bestT - 0.02) { bestT = h.t; ent = e; part = h.part; }
+      if (h && h.t < bestT) { bestT = h.t; ent = e; }
     }
+    if (exact) return {pos:at(bestT), kind:'mark', name:''};
     if (ent) {
       const p=at(bestT);
       return { pos: p, kind: 'enemy', name: ent.name || '敌人' };
@@ -1098,23 +1110,26 @@ class Game {
     }
     if (loot) {
       const nm = (WEAPONS[loot.weaponId] && WEAPONS[loot.weaponId].name) || '掉落武器';
-      return { pos: loot.pos.clone(), kind: 'loot', name: nm };
+      return { pos: at(lootT), kind: 'loot', name: nm };
     }
     const pos=at(bestT);
     return { pos, kind: 'mark', name: '' };
   }
   pingAt(override) {
     const info = this.traceMark(!!override);
-    if (override) { info.kind = override[0]; info.name = override[0]==='pin'?(this.player?.name||'我'):override[1]; }
     const pl = this.player;
-    this.addPing(info.pos, override || info.kind === 'enemy' || info.kind === 'loot' ? info.name : (pl ? pl.name : ''), pl ? pl.team : '', true, info.kind, this.pingOwner());
-    if (this.mode && this.mode.netPing) this.mode.netPing(info.pos, info.kind, info.name);
+    if (override) {
+      info.kind = override[0];
+      info.name = ['pin','team'].includes(info.kind) ? (pl?.name || '我') : override[1];
+    }
+    if (!this.addPing(info.pos, info.name || pl?.name || '', pl?.team, true, info.kind)) return null;
+    this.mode?.netPing?.(info.pos, info.kind, info.name);
     return info.pos;
   }
   updatePings(dt) {
     if (!this.pings.length) return;
     for (const p of this.pings) p.t += dt;
-    this.pings = this.pings.filter(p => p.t < p.dur);
+    this.pings = visiblePings(this).filter(p => p.kind === 'pin' || p.t < p.dur);
   }
   clearPings() {
     this.pings = [];
@@ -1213,13 +1228,15 @@ class Game {
     const dead = this.player && !this.player.alive;
     this.tacHint(m === 'redeploy'
       ? (dead ? (unrestricted(this)?'点击部署点 · 不限敌距 · 空格确认部署':'点击选择部署点（距敌人至少 12 米）· 空格确认部署') : '左键点击地图：预设下次阵亡的部署点')
-      : '左键点击地图：放置全局可见标记');
+      : canTeamPing(this.mode, this.player?.team) ? '左键：全局标记 · Shift + 左键：仅本队可见' : '左键点击地图：放置全局可见标记');
     this.drawTacMap();
   }
   onTacClick(e) {
     if (!this.world || !this.tacCv) return;
-    const r = this.tacCv.getBoundingClientRect();
-    const u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
+    const cv = this.tacCv, r = cv.getBoundingClientRect();
+    const u = (e.clientX - r.left - cv.clientLeft) / cv.clientWidth;
+    const v = (e.clientY - r.top - cv.clientTop) / cv.clientHeight;
+    if (u < 0 || u > 1 || v < 0 || v > 1) return;
     const w = this.world;
     const x = u * w.def.size - w.half, z = v * w.def.size - w.half;
     if (this.pendingSupport) return;
@@ -1228,9 +1245,10 @@ class Game {
     const y = w.groundHeight(x, z, 2, 0.3);   // 取地面层，不要标到屋顶上
     const pos = new THREE.Vector3(x, y + 0.6, z);
     const pl = this.player;
-    this.addPing(pos, pl ? pl.name : '', pl ? pl.team : '', true, 'map', this.pingOwner());
-    if (this.mode && this.mode.netPing) this.mode.netPing(pos, 'map', '');
-    this.tacHint('已在地图和世界中放置标记');
+    const kind = e.shiftKey && canTeamPing(this.mode, pl?.team) ? 'team' : 'map';
+    if (!this.addPing(pos, pl?.name, pl?.team, true, kind)) return;
+    this.mode?.netPing?.(pos, kind, '');
+    this.tacHint(kind === 'team' ? '本队标记已放置 · 仅本队可见' : '已在地图和世界中放置标记');
     this.drawTacMap();
   }
   validDeploy(rd,team) {
@@ -1275,6 +1293,7 @@ class Game {
       for(const v of [l.a,l.b])ctx.fillRect(px(v.x)-2,pz(v.z)-2,4,4);
     }
     ctx.restore();
+    drawHotspots(ctx, this.fireRadar.sample(this.time), k, -half, -half);
     const pl = this.player;
     const label = (x, z, text, color) => {
       if (!text) return;
@@ -1291,9 +1310,8 @@ class Game {
       ctx.beginPath(); ctx.arc(px(f.pos.x), pz(f.pos.z), 8, 0, 7); ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 2; ctx.stroke();
       ctx.fillText(t(f.name), px(f.pos.x), pz(f.pos.z) + 4);
     }
-    for (const p of this.pings) {
-      const enemy = p.kind === 'enemy', loot = p.kind === 'loot', spawn = p.kind === 'spawn';
-      const color = spawn ? '#7cff9a' : pingInfo(p.kind)[3];
+    for (const p of visiblePings(this)) {
+      const color = p.kind === 'spawn' ? '#7cff9a' : pingInfo(p.kind)[3];
       ctx.fillStyle = color; ctx.strokeStyle = color;
       const X = px(p.pos.x), Z = pz(p.pos.z);
       ctx.beginPath(); ctx.arc(X, Z, 5.5, 0, 7); ctx.lineWidth = 2; ctx.stroke();
@@ -1330,6 +1348,13 @@ class Game {
     this.bots = this.bots.filter(b => b !== bot);
     this.entities = this.entities.filter(b => b !== bot);
   }
+  releasePickup(p) {
+    if (!p.mesh.parent) return;
+    this.scene.remove(p.mesh);
+    // mergeStaticMeshes creates private geometry per drop; materials stay shared.
+    p.mesh.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+    if (this.nearPickup === p) this.nearPickup = null;
+  }
   spawnPickup(weaponId, att, pos, mag, reserve) {
     const info = buildGun(weaponId, att || {}, 'none', { low: true, merge: true });
     const m = info.group;
@@ -1338,7 +1363,7 @@ class Game {
     this.scene.add(m);
     const p = { weaponId, att: att || {}, mesh: m, pos: m.position.clone(), baseY: m.position.y, mag, reserve, t: 0 };
     this.pickups.push(p);
-    if (this.pickups.length > 14) { const o = this.pickups.shift(); this.scene.remove(o.mesh); }
+    if (this.pickups.length > 14) this.releasePickup(this.pickups.shift());
     return p;
   }
 
@@ -1572,8 +1597,6 @@ class Game {
     if (this.projectiles.some(p => !p.alive)) this.projectiles = this.projectiles.filter(p => p.alive);
     // 拾取
     if (!this.tacOpen && this.playMode!=='spectator' && !inp.suspended && !pl?.ride) this.updatePickups(dt, inp);
-    // 中键标点：自己按的，联机时通过 mode.netPing 广播给所有人
-
     this.updatePings(dt);
     if (this.mode)this.mode.update(dt,this.playMode==='spectator'?{mdx:0,mdy:0,streak:-1}:inp);
     if (pl?.alive && pl.travelHint) {
@@ -1606,17 +1629,19 @@ class Game {
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
       p.t += dt;
-      if (p.t > 30) { this.scene.remove(p.mesh); this.pickups.splice(i, 1); continue; }
+      if (p.t > 30) { this.releasePickup(p); this.pickups.splice(i, 1); continue; }
       // 掉落武器缓慢自转并轻微浮动，方便发现
       p.mesh.rotation.y += dt * 0.7;
       p.mesh.position.y = p.baseY + Math.sin(p.t * 2.2) * 0.035;
-      if (!pl || !pl.alive) continue;
-      const d = Math.hypot(p.pos.x - pl.pos.x, p.pos.z - pl.pos.z);
+      if (!pl || !pl.alive || Math.abs(p.pos.y - pl.pos.y) > 1.65) continue;
+      const dx = p.pos.x - pl.pos.x, dz = p.pos.z - pl.pos.z;
+      if (dx * dx + dz * dz >= 1.8 * 1.8) continue;
+      const d = Math.sqrt(dx * dx + dz * dz);
       // 相同武器自动拾取弹药
       const slot = pl.ws.slots.find(s => s.id === p.weaponId);
       if (slot && d < 1.3) {
         const add = Math.max(5, Math.floor((p.reserve ?? slot.stats.mag) * 0.5 + (p.mag || 0)));
-        if (slot.reserve < slot.stats.reserve * 2) { slot.reserve = Math.min(slot.stats.reserve * 2, slot.reserve + add); this.hud.popup('+弹药 ' + add, '#ccc'); this.audio.click(2200, 0.05, 0.3); this.scene.remove(p.mesh); this.pickups.splice(i, 1); continue; }
+        if (slot.reserve < slot.stats.reserve * 2) { slot.reserve = Math.min(slot.stats.reserve * 2, slot.reserve + add); this.hud.popup('+弹药 ' + add, '#ccc'); this.audio.click(2200, 0.05, 0.3); this.releasePickup(p); this.pickups.splice(i, 1); continue; }
       }
       if (!slot && d < nd) { near = p; nd = d; }
     }
@@ -1645,7 +1670,7 @@ class Game {
         if (old) this.spawnPickup(old.id, old.att, pl.pos, old.mag, old.reserve);
         const st = { id: def, att: near.att, camo: 'none' };
         ws.replaceSlot(idx, st, near.mag ?? undefined, near.reserve ?? undefined);
-        this.scene.remove(near.mesh); this.pickups = this.pickups.filter(p => p !== near);
+        this.releasePickup(near); this.pickups = this.pickups.filter(p => p !== near);
         this.audio.ui('equip');
       }
     } else if (!this.mode || !this.mode.interactPrompt) this.hud.prompt(null);

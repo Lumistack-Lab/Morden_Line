@@ -37,7 +37,7 @@ export function skyLift(w,t,levels,x){
     (car.userData.pieces??=[]).push({mesh,idx,a,h,b,u,my,v});
     mesh.setMatrixAt(idx,matrix.makeScale(a,h,b).setPosition(x+u,my,z+v));
   };
-  part(0,-.17,0,2.38,.17,2.46,'steel');part(0,2.47,0,2.38,.16,2.36,'cityBlack');
+  part(0,-.145,0,2.38,.17,2.46,'steel');part(0,2.47,0,2.38,.16,2.36,'cityBlack');
   part(0,2.42,0,1.7,.05,.36,'lampCold');part(0,0,-1.12,2.35,2.47,.07,'glass');
   for(const s of [-1,1]){
     part(s*1.13,0,0,.08,2.47,2.25,'glass');part(s*1.07,.95,0,.08,.085,2.25,'steel');
@@ -52,9 +52,9 @@ export function skyLift(w,t,levels,x){
   }
   const panels=[];
   for(const p of stops){
-    w.box(x,p.y+2.42,t.z0+.04,2.2,.09,.43,'cityJade',{collide:false});
-    for(const s of [-1,1])w.box(x+s*.99,p.y,t.z0+.18,.07,2.4,.09,'cityJade',{collide:false});
-    const z=t.z0-.21,box=w.collider(x-1.01,p.y,z-.035,x+1.01,p.y+1.18,z+.035);
+    w.box(x,p.y+2.373,t.z0+.255,2.19,.061,.052,'cityJade',{collide:false});
+    for(const s of [-1,1])w.box(x+s*.947,p.y+.024,t.z0+.255,.039,2.349,.052,'cityJade',{collide:false});
+    const z=t.z0-.273,box=w.collider(x-1.01,p.y,z-.035,x+1.01,p.y+1.18,z+.035);
     box.maxY=box.y1;
     const a={box,x,z,y:p.y,id:w.gateMesh.count++,mesh:w.gateMesh};panels.push(a);panel(a,false);
   }

@@ -161,11 +161,12 @@ export function planCity(ids=['old','newtown','core']){
   }
   // Seeded variations: all peers cut the same portals before the shells are built.
   let seed=312311;
-  const roll=n=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return Math.floor(seed/4294967296*n);};
-  const belt=grid('newtown',5,7,(r,c)=>{
-    if((r===1&&c===2)||(r===3&&c===4))return null; // play courts
-    return [-202+c*34+((r+c)%3-1)*1.3,(r-2)*30+((2*c+r)%3-1)*1.3,
-      18+(r+c)%4,17+(r+2*c)%3,[12,11,14,12,13][r]];
+  const roll=n=>{seed=(Math.imul(1664525,seed)+1_013_904_223)>>>0;return Math.floor(seed/4294967296*n);};
+  // A four-block transition. The gaps in the middle span the main avenue.
+  const belt=grid('newtown',4,4,(r,c)=>{
+    if((r===1||r===2)&&(c===1||c===2))return null;
+    return [[-119,-80,-36,0][c],[-59,-21,21,59][r]+(r===0||r===3?(r+c)%3-1:0),
+      18+(r+c)%4,17+(r+2*c)%3,[12,11,14,12][r]];
   });
   const rows=grid('core',8,8,(r,c)=>{
     if((r===0||r===7)&&(c===0||c===7))return null;
@@ -182,6 +183,45 @@ export function planCity(ids=['old','newtown','core']){
     const key=Math.imul(t.id+17,0x45d9f3b)>>>0;
     t.galleryFloors=[1+(key>>>13)%4, t.floors-2-(key>>>6)%4];
   }
+  // Reserve portals before ordinary galleries, terraces and bridges compete for them.
+  function court(grid,c0,c1,r0,x,f,district){
+    const towers=[grid[r0][c0],grid[r0+1][c0],grid[r0][c1],grid[r0+1][c1]];
+    if(!towers[0])return;
+    const y=f*fh,half=26;
+    for(const [i,t] of towers.entries())(t.landings[f]??={})[i<2?'e':'w']=0;
+    build.push(w=>{
+      const paths=[];
+      (w.skyCourts??=[]).push({district,x,y,z:0,size:half*2,paths});
+      w.box(x,y-.42,0,half*2,.42,half*2,'citySlate');
+      for(const s of [-1,1]){
+        w.box(x,y,s*(half-.18),half*2,1,.23,'cityBlack');
+        w.box(x,y+1,s*(half-.18),half*2,.065,.19,'cityAzure',{collide:false});
+        w.box(x+s*(half-.18),y,0,.23,.47,32,'cityBlack');
+        (w.plazaGlass??=[]).push([x+s*(half-.18),y+1.08,0,.075,1.22,32]);
+        for(const k of [-1,1]){
+          w.box(x+s*14,y,k*11,6.8,1.24,1.65,'cityPearl');
+          w.box(x+s*14,y+1.24,k*11,6.4,.32,1.43,'grass',{collide:false});
+          w.box(x+s*5,y,k*4,1.3,2.24,5.5,'cityBlack');
+          w.box(x+s*5.68,y+.16,k*4,.07,1.86,5.2,'cityFrit',{collide:false});
+          w.box(x+s*6,y+.008,k*17,37,.013,.095,'cityJade',{collide:false});
+        }
+      }
+      for(const [i,t] of towers.entries()){
+        const s=i<2?-1:1,wall=t.x-s*t.width/2,edge=x+s*half,end=wall-s*.175;
+        const mid=(end+edge)/2,length=Math.abs(end-edge),z=t.z;
+        w.box(mid,y-.24,z,length,.24,3.5,'citySlate');
+        for(const k of [-1,1]){
+          w.box(mid,y,z+k*1.68,length,.92,.12,'steel');
+          w.box(mid,y+.92,z+k*1.68,length,.06,.12,'cityJade',{collide:false});
+        }
+        const a=new Vector3(wall+s*.84,y,z),b=new Vector3(edge-s*1.35,y,z);
+        const link={type:'walk',kind:'court',speed:4.5,a,b,path:[a,b],fromDistrict:district,toDistrict:district};
+        paths.push(link);w.links.push(link);
+      }
+    });
+  }
+  court(belt,0,3,1,-58,5,'newtown');
+  for(const floor of [8,19])court(rows,2,5,3,170,floor,'core');
   let serial=0;
   const platform=()=>platforms[serial++%platforms.length];
   function knit(a,b,axis,count,stair=false){
@@ -238,11 +278,11 @@ export function planCity(ids=['old','newtown','core']){
       const prev=belt[r-1]?.[c];
       knit(prev,t,'z',3,true);
       if(prev&&c%2===1)build.push(w=>{
-        zip(w,prev.x+1.8,prev.z+2,t.x+1.8,t.z-2,prev.floors*fh+.3,
+        zip(w,prev.x+3.8,prev.z+3.7,t.x+3.8,t.z-3.7,prev.floors*fh+.3,
           {end:t.floors*fh+.3,bend:2.35,bow:1.7,speed:26,cruise:true});label(w,prev,t);
       });
     }
-    if(r!==2)knit(row.at(-1),rows[[2,3,3,4,5][r]][0],'x',4);
+    knit(row.at(-1),rows[[2,3,4,5][r]][0],'x',4);
   }
   for(const [r,row] of rows.entries()){
     if([1,2,5,6].includes(r))express(row,3.8);
@@ -277,9 +317,9 @@ export function planCity(ids=['old','newtown','core']){
     });
   }
   if(ids.includes('old')&&ids.includes('newtown'))
-  for(const [i,x,z,y] of [[0,-236,-63,33.3],[1,-235,-36,16.8],[2,-235,-33,16.8],[3,-235,22,16.8],[4,-237,25,16.8]]){
+  for(const [i,x,z] of [[1,-158,-36],[2,-158,23]]){
     const b=belt[i][0];build.push(w=>{
-      zip(w,x,z,b.x-2,b.z-1,y,{end:b.floors*fh+.3,bend:i%2?3:-3,bow:1.63,cruise:true,speed:28});
+      zip(w,x,z,b.x-3.7,b.z-1.7,16.8,{end:b.floors*fh+.3,bend:i===1?-2:2,bow:2.2,cruise:true,speed:28});
       label(w,{district:'old'},b);
     });
   }

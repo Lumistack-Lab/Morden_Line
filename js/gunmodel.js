@@ -103,6 +103,43 @@ function buildGunInner(weaponId, view, camo, opts) {
     const mesh=add(loft(stations,round,low),material,0,0,0,0,0,0,parent);mesh.name=name;return mesh;
   }
   const paint = { skin, add, det, box:bgeo, tube:cgeo, metal, dark, steel, furn, body, low };
+  // One physical housing per variant. The HUD projects the sole aiming mark
+  // from the hitscan ray; neither the lens nor the slide carries a painted dot.
+  function reflex(kind,y,z,parent=root,pistol=false){
+    const form=view.optic?.shape,shape=['open','closed','wide','prism','micro'].includes(form)?form:kind==='holo'?'wide':'micro';
+    const [width,height,depth]=({micro:[.026,.019,.009],open:[.030,.018,.006],closed:[.024,.022,.039],wide:[.042,.026,.027],prism:[.029,.029,.046]})[shape];
+    const r=width/2,b=height/2,lip=shape==='wide'?.0027:.0019;
+    const block=(x,v,u,w,h,d,m=dark,roll=0)=>add(bgeo(w,h,d),m,x,y+v,z+u,0,0,roll,parent);
+    const knob=(x,v,u,rad,l)=>add(cgeo(rad,rad,l,12),steel,x,y+v,z+u,0,0,Math.PI/2,parent);
+    const drop=pistol?.023:.036;
+    block(0,-(drop+b)/2,.004,width+.005,drop-b,Math.max(.036,depth+.006),metal);
+    block(0,-drop+.002,.004,width+.009,.004,Math.max(.04,depth+.012));
+    if(shape==='prism'){
+      for(const k of [-1,1])add(cgeo(r+.002,r+.002,.006,24,true),steel,0,y,z+k*.021,Math.PI/2,0,0,parent);
+      add(cgeo(r+.001,r+.001,.039,24,true),dark,0,y,z,Math.PI/2,0,0,parent);
+      knob(-r-.004,0,0,.006,.008);
+    }else for(const s of [-1,1]){
+      if(shape==='open'){
+        block(s*(r+.0008),-b+.002,.001,.003,.009,.011,steel,-s*.33);
+        block(s*(r+.0004),.001,0,.00065,height-.002,.0015,steel);
+      }else{
+        const chamfer=shape==='micro'?.004:shape==='wide'?.0025:0;
+        block(s*(r+lip/2),-chamfer/2,0,lip,height-chamfer,depth);
+        if(chamfer)block(s*(r+lip/2-chamfer/2),b-chamfer/2,0,lip,chamfer*1.52,depth,metal,s*.7854);
+        if(s===1)block(0,b+lip/2,0,width+lip*2-chamfer*2,lip,depth);
+        if(shape==='wide'){
+          block(s*(r+.0048),.001,0,.0018,height+.003,depth+.003,steel);
+          block(s*(r+.0028),b+.002,0,.005,.002,depth+.003,steel);
+          block(s*.008,-b-.005,.023,.01,.005,.002,steel);
+        }
+      }
+      knob(s*(r+.003),-b-.005,.005,.0026,.003);
+    }
+    if(shape==='closed')knob(r+.004,0,-.004,.006,.006);
+    if(shape==='wide')block(-r-.005,-b-.008,-.005,.013,.013,.045,metal);
+    info.lens=add(new THREE.PlaneGeometry(width,height),mat('lens'),0,y,z-depth*.28,0,0,0,parent);
+    info.sight.set(0,y,z+(pistol?.078:shape==='wide'?.205:.184));info.optic=kind;
+  }
   const finish = () => {
     // 发射器/重武器也带一个随击发后移的装填拉柄，保证所有武器都有后坐枪栓表现。
     if (M.rpg && !info.charging) {
@@ -233,17 +270,10 @@ function buildGunInner(weaponId, view, camo, opts) {
     if (att.laser) { add(bgeo(0.025, 0.022, 0.05), mat('gunPoly'), 0, 0.005, -0.12); addLaser(add, 0, 0.005, -0.146); }
     const opticParent = M.revolver ? root : slideGroup;
     const opticStart = opticParent.children.length;
-    if (att.optic === 'reddot') {
-      add(bgeo(0.03, 0.006, 0.04), metal, 0, 0.07, -0.02, 0, 0, 0, opticParent);
-      add(bgeo(0.004, 0.035, 0.012), metal, -0.016, 0.09, -0.035, 0, 0, 0, opticParent);
-      add(bgeo(0.004, 0.035, 0.012), metal, 0.016, 0.09, -0.035, 0, 0, 0, opticParent);
-      add(bgeo(0.036, 0.004, 0.012), metal, 0, 0.108, -0.035, 0, 0, 0, opticParent);
-      info.lens = add(new THREE.PlaneGeometry(0.028, 0.03), mat('lens'), 0, 0.09, -0.035, 0, 0, 0, opticParent);
-      info.reticle = add(new THREE.CircleGeometry(0.0012, 10), mat('reticle'), 0, 0.09, -0.036, 0, 0, 0, opticParent);
-      info.sight.set(0, 0.09, 0.04);
-      info.optic = 'reddot';
+    if (att.optic === 'reddot'||att.optic==='holo') {
+      reflex(att.optic,.09,-.035,opticParent,true);
+      info.opticParts=opticParent.children.slice(opticStart);
     }
-    if (att.optic === 'reddot') info.opticParts = opticParent.children.slice(opticStart);
     if(weaponId==='eagle'){
       skin([[-.167,.05,.064,.007],[-.159,.05,.069,.009],[-.07,.05,.069,.009],[-.062,.05,.064,.007]],.32,metal,'slide-rib',slideGroup);
     }else if(M.stock==='heavy') {
@@ -628,40 +658,8 @@ function buildGunInner(weaponId, view, camo, opts) {
   info.optic = optic || 'iron';
   if (!optic) info.sight.copy(info.railSight);
   const opticStart = root.children.length;
-  if (optic === 'reddot') {
-    // 与手枪红点同款：开放式框架 + 小镜片（镜筒会在 ADS 时形成一圈黑边）
-    const ry = sightY + 0.002;
-    add(bgeo(0.032, 0.008, 0.045), metal, 0, railY + 0.016 + opticLift, oz);
-    add(bgeo(0.005, 0.038, 0.014), metal, -0.019, ry, oz - 0.016);
-    add(bgeo(0.005, 0.038, 0.014), metal, 0.019, ry, oz - 0.016);
-    add(bgeo(0.043, 0.005, 0.014), metal, 0, ry + 0.0215, oz - 0.016);
-    info.lens = add(new THREE.PlaneGeometry(0.032, 0.03), mat('lens'), 0, ry, oz - 0.016);
-    // 底座螺钉 + 俯仰/风偏调节旋钮
-    det(bgeo(0.005, 0.005, 0.02), dark, -0.011, railY + 0.006 + opticLift, oz - 0.008);
-    det(bgeo(0.005, 0.005, 0.02), dark, 0.011, railY + 0.006 + opticLift, oz - 0.008);
-    det(cgeo(0.006, 0.006, 0.008, 12), steel, 0, ry + 0.026, oz - 0.016, Math.PI / 2);
-    det(cgeo(0.005, 0.005, 0.008, 12), steel, 0.024, ry, oz - 0.016, 0, 0, Math.PI / 2);
-    // 红点贴在镜片后面，按瞄具到眼睛的距离等比缩小，和手枪红点观感一致
-    info.reticle = add(new THREE.CircleGeometry(0.00045, 10), mat('reticle'), 0, ry, oz - 0.017);
-    info.reticle.renderOrder = 10;
-    info.sight.set(0, ry, oz + 0.1);
-  } else if (optic === 'holo') {
-    add(bgeo(0.04, 0.016, 0.07), metal, 0, railY + 0.02 + opticLift, oz);
-    add(bgeo(0.005, 0.04, 0.05), metal, -0.021, sightY + 0.005, oz - 0.01);
-    add(bgeo(0.005, 0.04, 0.05), metal, 0.021, sightY + 0.005, oz - 0.01);
-    add(bgeo(0.047, 0.005, 0.05), metal, 0, sightY + 0.026, oz - 0.01);
-    info.lens = add(new THREE.PlaneGeometry(0.036, 0.034), mat('lens'), 0, sightY + 0.004, oz - 0.03);
-    // 全息镜的电池仓、亮度按键和调节旋钮
-    det(bgeo(0.02, 0.012, 0.03), metal, 0.026, railY + 0.024 + opticLift, oz + 0.005);
-    det(cgeo(0.005, 0.005, 0.006, 12), steel, -0.022, railY + 0.024 + opticLift, oz + 0.01, 0, 0, Math.PI / 2);
-    det(cgeo(0.0065, 0.0065, 0.007, 12), steel, 0, sightY + 0.032, oz - 0.01, Math.PI / 2);
-    const ret = new THREE.Group(); ret.position.set(0, sightY, oz - 0.031); root.add(ret);
-    add(new THREE.RingGeometry(0.0045, 0.0052, 24), mat('reticle'), 0, 0, 0, 0, 0, 0, ret);
-    add(new THREE.CircleGeometry(0.0007, 8), mat('reticle'), 0, 0, 0, 0, 0, 0, ret);
-    // 最后绘制，避免被半透明镜片压暗；depthTest 仍开启，镜框可正常遮挡
-    ret.traverse(o => { if (o.isMesh) o.renderOrder = 10; });
-    info.reticle = ret;
-    info.sight.set(0, sightY, oz + 0.12);
+  if (optic === 'reddot'||optic==='holo') {
+    reflex(optic,sightY+.002,oz-.016);
   } else if (optic === 'acog' || optic === 'thermal') {
     add(bgeo(0.03, 0.02, 0.05), metal, 0, railY + 0.02 + opticLift, oz);
     add(cgeo(0.019, 0.019, 0.12, SEG), metal, 0, sightY + 0.005, oz);
