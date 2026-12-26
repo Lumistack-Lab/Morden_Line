@@ -1,6 +1,6 @@
 import {finish} from './blade.js';
 import {canNight} from './field.js';
-import { pingInfo } from './wheel.js';
+import { pingInfo,sightOffset } from './wheel.js';
 // HUD 显示
 import * as THREE from 'three';
 import { KILLSTREAKS } from './data.js';
@@ -217,13 +217,20 @@ export class HUD {
     const hideCross = !pl.alive || (!pl.mounted && ((ws.adsT > 0.4 && !thirdView) || pl.sprinting));
     _cClass(C, 'ch_station', ch, 'station', !!pl.mounted);
     _cClass(C, 'ch_overheat', ch, 'overheat', !!pl.mounted?.lock);
-    _cStyle(C, 'ch_disp', ch, 'display', hideCross ? 'none' : 'block');
+    const dot=pl.alive&&!pl.mounted&&!thirdView&&!scoped&&ws.adsT>.4&&w?.info?.reticle&&!ws.bladeEquipped;
+    _cStyle(C,'ch_disp',ch,'display',hideCross&&!dot?'none':'block');
+    _cClass(C,'ch_sight',ch,'dotSight',!!dot);
+    _cClass(C,'ch_dot',ch,'shDot',!!game.settings.crosshairDot);
+    _cClass(C,'ch_outline',ch,'shOutline',!!game.settings.crosshairOutline);
+    _cStyle(C,'ch_opacity',ch,'opacity',String(dot?1:game.settings.crosshairOpacity??1));
+    const yKick=pl.mounted?0:sightOffset(game.camera,ws,game.settings,window.innerHeight);
+    _cStyle(C,'ch_follow',ch,'transform',`translateY(${yKick.toFixed(2)}px)`);
     _cVar(C, 'ch_len', ch, '--crosshair-length', (game.settings.crosshairSize ?? 9) + 'px');
     _cVar(C, 'ch_gap', ch, '--crosshair-gap', (game.settings.crosshairGap ?? 4) + 'px');
     _cVar(C, 'ch_thick', ch, '--crosshair-thickness', (game.settings.crosshairThickness ?? 2) + 'px');
     _cVar(C, 'ch_col', ch, '--crosshair-color', game.settings.crosshairColor || '#ffffff');
     if (w && !hideCross) {
-      const spread = pl.mounted ? 0 : ws.currentSpread();
+      const spread = pl.mounted||!game.settings.crosshairDynamic ? 0 : ws.currentSpread();
       const gap = game.settings.crosshairGap ?? 4;
       const length = game.settings.crosshairSize ?? 9;
       const px = Math.round((gap + spread * (window.innerHeight / game.camera.fov) * 0.5) * 10) / 10;
@@ -429,7 +436,7 @@ export class HUD {
       const foe = p.kind === 'enemy' || (p.kind !== 'loot' && p.team && me.team && p.team !== me.team && !(this.game.mode && this.game.mode.ffa));
       pings.push({
         id: 'ping' + p.id,
-        pos: p.pos.clone().setY(p.pos.y + 1.5),
+        pos: p.pos,
         label: pingInfo(p.kind)[2],
         cls: 'ping '+pingInfo(p.kind)[0],
         text: p.name ? `<b>${String(p.name).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}</b>` : '',

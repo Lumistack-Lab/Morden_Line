@@ -288,7 +288,8 @@ const GEN = {
   // Neon residences: smooth lime paint, rift-cut veneer and honed limestone.
   // No cracked masonry, exposed substrate or timber planks from the desert map.
   limewash(x,y,o){
-    const c=239+10*(n2.fbm(x,y,5,3)-.5),dust=n1.fbm(x,y,47,2)-.5;
+    const joint=Math.min(x%0.5,y%0.25)<.005;
+    const c=joint?177:233+24*(n2.fbm(x,y,5,3)-.5),dust=n1.fbm(x,y,47,2)-.5;
     setC(o,c+dust*6,c-3+dust*6,c-7+dust*6);o.h=.5+dust*.017;o.rough=.84+dust*.08;
   },
   veneer(x,y,o){
@@ -297,11 +298,23 @@ const GEN = {
     setC(o,c,c-14,c-27);o.h=.5+grain*.012;o.rough=.69;
   },
   // One 2.4 m repeat contains two columns and four rows, with narrow warm joints.
+  marble(x,y,o){
+    const edge=Math.min(x*2%1,y*2%1)<.007;
+    const grain=n1.fbm(x,y,4,4),wave=.5+.5*Math.sin(25*x+12*y+10*grain);
+    const c=edge?149:233+(grain-.5)*16-28*Math.pow(wave,12);
+    setC(o,c-3,c,c+3);o.h=edge?.44:.5;o.rough=edge?.94:.79;
+  },
+  skyWindows(x,y,o){
+    const a=x*9,b=y*5,light=Math.sin(Math.floor(a)*93.3+Math.floor(b)*62.4);
+    if(a%1>.71||b%1>.57||light<-.32)setC(o,7,17,34);
+    else if(light>.93)setC(o,230,117,142);else setC(o,27,68+light*78,119+light*90);
+    o.h=.5;o.rough=.8;
+  },
   limestone(x,y,o){
     const u=x*2,v=y*4,joint=Math.min(u%1,(v%1)*.5)<.006;
     const cloud=n1.fbm(x,y,5,3),vein=n2.fbm(x,y,11,2);
     const line=Math.max(0,1-Math.abs(cloud+vein*.19-.62)*56);
-    const c=joint?157:224+15*(cloud-.5)-line*10+4*Math.sin(Math.floor(u)*4+Math.floor(v)*2);
+    const c=joint?157:224+22*(cloud-.5)-line*28+4*Math.sin(Math.floor(u)*4+Math.floor(v)*2);
     setC(o,c,c-9,c-21);o.h=joint?.42:.5+.013*(vein-.5);o.rough=joint?.94:.76+cloud*.09;
   },
   // City-only landscaping, matte woven seats and powder-coated street furniture.

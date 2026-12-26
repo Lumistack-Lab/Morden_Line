@@ -1,3 +1,4 @@
+import {sightDirection} from './wheel.js';
 import {makeSuit} from './costume.js';
 import {acoustics,warmth,updateLock,hideDevice,updateDevices,pointOf} from './devices.js';
 import { buildBlade, buildGrip, finish, poseBlade } from './blade.js';
@@ -358,7 +359,7 @@ export class WeaponSystem {
     pl.stats.shots++;
     const cam = game.camera;
     const cameraOrigin = cam.position.clone();
-    const cameraForward = cam.getWorldDirection(new THREE.Vector3());
+    const cameraForward=sightDirection(cam,this,game.settings,new THREE.Vector3());
     const muzzleW = this.muzzleWorld(new THREE.Vector3());
     // Aim through the exact screen-center ray, then send the shot from the muzzle
     // toward that same world-space point. This removes the camera/muzzle parallax.
@@ -448,7 +449,7 @@ export class WeaponSystem {
       game.effects.blood(best.chestPos(new THREE.Vector3()), fwd, false);
     } else {
       const hit = game.world.raycast(origin, fwd, 1.8);
-      if (hit) { game.effects.impact(hit.point, hit.normal, hit.box.mat || 'concrete'); if(!(this.bladeEquipped && game.audio.bladeHit?.(false,this.heavyMelee))) game.audio.click(700, 0.08, 0.4); }
+      if (hit) { if(hit.box.panel)game.world.alterPanel(hit.box.panel,this.heavyMelee?75:35);game.effects.impact(hit.point, hit.normal, hit.box.mat || 'concrete'); if(!(this.bladeEquipped && game.audio.bladeHit?.(false,this.heavyMelee))) game.audio.click(700, 0.08, 0.4); }
     }
   }
   melee(heavy=false) {
@@ -680,6 +681,7 @@ export class WeaponSystem {
     if (w.info.ironParts) {
       for (const part of w.info.ironParts) part.visible = false;
     }
+    if(w.info.reticle)w.info.reticle.visible=third||this.adsT<=.4||scoped;
     if (this.nadeRig) {
       // 手里托着雷：右下角、雷体前倾（引信朝前上方），投出时先向后引臂再挥出
       const sty = this.state === 'cook' ? this.throwStyle : this.pendingThrowStyle;

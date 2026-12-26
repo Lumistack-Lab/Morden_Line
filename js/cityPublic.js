@@ -98,14 +98,18 @@ function boulevard(w,vertical,fixed,start,end,breaks){
   }
 }
 export function publicSpace(w){
-  w.plazas=[{name:'星环广场',x:200,z:0,r:28},{name:'栖霞庭',x:104,z:-99,r:12},{name:'南园',x:295,z:96,r:12}];
+  const core=w.regions.includes('core'),belt=w.regions.includes('newtown');
+  w.plazas=core?[{name:'星环广场',x:170,z:0,r:28},{name:'栖霞庭',x:72,z:-96,r:12},{name:'南园',x:268,z:96,r:12}]:[];
   w.plazas.forEach((p,i)=>square(w,p,i===0));
-  w.playgrounds=[{x:-134,z:-30},{x:-66,z:30}];
+  w.playgrounds=belt?[{x:-134,z:-30},{x:-66,z:30}]:[];
   w.playgrounds.forEach((p,i)=>playground(w,p,i?1:-1));
-  boulevard(w,true,200,-176,-28,[-146,-113,-82,-45]);
-  boulevard(w,true,200,28,176,[41,78,112,145]);
-  boulevard(w,false,0,22,172,[52,87,121,156]);
-  boulevard(w,false,0,228,374,[244,277,312,347]);
+  if(core){
+    boulevard(w,true,170,-146,-28,[-115,-78,-44]);
+    boulevard(w,true,170,28,146,[44,78,115]);
+    boulevard(w,false,0,22,142,[54,90,126]);
+    boulevard(w,false,0,198,317,[214,250,286]);
+  }
+  if(belt){
   // Smaller lanes taper into a shared pedestrian surface in the transition belt.
   for(const z of [-45,-15,15,45])for(let x=-213;x<14;x+=6)w.box(x,.012,z,2.7,.012,.11,'whitePaint',trim);
   for(const x of [-185,-151,-117,-83,-49,-15]){
@@ -115,7 +119,8 @@ export function publicSpace(w){
       if(z===36||z===-54)w.tree(x+3,z,.81);
     }
   }
-  for(const [x,z] of [[-212,15],[-118,15],[-52,-45],[78,2.62],[262,-2.9],[197.5,125]])w.car(x,z,x>190&&x<204?0:Math.PI/2,0x465a71);
+  }
+  for(const [x,z] of [[-212,15],[-118,15],[-52,-45],[78,2.62],[262,-2.9],[167.5,125]])if(w.districtAt(x,z))w.car(x,z,x>164&&x<175?0:Math.PI/2,0x465a71);
 }
 
 // Extend each arm of the actual T boundary, not the old square horizon.
@@ -125,30 +130,20 @@ export function outskirts(w){
   w.outerBlocks=0;
   function band(x0,x1,z0,z1){
     w.box((x0+x1)/2,.005,(z0+z1)/2,x1-x0,.044,z1-z0,'asphalt',trim);
-    for(let x=x0+13;x<x1-10;x+=27)for(let z=z0+13;z<z1-10;z+=27){
-      if(Math.hypot(x,z)>597||rand()<.125)continue;
-      const a=13+rand()*8,d=12+rand()*8,h=12+Math.floor(rand()*17)*3.4;
+    // A single window atlas per skyline block replaces the separate window bars.
+    for(let x=x0+11;x<x1-9;x+=23)for(let z=z0+11;z<z1-9;z+=23){
+      if(Math.hypot(x,z)>594)continue;
+      const a=15+rand()*5,d=14+rand()*6,h=42+Math.floor(rand()*37)*3.4;
       const u=x+rand()*2-1,v=z+rand()*2-1;
-      w.outerBlocks++;
-      w.box(u,.05,v,a,h,d,rand()<.46?'cityBlack':'citySlate',trim);
-      w.box(u,h+.05,v,a+.43,.29,d+.43,'concreteDark',trim);
-      w.box(u+2,h+.34,v-1,4.6,2.3,3.9,'steel',trim);
-      for(const s of [-1,1]){
-        w.box(u+s*(a/2-.56),.2,v,.48,h-.16,d+.18,'darkMetal',trim);
-        for(let y=3;y<h-1.2;y+=3.4){
-          w.box(u,y,v+s*(d/2+.04),a-2,1.54,.08,'windowDark',trim);
-          w.box(u+s*(a/2+.04),y,v,.08,1.54,d-2,'windowDark',trim);
-          if(rand()<.62)w.box(u+s*a*.21,y+.13,v+s*(d/2+.1),a*.27,1.19,.06,'cityWarm',trim);
-          if(rand()<.45)w.box(u+s*(a/2+.11),y+.14,v-s*d*.21,.07,1.17,d*.22,'cityJade',trim);
-        }
-      }
+      w.outerBlocks++;w.highestBackdrop=Math.max(w.highestBackdrop||0,h);
+      w.box(u,.05,v,a,h,d,'citySky',trim);
+      w.box(u,h+.05,v,a+.19,.52,d+.19,'cityBlack',trim);
+      if(rand()<.44)w.box(u,h-.45,v,a+.04,.23,d+.04,rand()<.5?'cityAzure':'cityRose',trim);
     }
   }
-  for(const s of [-1,1]){
-    const strip=(lo,hi,d)=>band(lo,hi,s<0?-620:d,s<0?-d:620);
-    strip(-380,20,80);strip(20,380,180);
-  }
-  band(-620,-380,-620,620);band(380,620,-620,620);
+  const rects=w.regions.map(id=>w.def.layout.regions[id]);
+  for(const r of rects){band(r.x0,r.x1,-620,r.z0);band(r.x0,r.x1,r.z1,620);}
+  band(-620,rects[0].x0,-620,620);band(rects.at(-1).x1,620,-620,620);
   // Mark dry parcels in the shared wetness image. Value 255 is outside the
   // procedural road's [37,186] range and explicitly skipped by the SSR pass.
   const tex=w.streetMap;if(!tex)return;

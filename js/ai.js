@@ -21,6 +21,20 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 let botId = 0;
 
 // Lightweight simulations may supply only raw links; live worlds build the index once.
+function nearItems(w,key,p){
+  const items=w[key];if(items.length<128)return items;
+  const index=w._levels??={};
+  if(!index[key]){
+    const bins=index[key]=new Map();
+    for(const v of items){
+      const y=v.door?.y??v.y0-1;
+      for(let i=Math.floor((y-1)/3);i<=Math.floor((y+1)/3);i++){
+        if(!bins.has(i))bins.set(i,[]);bins.get(i).push(v);
+      }
+    }
+  }
+  return index[key].get(Math.floor(p.y/3))||[];
+}
 function routeCandidates(w,y){
   if(w.routeEntries)return w.routeEntries(y);
   const entries=[];
@@ -53,7 +67,13 @@ export class Bot {
     applyFlashTex(this.model);
     this.model.root.rotation.y=this.yaw;
     this.model.root.position.copy(this.pos);
-    game.scene.add(this.model.root);
+    // Three normally walks even invisible subtrees. Keep getWorldPosition working
+    // for the muzzle and catch up the pose as soon as the rig enters the view.
+    const root=this.model.root,update=root.updateMatrixWorld;
+    root.updateMatrixWorld=function(force){if(!this.userData.culled)update.call(this,force);};
+    const hips=this.model.hips,tree=hips.updateMatrixWorld;
+    hips.updateMatrixWorld=function(force){if(this.visible)tree.call(this,force);};
+    game.scene.add(root);
     if (o.tag) { this.tag = makeNameTag(this.name, o.tagColor || '#6cf'); this.model.root.add(this.tag); }
     this.anim = { speed: 0, phase: Math.random() * 6, crouch: 0, pitch: 0, dead: false, deadT: 0, fallDir: 1, fallRoll: 0, recoil: 0 };
     this.mag = this.stats.mag;
@@ -182,6 +202,7 @@ export class Bot {
       // 蹲伏或远距离降低发现概率
       const stealthCheck = !tracking && !this.alerted && this.role === 'guard';
       if (stealthCheck && dist > view * 0.75) continue;
+      if(!stealthCheck && dist*(e===this.target?.7:1)>=bestD)continue;
       if (game.world.lineBlocked(eye, tc) && game.world.lineBlocked(eye, e.eyePos(_d))) continue;
       if (game.effects.smokeBlocks(eye, tc)) continue;
       if (stealthCheck) {
@@ -202,6 +223,11 @@ export class Bot {
     if (this.susp && game.time - (this.suspSeen || 0) > 0.5) this.susp = Math.max(0, this.susp - 0.04);
     if (best) {
       if (best !== this.target || !this.targetVisible) {
+        if(this.difficulty>=3&&this.role==='mp'&&!game.mode?.ffa&&game.addPing&&game.time>=(game.botCallAt||0)){
+          game.botCallAt=game.time+7;
+          game.addPing(best.pos,this.name,this.team,false,'enemy','bot'+this.id);
+          if(game.mode?.isHost&&this.netCid)game.mode.net.bc({e:'ping',p:best.pos.toArray(),botCid:this.netCid,n:this.name,k:'enemy'});
+        }
         let react = this.diff.react * rand(0.8, 1.3);
         if (best.isPlayer && best.hasPerk('coldblooded')) react *= 1.8;
         if (!this.alerted) react *= 1.5;
@@ -249,7 +275,7 @@ export class Bot {
     const game = this.game;
     if (game.pathBudget <= 0) return;
     game.pathBudget--;
-    this.path = game.world.findPath(this.pos, goal);
+    this.path = game.world.findPath(this.pos,goal,game.world.cityStarts?1300:Infinity);
     this.pathT = game.time; this.pathGoal = goal.clone();
   }
   // 沿路径移动，返回期望速度方向
@@ -259,7 +285,8 @@ export class Bot {
     const dGoal = Math.hypot(goal.x - this.pos.x, goal.z - this.pos.z);
     if (dGoal < 0.8) { this.path = null; return out.set(0, 0, 0); }
     // 直线可达直接走
-    if (!this.path || !this.pathGoal || this.pathGoal.distanceTo(goal) > 2.5 || game.time - this.pathT > 4) this.requestPath(goal);
+    const expired=this.path?.partial&&this.path.length===1&&this.pos.distanceToSquared(this.path[0])<1;
+    if(expired||!this.pathGoal||this.pathGoal.distanceToSquared(goal)>6.25||game.time-this.pathT>(this.path?4:.75))this.requestPath(goal);
     let next = goal;
     if (this.path && this.path.length) {
       while (this.path.length > 1 && Math.hypot(this.path[0].x - this.pos.x, this.path[0].z - this.pos.z) < 0.8) this.path.shift();
@@ -275,6 +302,18 @@ export class Bot {
     if (!p) return true;
     const dx = this.pos.x - p.pos.x, dz = this.pos.z - p.pos.z;
     return dx*dx+dz*dz < (game.quality?.detail??26)**2;
+  }
+  advance(dt){
+    // Keep current contacts, close combat, traversal and visible movement at full rate.
+    const g=this.game;
+    if((this._offScreen||this.model._simple)&&g.bots.length>=40&&this.alive&&!this.mounted&&!this.ride&&!this.vaultMove&&
+       !this.targetVisible&&this.pos.distanceToSquared(g.camera.position)>625){
+      this._debt=(this._debt||0)+dt;
+      if(this._debt<.049&&((g.botFrame+this.id)%3))return;
+      dt=this._debt;
+    }else dt+=this._debt||0;
+    this._debt=0;
+    if(dt>.055){this.update(dt/2);this.update(dt/2);}else this.update(dt);
   }
   update(dt) {
     const game = this.game;
@@ -409,7 +448,7 @@ export class Bot {
     if (dl > maxS) desired.multiplyScalar(maxS / dl);
     // 分离
     for (const o of game.bots) {
-      if (this.mounted || o === this || !o.alive) continue;
+      if (this.mounted || o === this || !o.alive || Math.abs(o.pos.y-this.pos.y)>1.7) continue;
       const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, d2 = dx * dx + dz * dz;
       if (d2 < 0.7 && d2 > 0.0001) { const d = Math.sqrt(d2); desired.x += dx / d * 1.5; desired.z += dz / d * 1.5; }
     }
@@ -430,6 +469,11 @@ export class Bot {
       this.vel.x+=(desired.x-this.vel.x)*k;this.vel.z+=(desired.z-this.vel.z)*k;
     }
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    if(game.world.flatEntries&&this.vel.lengthSq()>.1&&(game.botFrame+this.id)%6===0){
+      const origin=this.pos.clone();origin.y+=1.2;
+      const panel=game.world.raycast(origin,this.vel.clone().normalize(),1.55)?.box.panel;
+      if(panel?.door)game.world.alterPanel(panel,0,true);
+    }
     game.world.collide(this.pos, this.vel, this.radius, 1.7);
     const gh = game.world.groundHeight(this.pos.x, this.pos.z, this.pos.y, this.radius);
     if (this.static) { /* 固定位置（塔楼） */ }
@@ -464,7 +508,12 @@ export class Bot {
     A.action=this.throwPose>0?'throw':this.reloadT>0?'reload':'';
     A.progress=this.throwPose>0?1-this.throwPose/.4:this.reloadT>0?1-this.reloadT/this.poseDuration:0;
     A.slide=this.sliding; A.speed = spd; A.phase += dt * spd * 2.2; A.crouch = this.crouchT; A.pitch = this.pitch;
-    animateSoldier(this.model, A, dt);
+    // Physics, senses, shot timing and animation phase stay live. Sample only
+    // cosmetic joint IK less frequently when no camera sees the rig.
+    this.poseTime=(this.poseTime||0)+dt;
+    const crowded=game.bots.length>=40;
+    const cadence=!crowded||this.model.flash.visible?0:this._offScreen?.125:this.model._simple?.049:0;
+    if(this.poseTime>=cadence){animateSoldier(this.model,A,this.poseTime);this.poseTime=0;}
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = this.yaw;
     // 脚步声
@@ -505,6 +554,17 @@ export class Bot {
       }
       return;
     }
+    if(role==='mp'&&this.command?.until>game.time&&!this.static){
+      const {point,kind}=this.command;
+      if(this.pos.distanceToSquared(point)<9){
+        if(kind==='guard'){desired.set(0,0,0);return;}
+        this.command=null;
+      }else{
+        if(this.route?.entry||this.routeToward(point))this.mapRoute(desired);
+        else this.steer(point,kind==='guard'?4.2:6.1,desired);
+        return;
+      }
+    }
     if (this.role==='mp' && !this.static && this.mapRoute(desired)) return;
     // 多人：由模式决定目标
     this.goalT -= dt;
@@ -542,7 +602,7 @@ export class Bot {
       const near = (p,dist,y=0.9) => Math.abs(p.y-this.pos.y)<y && p.distanceToSquared(this.pos)<dist*dist;
       const stationsNear=d>=2 ? stations?.items.filter(s=>near(s.pos,12) && !stations.occupied(s)) : null;
       const links=routeCandidates(w,this.pos.y).filter(x=>near(x.pos,13));
-      const rooms=w.rooms.filter(x=>near(x.door,15));
+      const rooms=nearItems(w,'rooms',this.pos).filter(x=>near(x.door,15));
       const roll=Math.random();
       if (stationsNear?.length && roll<0.20+0.05*d) {
         const s=pick(stationsNear); r={points:[s.pos],station:s,end:now+13};
@@ -551,7 +611,7 @@ export class Bot {
       } else if (rooms.length && roll<0.64+0.07*d) {
         const room=pick(rooms); r={points:[room.door,room.inside,room.corner,room.inside,room.door],room,end:now+23};
       } else if (roll<0.96) {
-        const win=w.windows.filter(x=>Math.abs(x.y0-this.pos.y-1)<0.65 && Math.hypot(x.x-this.pos.x,x.z-this.pos.z)<10);
+        const win=nearItems(w,'windows',this.pos).filter(x=>Math.abs(x.y0-this.pos.y-1)<0.65 && Math.hypot(x.x-this.pos.x,x.z-this.pos.z)<10);
         if (win.length) {
           const x=pick(win), side=Math.sign((this.pos.x-x.x)*x.nx+(this.pos.z-x.z)*x.nz)||1;
           r={points:[new THREE.Vector3(x.x+x.nx*side*1.1,this.pos.y,x.z+x.nz*side*1.1)],window:x,end:now+10};

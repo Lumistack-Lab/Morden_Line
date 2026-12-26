@@ -1,4 +1,8 @@
-# Morden Line · Modern Frontline 2.3.1
+# Morden Line · Modern Frontline 2.4.0
+
+**2.4.0 · Neon districts and multiplayer**
+
+Choose a connected set of districts. Press F to open apartment doors; break glazed panes before vaulting. Hold middle mouse and select the top sector to replace your persistent marker. Use `/redeploy` or `/kill` in a match. F5 cycles four camera views in filming mode only. For TCP forwarding, open the game locally on both machines and enter the host's public domain and mapped port in the guest lobby. Team Deathmatch supports custom squads, player picks and named bots with individual difficulty.
 
 **2.3.1 · Neon City finishes and operator wardrobe**
 

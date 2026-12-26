@@ -1,3 +1,5 @@
+import {makePanels,change,tick,sealWindows} from './panels.js';
+import {neonLetters} from './nightSigns.js';
 import { wetMap } from './rain.js';
 import { localLandmarks } from './localLandmarks.js';
 import { surfaceTier } from './surfaceTiers.js';
@@ -128,7 +130,7 @@ export class World {
       if(this.def.id==='neon' && !opt.panel && !this.staticReady && matName!=='asphaltWet'){
         const trim=opt.collide===false && Math.max(w,h,d)<=3.5 && ((w<=.14)+(h<=.14)+(d<=.14)>=2) && /^(metal|steel|darkMetal|wood|concreteDark|container)/.test(matName);
         cityBox(this,m,cx,y0+h/2,cz,w,h,d,opt.texScale||m.userData.texScale||2,
-          !opt.rotY&&(opt.worldUV||/^(brick|plaster|concrete|tiles|sidewalk|city)/.test(finish)),trim,opt.rotY,opt.facade);
+          !opt.rotY&&(opt.worldUV||/^(brick|plaster|concrete|tiles|sidewalk|city)/.test(finish)),trim,opt.rotY,opt.facade,opt.inside);
       }else{
       const g = opt.panel ? freightShell(w,h,d,opt.panel) : boxGeo(w, h, d, opt.texScale || m.userData.texScale || 2);
       if (opt.rotY) g.rotateY(opt.rotY);
@@ -556,6 +558,8 @@ export class World {
     this.props.push(p);
     return p;
   }
+  alterPanel(p,dmg,open=false,remote=false){change(this,p,dmg,open,remote);}
+  tickRepair(dt){tick(this,dt);}
   damageProp(p, dmg, opts = {}) {
     if (!p || !p.alive || !(dmg > 0)) return false;
     p.hp -= dmg;
@@ -566,6 +570,7 @@ export class World {
   breakProp(p, opts = {}) {
     if (!p || !p.alive) return;
     p.alive = false; p.hp = 0;
+    if(!p.savedMaterials){p.savedMaterials=[];p.group.traverse(o=>{if(o.isMesh)p.savedMaterials.push([o,o.material]);});}
     if (p.kind === 'barrel') {
       // 油桶：桶身消失，留一滩火
       this.boxes = this.boxes.filter(b => !p.cols.includes(b));
@@ -584,8 +589,9 @@ export class World {
       if (o === p || !o.alive) continue;
       const d = Math.hypot(o.x - p.x, o.z - p.z);
       if (d > p.r + o.r + (p.kind === 'barrel' ? 5 : 9)) continue;
+      const cycle=this.epoch;
       setTimeout(() => {
-        if (this.game.world !== this) return;
+        if (this.game.world !== this||cycle!==this.epoch) return;
         this.damageProp(o, 9999, { chain: true, weapon: '连锁爆炸', netVis: opts.netVis });
       }, 180 + d * 10);
     }
@@ -743,7 +749,7 @@ export class World {
     g.position.set(tk.x, 0, tk.z);
     this.root.add(g);
     // 残骸留一个矮碰撞：还能当掩体 / 爬上去
-    drum(this,tk.x,tk.z,0,stumpH,tk.r,'metal');
+    tk.stump=g;tk.stumpBox=drum(this,tk.x,tk.z,0,stumpH,tk.r,'metal');
     // 余火
     if (this.game.effects) {
       this.game.effects.addFireSource(new THREE.Vector3(tk.x, stumpH + 0.25, tk.z), tk.r * 0.6, 20);
@@ -754,8 +760,9 @@ export class World {
       if (o === tk || !o.alive) continue;
       const d = Math.hypot(o.x - tk.x, o.z - tk.z);
       if (d > tk.r + o.r + 16) continue;
+      const cycle=this.epoch;
       setTimeout(() => {
-        if (this.game.world !== this) return;
+        if (this.game.world !== this||cycle!==this.epoch) return;
         this.damageTank(o, 9999, { chain: true, weapon: '连锁爆炸', netVis: opts.netVis });
       }, 180 + d * 8);
     }
@@ -966,7 +973,7 @@ export class World {
         for (const c of wins[side] || [-len/4,len/4]) {
           if (arr.some(o=>Math.abs(o.c-len/2-c)<(width+o.w)/2+.12)) continue;
           arr.push({c:len/2+c,w:width,y0:1,y1:top});
-          this.windows.push({x:cx+nx*w/2+(nz?c:0),z:cz+nz*d/2+(nx?c:0),nx,nz,y0:y+1,y1:y+top});
+          this.windows.push({x:cx+nx*w/2+(nz?c:0),z:cz+nz*d/2+(nx?c:0),nx,nz,width,y0:y+1,y1:y+top});
         }
         return arr;
       };
@@ -1151,6 +1158,7 @@ export class World {
     sun.color.set(airport?0xfff3e5:env.sunColor);sun.intensity=env.sun*(desert?.87:snow?.88:1);
     sun.shadow.intensity=desert?.49:snow?.54:id==='yard'?.8:1;
     this.scene.fog.color.set(airport?0xd1d2ce:env.fog);
+    if(id==='neon')this.scene.fog.density=q.id==='lite'?.0145:q.id==='medium'?.0108:env.fogDensity;
     if(this.staticReady){
       cityTier(this,q.surface);surfaceTier(this,q.surface);updateSkyline(this,q);localLandmarks(this,q);
     }
@@ -1223,6 +1231,7 @@ export class World {
   }
 
   finalize() {
+    neonLetters(this);
     setHorizon(this);
     for (const [m, list] of this.geoLists) {
       // 移除非索引/索引差异：统一非索引
@@ -1240,7 +1249,9 @@ export class World {
     }
     this.geoLists.clear(); this.staticBoxes.clear();
     this.batchStatic();
+    sealWindows(this);
     flushCity(this);
+    makePanels(this);
     this.staticReady=true;
     if (this.def.env.blizzard) this.storm = blizzard(this);
     this._boxIndexOn = true;
@@ -1330,10 +1341,7 @@ export class World {
   }
 
   update(dt, t, camPos, focus=camPos) {
-    if(this.cityMeshes&&camPos){
-      // Beyond this distance the exponential night fog has already reached 99.7%.
-      for(const {mesh} of this.cityMeshes)mesh.visible=mesh.boundingBox.distanceToPoint(camPos)<295;
-    }
+    if(this.panels)this.tickRepair(dt);
     for (const f of this.animated) f(t, dt);
     // 受损油罐冒黑烟（血量越低越浓），给"还能打"的视觉反馈
     if (this.tanks.length && this.game.effects) {
@@ -1397,7 +1405,7 @@ export class World {
       const [ix0, ix1, iz0, iz1] = span(boxes[bi]);
       for (let z = iz0; z <= iz1; z++) for (let x = ix0; x <= ix1; x++) items[fill[z * n + x]++] = bi;
     }
-    this._boxGrid = { n, cell, half, offsets, items };
+    this._boxGrid = { n, cell, half, offsets, items, layers:new Map() };
     this._boxGridRef = boxes; this._boxGridLen = boxes.length;
     this._boxStamp = new Uint32Array(boxes.length);
     this._stampSeq = 0;
@@ -1414,7 +1422,7 @@ export class World {
   }
   _pushCand(bi) {
     const stamp = this._boxStamp, seen = this._stampSeq;
-    if (stamp[bi] === seen) return;
+    if (stamp[bi] === seen || this.boxes[bi].disabled) return;
     stamp[bi] = seen;
     let c = this._cand;
     if (!c) c = this._cand = new Int32Array(256);
@@ -1425,7 +1433,22 @@ export class World {
     c[this._candCount++] = bi;
   }
   // 收集与 xz 矩形相交格子中的候选盒索引；返回 null 表示未启用索引（调用方走线性回退）
-  _gatherBoxes(x0, z0, x1, z1) {
+  // A storey cache only for densely stacked columns. Preserve the original
+  // candidate order, including movable gates at their largest extent.
+  _layer(G,c,y){
+    const row=Math.floor(y/6),key=row*G.n*G.n+c;
+    let ids=G.layers.get(key);
+    if(!ids){
+      ids=[];
+      for(let i=G.offsets[c];i<G.offsets[c+1];i++){
+        const id=G.items[i],b=this.boxes[id];
+        if(b.y0<=row*6+6 && (b.maxY??b.y1)>=row*6)ids.push(id);
+      }
+      G.layers.set(key,ids);
+    }
+    return ids;
+  }
+  _gatherBoxes(x0, z0, x1, z1, low=-Infinity, high=Infinity) {
     const G = this._ensureBoxIndex();
     if (!G) return null;
     this._nextStamp(); this._candCount = 0;
@@ -1436,12 +1459,18 @@ export class World {
     const iz1 = Math.max(0, Math.min(n - 1, Math.floor((z1 + half) / cell)));
     for (let z = iz0; z <= iz1; z++) for (let x = ix0; x <= ix1; x++) {
       const c = z * n + x;
-      for (let k = offsets[c], e = offsets[c + 1]; k < e; k++) this._pushCand(items[k]);
+      if(offsets[c+1]-offsets[c]>24&&high-low<6){
+        if(Math.floor(low/6)===Math.floor(high/6)){
+          for(const id of this._layer(G,c,low))this._pushCand(id);
+        }else for(let k=offsets[c];k<offsets[c+1];k++){
+          const id=items[k],b=this.boxes[id];if(b.y0<=high&&b.y1>=low)this._pushCand(id);
+        }
+      }else for (let k = offsets[c], e = offsets[c + 1]; k < e; k++) this._pushCand(items[k]);
     }
     return this._cand;
   }
   // 沿 xz 线段做 2D DDA，收集经过格子中的候选盒索引；起点在地图外时返回 null 回退线性扫描
-  _rayCandidates(ox, oz, dx, dz, maxT, oy, dy) {
+  _rayCandidates(ox, oz, dx, dz, maxT, oy, dy, any=false) {
     const G = this._ensureBoxIndex();
     if (!G) return null;
     const n = G.n, half = G.half, cell = G.cell, offsets = G.offsets, items = G.items;
@@ -1455,16 +1484,21 @@ export class World {
     let tMaxZ = stepZ > 0 ? (((iz + 1) * cell - half) - oz) / dz : stepZ < 0 ? ((iz * cell - half) - oz) / dz : Infinity;
     // Only floors touched in this cell can intercept the ray. A wide box may
     // span several cells: do not stamp it until it overlaps the local Y range.
-    const clipY=this.def.id==='neon' && oy!==undefined && Number.isFinite(maxT);
+    const clipY=(any||this.def.id==='neon') && oy!==undefined && Number.isFinite(maxT);
     let enter=0;
     for (let guard = 0; guard < 2048; guard++) {
       const c = iz * n + ix;
       if(clipY){
         const exit=Math.min(maxT,tMaxX,tMaxZ),a=oy+dy*enter,b=oy+dy*exit;
         const lo=Math.min(a,b)-.001,hi=Math.max(a,b)+.001;
-        for(let k=offsets[c],e=offsets[c+1];k<e;k++){
-          const id=items[k],box=this.boxes[id];
-          if(box.y0<=hi && box.y1>=lo)this._pushCand(id);
+        const band=offsets[c+1]-offsets[c]>32&&Math.floor(lo/6)===Math.floor(hi/6)?this._layer(G,c,lo):null;
+        const list=band||items;
+        for(let k=band?0:offsets[c],e=band?band.length:offsets[c+1];k<e;k++){
+          const id=list[k],box=this.boxes[id];
+          if(box.disabled||box.y0>hi||box.y1<lo)continue;
+          if(any){
+            if(rayCover(ox,oy,oz,dx,dy,dz,box,maxT-.05)>=0)return true;
+          }else this._pushCand(id);
         }
         enter=exit;
       }else for(let k=offsets[c],e=offsets[c+1];k<e;k++)this._pushCand(items[k]);
@@ -1478,7 +1512,7 @@ export class World {
         if (iz < 0 || iz >= n) break;
       }
     }
-    return this._cand;
+    return any?false:this._cand;
   }
   // ---------- 碰撞查询 ----------
   raycast(o, d, maxT, ignorePen = false) {
@@ -1493,7 +1527,7 @@ export class World {
       }
     } else {
       for (let i = 0; i < bx.length; i++) {
-        const b = bx[i];
+        const b = bx[i];if(b.disabled)continue;
         const t = rayCover(o.x, o.y, o.z, d.x, d.y, d.z, b, best);
         if (t >= 0 && t < best) { best = t; hit = b; }
       }
@@ -1510,15 +1544,10 @@ export class World {
     if (L < 0.01) return false;
     const ix = dx / L, iy = dy / L, iz = dz / L;
     const bx = this.boxes;
-    const cand = this._rayCandidates(a.x, a.z, ix, iz, L, a.y, iy);
-    if (cand) {
-      for (let i = 0; i < this._candCount; i++) {
-        if (rayCover(a.x, a.y, a.z, ix, iy, iz, bx[cand[i]], L - 0.05) >= 0) return true;
-      }
-      return false;
-    }
+    const blocked=this._rayCandidates(a.x,a.z,ix,iz,L,a.y,iy,true);
+    if(blocked!==null)return blocked;
     for (let i = 0; i < bx.length; i++) {
-      if (rayCover(a.x, a.y, a.z, ix, iy, iz, bx[i], L - 0.05) >= 0) return true;
+      if (!bx[i].disabled&&rayCover(a.x, a.y, a.z, ix, iy, iz, bx[i], L - 0.05) >= 0) return true;
     }
     return false;
   }
@@ -1526,7 +1555,7 @@ export class World {
   collide(pos, vel, radius, height, step = 0.45) {
     const bx = this.boxes;
     for (let iter = 0; iter < 2; iter++) {
-      const cand = this._gatherBoxes(pos.x - radius, pos.z - radius, pos.x + radius, pos.z + radius);
+      const cand = this._gatherBoxes(pos.x - radius, pos.z - radius, pos.x + radius, pos.z + radius,pos.y+step,pos.y+height);
       if (cand) {
         for (let ci = 0; ci < this._candCount; ci++) {
           const b = bx[cand[ci]];
@@ -1554,7 +1583,7 @@ export class World {
         continue;
       }
       for (let i = 0; i < bx.length; i++) {
-        const b = bx[i];
+        const b = bx[i];if(b.disabled)continue;
         if (b.y1 <= pos.y + step || b.y0 >= pos.y + height) continue;
         if (pos.x + radius < b.x0 || pos.x - radius > b.x1 || pos.z + radius < b.z0 || pos.z - radius > b.z1) continue;
         if (b.frame) { resolveCover(b.frame,pos,vel,radius); continue; }
@@ -1580,7 +1609,8 @@ export class World {
   groundHeight(x, z, feetY, radius, step = 0.45) {
     let g = 0;
     const bx = this.boxes, r = radius * 0.7;
-    const cand = this._gatherBoxes(x - r, z - r, x + r, z + r);
+    const low=feetY-2;
+    let cand = this._gatherBoxes(x - r, z - r, x + r, z + r,this.def.id==='neon'?low:-Infinity,feetY+step);
     if (cand) {
       for (let i = 0; i < this._candCount; i++) {
         const b = bx[cand[i]];
@@ -1589,10 +1619,19 @@ export class World {
         if (b.frame && !intersects(b.frame,x,z,r)) continue;
         g = b.y1;
       }
+      if(g<low&&this.def.id==='neon'&&step<4){
+        // Looking down a shaft or off a roof: search the entire column.
+        cand=this._gatherBoxes(x-r,z-r,x+r,z+r);
+        for(let i=0;i<this._candCount;i++){
+          const b=bx[cand[i]];
+          if(b.y1>feetY+step||b.y1<=g||x+r<b.x0||x-r>b.x1||z+r<b.z0||z-r>b.z1)continue;
+          if(!b.frame||intersects(b.frame,x,z,r))g=b.y1;
+        }
+      }
       return g;
     }
     for (let i = 0; i < bx.length; i++) {
-      const b = bx[i];
+      const b = bx[i];if(b.disabled)continue;
       if (b.y1 > feetY + step || b.y1 <= g) continue;
       if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue;
       if (b.frame && !intersects(b.frame,x,z,r)) continue;
@@ -1615,6 +1654,7 @@ export class World {
       return c;
     }
     for (const b of bx) {
+        if(b.disabled)continue;
       if (b.y0 < feetY + 0.5 || b.y0 >= c) continue;
       if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue;
       if (b.frame && !intersects(b.frame,x,z,r)) continue;
@@ -1627,7 +1667,7 @@ export class World {
   }
   solidAt(x, y, z, r = 0.3) {
     const bx = this.boxes;
-    const cand = this._gatherBoxes(x - r, z - r, x + r, z + r);
+    const cand = this._gatherBoxes(x - r, z - r, x + r, z + r,y-.15,y+.15);
     if (cand) {
       for (let i = 0; i < this._candCount; i++) {
         const b = bx[cand[i]];
@@ -1640,6 +1680,7 @@ export class World {
       return null;
     }
     for (const b of bx) {
+        if(b.disabled)continue;
       if (b.y1 - b.y0 < 0.2) continue;
       if (y + 0.15 < b.y0 || y - 0.15 > b.y1) continue;
       if (x + r < b.x0 || x - r > b.x1 || z + r < b.z0 || z - r > b.z1) continue;
@@ -1655,6 +1696,7 @@ export class World {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     let best = null;
     for (const w of this.windows) {
+      if(w.pane&&!w.pane.broken)continue;
       const dx = w.x - pos.x, dz = w.z - pos.z;
       const d = Math.hypot(dx, dz);
       if (d < 0.2 || d > 1.75) continue;
@@ -1672,6 +1714,10 @@ export class World {
       // A tall lintel may be less than one step below the next floor. Probe
       // from the sill, never from the lintel, for both directions of a vault.
       const gy = this.groundHeight(tx, tz, w.y0, .25, .38);
+      if(!gliding){
+        if(this.solidAt(w.x,w.y0+.51,w.z,.26)||Math.abs(dx*w.nz-dz*w.nx)>.62)continue;
+        if(gy>=pos.y-1.4&&(this.ceilingHeight(tx,tz,gy,.33)<gy+1.82||this.solidAt(tx,gy+.45,tz,.33)))continue;
+      }
       if (gliding) {
         if (Math.abs(gy - (w.y0 - 1)) > .22 || this.ceilingHeight(tx,tz,gy,.36) < gy+1.82) continue;
         const landing=new THREE.Vector3(tx,gy,tz);
@@ -1695,7 +1741,7 @@ export class World {
     this.grid = new Uint8Array(n * n);
     const inf = 0.4;
     for (const b of this.boxes) {
-      if (b.y1 <= 0.45 || b.y0 >= 1.7) continue;
+      if (b.panel||b.y1 <= 0.45 || b.y0 >= 1.7) continue;
       const ix0 = Math.floor((b.x0 - inf + this.half) / cs), ix1 = Math.floor((b.x1 + inf + this.half) / cs);
       const iz0 = Math.floor((b.z0 - inf + this.half) / cs), iz1 = Math.floor((b.z1 + inf + this.half) / cs);
       for (let z = Math.max(0, iz0); z <= Math.min(n - 1, iz1); z++)
@@ -1778,7 +1824,7 @@ export class World {
       if (e2 > -dz && e2 < dx && (!this.walkable(x0 - sx, z0) || !this.walkable(x0, z0 - sz))) return false;
     }
   }
-  findPath(from, to) {
+  findPath(from, to, budget=Infinity) {
     const n = this.gn;
     let s = this.cellOf(from.x, from.z), e = this.cellOf(to.x, to.z);
     s = this.nearestWalkable(s[0], s[1]); e = this.nearestWalkable(e[0], e[1]);
@@ -1790,7 +1836,11 @@ export class World {
       buf = this._pathBuf = { n, g: new Float32Array(n * n), par: new Int32Array(n * n), closed: new Uint8Array(n * n), f: new Float32Array(n * n), heap: [] };
     }
     const g = buf.g, par = buf.par, closed = buf.closed, f = buf.f, grid = this.grid;
-    g.fill(1e9); par.fill(-1); closed.fill(0);
+    // Lazy generations avoid clearing all 640,000 cells for a short route.
+    if(!buf.seen)buf.seen=new Uint32Array(n*n);
+    const seen=buf.seen,turn=buf.turn=((buf.turn||0)+1)>>>0;
+    if(!turn){seen.fill(0);buf.turn=1;return this.findPath(from,to,budget);}
+    seen[si]=turn;par[si]=-1;closed[si]=0;
     // 复用堆数组并内联节点比较，避免每次寻路分配大量对象与闭包（400m 地图最明显）
     const heap = buf.heap; heap.length = 0;
     let hs = 0;
@@ -1822,13 +1872,16 @@ export class World {
     const ex = e[0], ez = e[1];
     // Prefer progress over exploring thousands of equivalent detours on the dense city grid.
     const weight=this.def.id==='neon'?1.12:1;
-    const maxIter = n > 500 ? 90000 : n > 250 ? 24000 : 12000;
+    const maxIter = Math.min(budget,n > 500 ? 90000 : n > 250 ? 24000 : 12000);
+    let nearest=si,remaining=Infinity;
     let iter = 0, found = false;
     while (hs > 0 && iter++ < maxIter) {
       const c = hpop();
       if (c === ei) { found = true; break; }
       if (closed[c]) continue; closed[c] = 1;
       const cx = c % n, cz = (c / n) | 0;
+      const left=(ex-cx)**2+(ez-cz)**2;
+      if(left<remaining){nearest=c;remaining=left;}
       const base = g[c];
       for (let d = 0; d < 8; d++) {
         const dx = PATH_DX[d], dz = PATH_DZ[d];
@@ -1836,7 +1889,8 @@ export class World {
         if (nx < 0 || nz < 0 || nx >= n || nz >= n || grid[nz * n + nx] !== 0) continue;
         if (dx && dz && (grid[cz * n + nx] !== 0 || grid[nz * n + cx] !== 0)) continue;
         const ni = nz * n + nx;
-        if (closed[ni]) continue;
+        if(seen[ni]!==turn){seen[ni]=turn;closed[ni]=0;g[ni]=Infinity;}
+        else if (closed[ni]) continue;
         const ng = base + PATH_COST[d];
         if (ng < g[ni]) {
           g[ni] = ng; par[ni] = c;
@@ -1846,9 +1900,9 @@ export class World {
         }
       }
     }
-    if (!found) return null;
+    if(!found&&(!Number.isFinite(budget)||nearest===si))return null;
     const cells = [];
-    for (let c = ei; c !== -1; c = par[c]) cells.push(c);
+    for (let c = found?ei:nearest; c !== -1; c = par[c]) cells.push(c);
     cells.reverse();
     // 路径平滑
     const pts = [];
@@ -1861,7 +1915,8 @@ export class World {
     pts.push(cells[cells.length - 1]);
     const out = pts.map(c => new THREE.Vector3((c % n + 0.5) * this.cs - this.half, 0, (((c / n) | 0) + 0.5) * this.cs - this.half));
     out.shift();
-    out.push(new THREE.Vector3(to.x, 0, to.z));
+    if(found)out.push(new THREE.Vector3(to.x, 0, to.z));
+    else out.partial=true;
     return out;
   }
 

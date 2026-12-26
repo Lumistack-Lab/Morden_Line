@@ -6,7 +6,7 @@ const TEX = {};
 const MATS = {};
 const CAMO = {};
 
-const TEX_KINDS = ['concrete', 'plaster', 'brick', 'sand', 'snow', 'asphalt', 'metal', 'wood', 'crate', 'dirt', 'grass', 'rock', 'sandbag', 'tiles', 'limewash', 'veneer', 'limestone', 'cityDeck', 'canopy', 'plainWeave', 'enamel', 'porcelain', 'brushed', 'polymer', 'canvas', 'bark', 'foliage'];
+const TEX_KINDS = ['concrete', 'plaster', 'brick', 'sand', 'snow', 'asphalt', 'metal', 'wood', 'crate', 'dirt', 'grass', 'rock', 'sandbag', 'tiles', 'limewash', 'veneer', 'limestone', 'marble', 'skyWindows', 'cityDeck', 'canopy', 'plainWeave', 'enamel', 'porcelain', 'brushed', 'polymer', 'canvas', 'bark', 'foliage'];
 
 export async function initTextures(progress) {
   let i = 0;
@@ -84,7 +84,12 @@ function buildMaterials() {
   MATS.cityJade=new THREE.MeshStandardMaterial({color:0x04515a,emissive:0x46babb,emissiveIntensity:.72});
   MATS.cityPlaster=std('limewash',2.4,{color:0xffe6bf,normalScale:.18});
   MATS.cityPlaster.userData.paintInside=true;
-  MATS.cityTile=std('limestone',2.4,{color:0xffebcf,normalScale:.32,roughness:.98});
+  MATS.cityTile=std('limestone',2.4,{color:0xffdda3,normalScale:.17,roughness:.36});
+  MATS.cityRoom=std('marble',3.2,{color:0xf2f6fc,normalScale:.13,roughness:.91});
+  MATS.cityRoom.emissiveMap=MATS.cityRoom.map;MATS.cityRoom.emissive.setHex(0xeaf4ff);MATS.cityRoom.emissiveIntensity=.13;
+  MATS.citySky=new THREE.MeshBasicMaterial({map:TEX.skyWindows.map});MATS.citySky.userData.texScale=16;
+  MATS.cityAzure=new THREE.MeshBasicMaterial({color:new THREE.Color(.035,1.46,3.3)});
+  MATS.cityRose=new THREE.MeshBasicMaterial({color:new THREE.Color(3.2,.09,.74)});
   MATS.cityLinen=std('plainWeave',1.6,{color:0xb4b8ae});
   MATS.cityOak=std('veneer',2.2,{color:0xbb946f,normalScale:.19});
   MATS.cityWarm=new THREE.MeshStandardMaterial({color:0xdfcba9,emissive:0xfadaaf,emissiveIntensity:.65});

@@ -133,7 +133,7 @@ function facade(w,t){
     for(const k of [-1,1]){
       const u=x+k*(width/2-.58),reach=[.46,.75,.3,.52,.86][style];
       w.box(u,0,z+s*(.18+reach/2),style===1?.85:.4,H,reach,'citySlate',trim);
-      w.box(u,.4,z+s*(.19+reach),.085,H-.55,.038,'steel',trim);
+      w.box(u,.4,z+s*(.19+reach),.085,H-.55,.038,(t.id+k)%3?'cityAzure':'cityRose',trim);
       for(let f=1+(t.id%3);f<floors;f+=4)
         w.box(u,fh*f+.35,z+s*(.22+reach),.09,1.82,.05,accent,trim);
       if(style===2||style===4)for(let i=1;i<4;i++)w.box(u-k*i*.27,0,z+s*.38,.11,H,.38,'cityChampagne',trim);
@@ -141,6 +141,7 @@ function facade(w,t){
     for(let f=1;f<floors;f++){
       if(t.galleryFloors.includes(f)||(s>0&&(district==='core'||t.terraces.some(d=>d.level===f))))continue;
       const fy=fh*f,shared=f%6===0;
+      if(f%3===1)w.box(x,fy-.18,z+s*.68,width-.58,.066,.06,t.id%2?'cityAzure':'cityRose',trim);
       const reach=shared&&s>0?.98:style===0?.42:.16;
       w.box(x,fy-.24,z+s*(.18+reach/2),width-.3,.22,reach,shared?accent:'cityFrit',trim);
       if(shared&&s>0){

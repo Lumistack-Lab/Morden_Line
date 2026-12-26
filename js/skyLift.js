@@ -26,8 +26,16 @@ export function skyLift(w,t,levels,x){
   const stops=levels.map(f=>new Vector3(x,f===t.floors?top:f*t.fh,t.z0+1.05));
   const car=new Group();car.position.set(x,0,z);w.root.add(car);
   const part=(u,y,v,a,h,b,m)=>{
-    const mesh=w.mesh(new BoxGeometry(a,h,b),m,u,y+h/2,v,{parent:car,cast:false});
-    mesh.userData.keep=true;
+    const fleet=w.liftFleet??=new Map();
+    let mesh=fleet.get(m);
+    if(!mesh){
+      mesh=new InstancedMesh(new BoxGeometry(),w.surfaceMat(m),w.landingCount||1024);
+      mesh.count=0;mesh.userData.keep=true;mesh.frustumCulled=false;mesh.receiveShadow=true;
+      fleet.set(m,mesh);w.root.add(mesh);w.ownedArt.push(mesh);
+    }
+    const idx=mesh.count++,my=y+h/2;
+    (car.userData.pieces??=[]).push({mesh,idx,a,h,b,u,my,v});
+    mesh.setMatrixAt(idx,matrix.makeScale(a,h,b).setPosition(x+u,my,z+v));
   };
   part(0,-.17,0,2.38,.17,2.46,'steel');part(0,2.47,0,2.38,.16,2.36,'cityBlack');
   part(0,2.42,0,1.7,.05,.36,'lampCold');part(0,0,-1.12,2.35,2.47,.07,'glass');
@@ -47,11 +55,20 @@ export function skyLift(w,t,levels,x){
     w.box(x,p.y+2.42,t.z0+.04,2.2,.09,.43,'cityJade',{collide:false});
     for(const s of [-1,1])w.box(x+s*.99,p.y,t.z0+.18,.07,2.4,.09,'cityJade',{collide:false});
     const z=t.z0-.21,box=w.collider(x-1.01,p.y,z-.035,x+1.01,p.y+1.18,z+.035);
+    box.maxY=box.y1;
     const a={box,x,z,y:p.y,id:w.gateMesh.count++,mesh:w.gateMesh};panels.push(a);panel(a,false);
   }
   const lift={id:w.elevators.length,panels,stops,car,levels,link:{type:'elevator',a:stops[0],b:stops.at(-1),speed:10}};
   lift.link.lift=lift;w.elevators.push(lift);w.links.push(lift.link);
+  let lastHeight=0;
   w.animated.push(()=>{
+    if(lastHeight!==car.position.y){
+      lastHeight=car.position.y;
+      for(const {mesh,idx,a,h,b,u,my,v} of car.userData.pieces){
+        mesh.setMatrixAt(idx,matrix.makeScale(a,h,b).setPosition(x+u,my+lastHeight,z+v));
+        mesh.instanceMatrix.addUpdateRange(idx*16,16);mesh.instanceMatrix.needsUpdate=true;
+      }
+    }
     if(lift.rider&&!localRide(lift)){
       lift.rider=null;openLanding(lift,null);
     }

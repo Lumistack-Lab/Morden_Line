@@ -1,3 +1,5 @@
+import {cycleView,filmingCamera,dangerGlow} from './filmView.js';
+import {viewActors} from './cityBatch.js';
 import {modelId,tintOf} from './operators.js';
 import {beginTape,finishTape} from './replay.js';
 import {armCapture,recordFrame} from './record.js';
@@ -7,7 +9,7 @@ import { resetOrders,consolePanel,fly } from './orders.js';
 import {frameInput,deploy,canNight,unrestricted} from './field.js';
 import { LightField } from './lightField.js';
 import { ZoneDial, drawContact } from './zoneDial.js';
-import { Wheel, pingInfo } from './wheel.js';
+import { Wheel, pingInfo, insertPing, sightDirection } from './wheel.js';
 // 入口：渲染器、后处理、主循环、状态管理
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -481,7 +483,7 @@ class Game {
     const storedSettings = readJSON('mf_settings', null);
     const hasStoredSettings = !!storedSettings && typeof storedSettings === 'object';
     const browserLang = hasStoredSettings ? 'zh' : (/^zh\b/i.test(navigator.language || '') ? 'zh' : 'en');
-    this.settings = Object.assign({ sens: 1.0, toggleAim: false, quiet:false, adsSens: 0.9, fov: 78, quality: 'medium', volume: 0.8, voice: true, invertY: false, showFps: true, damageNumbers: true, renderScale: 1, frameLimit: 0, buttonScale: 1, weaponNamesFull: false, crosshairSize: 9, crosshairGap: 4, crosshairThickness: 2, crosshairColor: '#ffffff', language: browserLang, binds: { ...DEFAULT_BINDS } }, storedSettings && typeof storedSettings === 'object' ? storedSettings : {});
+    this.settings = Object.assign({ sens: 1.0, toggleAim: false, quiet:false, adsSens: 0.9, fov: 78, quality: 'medium', volume: 0.8, voice: true, invertY: false, showFps: true, damageNumbers: true, renderScale: 1, frameLimit: 0, buttonScale: 1, weaponNamesFull: false, crosshairDot:true, crosshairOutline:true, crosshairOpacity:1, crosshairDynamic:true, followKick:true, soundLibrary:'cs2', crosshairSize: 9, crosshairGap: 4, crosshairThickness: 2, crosshairColor: '#ffffff', language: browserLang, binds: { ...DEFAULT_BINDS } }, storedSettings && typeof storedSettings === 'object' ? storedSettings : {});
     setLang(this.settings.language === 'en' ? 'en' : 'zh');
     this.settings.renderScale = Math.max(0.5, Math.min(1, Number(this.settings.renderScale) || 1));
     this.settings.buttonScale = Math.max(0.75, Math.min(1.25, Number(this.settings.buttonScale) || 1));
@@ -626,7 +628,7 @@ class Game {
     this.vmFill = new THREE.DirectionalLight(0xdde6ff, 0.9); this.vmFill.position.set(-0.5, 0.6, 1);
     this.vmScene.add(this.vmHemi, this.vmSun, this.vmSun.target, this.vmFill);
     this.audio = new Audio();
-    this.audio.setVolume(this.settings.volume); this.audio.voice = this.settings.voice; this.audio.bank=this.settings.voiceBank==='tower'?'tower':'field';
+    this.audio.library=this.settings.soundLibrary;this.audio.setVolume(this.settings.volume); this.audio.voice = this.settings.voice; this.audio.bank=this.settings.voiceBank==='tower'?'tower':'field';
     const fill = document.getElementById('loadFill'), txt = document.getElementById('loadText');
     await initTextures(p => { fill.style.width = (p * 80) + '%'; });
     txt.textContent = '正在初始化渲染管线…';
@@ -732,6 +734,7 @@ class Game {
         return;
       }
       if(e.target?.closest?.('input,select,textarea,[contenteditable]') || this.menu?.screen==='orders')return;
+      if(e.code==='F5'){if(!e.repeat&&cycleView(this)||e.repeat&&this.mode?.cfg?.filming)e.preventDefault();return;}
       if(e.code==='Space' && this.dead && !this.ending && this.mode?.respawns?.some(r=>r.e===this.player) &&
           (this.tacOpen || (!this.paused && !this.menu.overlayOpen))){
         e.preventDefault();
@@ -880,7 +883,7 @@ class Game {
     finishTape(this);
     this.take?.stop();
     this.director?.dispose();this.director=null;
-    resetOrders(this);
+    resetOrders(this);this.filmView=0;this.freeCam=null;
     this.wheel.cancel();
     if (this.tacOpen) this.closeTacMap(false);
     for (const b of this.bots) b.dispose();
@@ -902,8 +905,8 @@ class Game {
     this.grade.uniforms.nvg.value = 0; this.grade.uniforms.thermal.value = 0; this.grade.uniforms.wp.value = 0;
     this.nvg = false;this._nvgHidden = true;(this._nvgEl || (this._nvgEl = document.getElementById('nvgFrame'))).classList.add('hidden');
   }
-  loadMap(id) {
-    const def = MAPS[id];
+  loadMap(id,areas=7) {
+    const def = id==='neon'?{...MAPS[id],areas:[1,2,3,4,6,7].includes(areas)?areas:7}:MAPS[id];
     const w = new World(this, def);
     this.world = w;
     w.setupEnvironment(def.env);
@@ -928,10 +931,10 @@ class Game {
     this.renderPass.scene = this.scene; this.renderPass.camera = this.camera;
     this.vmPass.enabled = true;
     if (kind === 'mp') {
-      this.loadMap(cfg.map);
+      this.loadMap(cfg.map,cfg.areas);
       this.mode = new MPMatch(this, cfg);
     } else if (kind === 'net') {
-      this.loadMap(cfg.map);
+      this.loadMap(cfg.map,cfg.areas);
       this.mode = new NetMatch(this, cfg);
     } else if (kind === 'training') {
       this.loadMap(cfg.map || 'range');
@@ -1044,15 +1047,15 @@ class Game {
   // kind: 'mark' 普通地点 | 'enemy' 敌人（红色） | 'loot' 掉落物（黄色） | 'spawn' 部署点
   pingOwner() { return this.net && this.net.cid ? 'c' + this.net.cid : 'me'; }
   addPing(pos, name = '', team = '', local = false, kind = 'mark', by = '') {
-    // 每个人最多同时保留 3 处标记，超出时删掉他最旧的一处
-    const owner = by || (local ? this.pingOwner() : '');
-    if (owner) {
-      const mine = this.pings.filter(q => q.by === owner);
-      while (mine.length >= 3) { this.pings = this.pings.filter(q => q !== mine.shift()); }
+    const owner=by||(local?this.pingOwner():'');
+    const p={id:this.pingId++,pos:pos.clone(),name,team,kind,by:owner,t:0,dur:kind==='pin'?Infinity:10};
+    this.pings=insertPing(this.pings,p);
+    if(['attack','guard','pin'].includes(kind))for(const b of this.bots||[]){
+      if(b.difficulty>=2&&b.team===team&&b.alive&&!this.mode?.ffa){
+        b.command={point:p.pos.clone(),kind,until:this.time+(kind==='guard'?20:14)};
+        b.route=null;b.path=null;
+      }
     }
-    const p = { id: this.pingId++, pos: pos.clone(), name, team, kind, by: owner, t: 0, dur: 10 };
-    this.pings.push(p);
-    while (this.pings.length > 8) this.pings.shift();
     if (local) {
       this.audio.click(kind === 'enemy' ? 2400 : kind === 'loot' ? 1900 : 2100, 0.06, 0.35);
       const d = this.player ? Math.round(this.player.pos.distanceTo(pos)) : 0;
@@ -1064,11 +1067,15 @@ class Game {
     return p;
   }
   // 找视线命中的实体或掉落武器（标点优先标人/装备，再退回地面）
-  traceMark() {
+  traceMark(exact=false) {
     const cam = this.camera, pl = this.player;
-    const d = cam.getWorldDirection(new THREE.Vector3());
-    const wh = this.world ? this.world.raycast(cam.position, d, 300) : null;
-    let bestT = wh ? wh.t : 300;
+    const d=sightDirection(cam,pl?.ws,this.settings,new THREE.Vector3());
+    const reach=Math.max(300,(this.world?.def.size||0)*1.5);
+    const wh=this.world?.raycast(cam.position,d,reach);
+    let bestT=wh?.t??reach;
+    if(d.y<-.0001)bestT=Math.min(bestT,-cam.position.y/d.y);
+    const at=t=>cam.position.clone().addScaledVector(d,t);
+    if(exact)return {pos:at(bestT),kind:'mark',name:''};
     let ent = null, part = null;
     for (const e of this.entities) {
       if (e === pl || !e.alive || !e.hitTest) continue;
@@ -1077,7 +1084,7 @@ class Game {
       if (h && h.t < bestT - 0.02) { bestT = h.t; ent = e; part = h.part; }
     }
     if (ent) {
-      const p = ent.chestPos ? ent.chestPos(new THREE.Vector3()) : ent.pos.clone();
+      const p=at(bestT);
       return { pos: p, kind: 'enemy', name: ent.name || '敌人' };
     }
     // 掉落武器：取射线附近最近的一个
@@ -1087,18 +1094,18 @@ class Game {
       const t = to.dot(d);
       if (t <= 0 || t > bestT) continue;
       const perp = to.addScaledVector(d, -t).length();
-      if (perp < 0.75 && t < lootT) { loot = pk; lootT = t; }
+      if (perp < Math.min(.32,.025*t) && t < lootT) { loot = pk; lootT = t; }
     }
     if (loot) {
       const nm = (WEAPONS[loot.weaponId] && WEAPONS[loot.weaponId].name) || '掉落武器';
       return { pos: loot.pos.clone(), kind: 'loot', name: nm };
     }
-    const pos = wh ? wh.point.clone() : cam.position.clone().addScaledVector(d, 120);
+    const pos=at(bestT);
     return { pos, kind: 'mark', name: '' };
   }
   pingAt(override) {
-    const info = this.traceMark();
-    if (override) { info.kind = override[0]; info.name = override[1]; }
+    const info = this.traceMark(!!override);
+    if (override) { info.kind = override[0]; info.name = override[0]==='pin'?(this.player?.name||'我'):override[1]; }
     const pl = this.player;
     this.addPing(info.pos, override || info.kind === 'enemy' || info.kind === 'loot' ? info.name : (pl ? pl.name : ''), pl ? pl.team : '', true, info.kind, this.pingOwner());
     if (this.mode && this.mode.netPing) this.mode.netPing(info.pos, info.kind, info.name);
@@ -1517,6 +1524,7 @@ class Game {
     recordFrame(this,'after',now);
   }
   renderScene(dt) {
+    viewActors(this);
     const fx=this.grade.uniforms;
     fx.gradeOn.value=this.quality.id!=='lite'||fx.nvg.value>0||fx.thermal.value>0||fx.hurt.value>0||
       fx.wp.value>0||fx.shock.value>0||Math.abs(fx.roll.value)>.00001 ? 1 : 0;
@@ -1529,7 +1537,8 @@ class Game {
     const pl = this.player;
     if (pl) {
       if (pl.alive) {
-        if(this.flyMode)fly(this,dt,{...inp,jump:this.down('jump'),descend:this.down('crouch')||!!this.input.keys.ControlLeft||!!this.input.keys.ControlRight});
+        if(this.filmView===3){pl.update(dt,{mdx:0,mdy:0,streak:-1});}
+        else if(this.flyMode)fly(this,dt,{...inp,jump:this.down('jump'),descend:this.down('crouch')||!!this.input.keys.ControlLeft||!!this.input.keys.ControlRight});
         else if(!inp.suspended)pl.update(dt, inp);
         else {pl.updateSupplies(dt);pl.updateCamera(dt);pl.ws.updateViewmodel(dt,inp);}
       } else {
@@ -1557,7 +1566,8 @@ class Game {
       this.renderer.toneMappingExposure = this.world.env.exposure ?? 1;
       this.grade.uniforms.hurt.value = pl.alive ? Math.max(0, 1 - pl.hp / pl.maxHp - 0.2) : 0.8;
     }
-    for (const b of this.bots) b.update(dt);
+    this.botFrame=(this.botFrame||0)+1;
+    for (const b of this.bots) b.advance?b.advance(dt):b.update(dt);
     for (const p of this.projectiles) p.update(dt);
     if (this.projectiles.some(p => !p.alive)) this.projectiles = this.projectiles.filter(p => p.alive);
     // 拾取
@@ -1576,6 +1586,8 @@ class Game {
       const clear = !!(pl?.alive && (this.time < this.mode?.clearUntil || pl.hasPerk('snowSight')));
       if (this.world.clearView !== clear) { this.world.clearView = clear; this.world.setClarity(clear); }
     }
+    if(this.filmView>=2)filmingCamera(this,dt,inp);
+    dangerGlow(this);
     this.world.update(dt, this.time, this.camera.position);
     this.effects.update(dt, this.camera.position);
     this.grade.uniforms.shock.value=this.shockLevel||0;
@@ -1610,6 +1622,15 @@ class Game {
     }
     this.nearPickup = near;
     if (this.mode && this.mode.interactPrompt) return;
+    if(pl?.alive&&!pl.mounted&&this.world.flatEntries){
+      const cam=this.camera,dir=cam.getWorldDirection(new THREE.Vector3());
+      const p=this.world.raycast(pl.eyePos(new THREE.Vector3()),dir,2.4)?.box.panel;
+      if(p?.door){
+        this.hud.prompt(`<b>F</b> 打开${p.kind}`);
+        if(inp.interactPressed){this.world.alterPanel(p,0,true);inp.interactPressed=false;}
+        return;
+      }
+    }
     if (near && pl && pl.alive) {
       const def = near.weaponId;
       this.hud.prompt(`<b>F</b>拾取 ${buildName(def)}`);

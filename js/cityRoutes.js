@@ -147,11 +147,12 @@ function fitPlatform(kind,L,y,slab){
   }
 }
 
-export function planCity(){
+export function planCity(ids=['old','newtown','core']){
   const blocks=[],build=[];
   function grid(district,n,m,point){
     let id=0;
     return Array.from({length:n},(_,r)=>Array.from({length:m},(_,c)=>{
+      if(!ids.includes(district))return null;
       const parcel=point(r,c);if(!parcel)return null;
       const [x,z,width,depth,floors]=parcel;
       const t={district,id:id++,x,z,width,depth,floors,landings:{}};
@@ -166,18 +167,15 @@ export function planCity(){
     return [-202+c*34+((r+c)%3-1)*1.3,(r-2)*30+((2*c+r)%3-1)*1.3,
       18+(r+c)%4,17+(r+2*c)%3,[12,11,14,12,13][r]];
   });
-  const rows=grid('core',10,10,(r,c)=>{
-    if((r===0||r===9)&&(c===0||c===9))return null;
-    if((r===4||r===5)&&(c===4||c===5)||r===2&&c===2||r===7&&c===7)return null;
-    const x=[36,69,104,139,177,223,260,295,330,364][c];
-    const z=[-163,-131,-99,-66,-25,22,61,96,129,161][r];
-    const sway=[0,-2.8,1,3.6,-2,2.7,0,-3.2,2.3,0][r];
-    const shift=[0,1.8,-2.3,2.5,-1,1.7,-2.2,2.3,0,-2][c];
-    const express=[1,3,6,8].includes(r);
-    const h=express&&(c===0||c===9)?33:25+roll(express?8:9);
-    return [x+((c===0||c===9)?0:(c===4||c===5)?(roll(3)-1):sway+roll(3)-1),
-      z+((r===0||r===9||r===4||r===5)?0:shift+roll(3)-1),
-      (c===0||c===9)?25:25+roll(4),20+roll(4),h];
+  const rows=grid('core',8,8,(r,c)=>{
+    if((r===0||r===7)&&(c===0||c===7))return null;
+    if((r===3||r===4)&&(c===3||c===4)||r===1&&c===1||r===6&&c===6)return null;
+    const x=[37,72,108,147,193,232,268,303][c];
+    const z=[-131,-96,-61,-23,23,61,96,131][r];
+    const outer=c===0||c===7,express=[1,2,5,6].includes(r);
+    const h=express&&outer||[2,5].includes(c)&&[0,7].includes(r)?33:25+roll(8);
+    return [x+(outer?0:roll(3)-1),z+(r===0||r===7?0:roll(5)-2),
+      outer?25:25+roll(4),20+roll(4),h];
   });
   // Reserve a low and a high gallery per block, never two district-wide floors.
   for(const t of belt.flat())if(t){
@@ -212,7 +210,7 @@ export function planCity(){
   }
   // The cable is continuous. Piers are optional entry points, not path ends.
   function express(row,bend){
-    const a=row[0],b=row.at(-1);
+    const a=row[0],b=row.at(-1);if(!a||!b)return;
     build.push(w=>{
       const y=a.floors*fh+.3;
       zip(w,a.x,a.z+1,b.x,b.z+1,y,{end:b.floors*fh+.3,bend,bow:1.72,speed:42,cruise:true});
@@ -244,10 +242,10 @@ export function planCity(){
           {end:t.floors*fh+.3,bend:2.35,bow:1.7,speed:26,cruise:true});label(w,prev,t);
       });
     }
-    if(r!==2)knit(row.at(-1),rows[[3,4,4,5,6][r]][0],'x',4);
+    if(r!==2)knit(row.at(-1),rows[[2,3,3,4,5][r]][0],'x',4);
   }
   for(const [r,row] of rows.entries()){
-    if([1,3,6,8].includes(r))express(row,3.8);
+    if([1,2,5,6].includes(r))express(row,3.8);
     for(const [c,t] of row.entries())if(t){
       knit(row[c-1],t,'x',8);
       knit(rows[r-1]?.[c],t,'z',8,(r+c)%3===0);
@@ -268,7 +266,17 @@ export function planCity(){
       }
     }
   }
-  // Connect to the original East Station roofs; retain the west side as a separate loop.
+  // Perpendicular through-lines clear rooftop rails and the east-west relays.
+  if(ids.includes('core'))for(const [i,j,bend] of [[2,2,4],[5,5,-5],[2,5,-14],[5,2,14]]){
+    const a=rows[0][i],b=rows.at(-1)[j];
+    build.push(w=>{
+      const off=i===j?3.6:-4.2;
+      zip(w,a.x+off,a.z,b.x+off,b.z,a.floors*fh+.3,
+        {end:b.floors*fh+.3,bend,bow:i===j?5.8:8.5,speed:42,cruise:true});
+      label(w,a,b).transverse=true;
+    });
+  }
+  if(ids.includes('old')&&ids.includes('newtown'))
   for(const [i,x,z,y] of [[0,-236,-63,33.3],[1,-235,-36,16.8],[2,-235,-33,16.8],[3,-235,22,16.8],[4,-237,25,16.8]]){
     const b=belt[i][0];build.push(w=>{
       zip(w,x,z,b.x-2,b.z-1,y,{end:b.floors*fh+.3,bend:i%2?3:-3,bow:1.63,cruise:true,speed:28});

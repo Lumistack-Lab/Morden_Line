@@ -1,3 +1,4 @@
+import {sightKick} from './wheel.js';
 import {releaseSuit} from './costume.js';
 import {hitActor,turnSlide} from './actorMotion.js';
 import {armorFactor,hideDevice} from './devices.js';
@@ -279,7 +280,7 @@ export class Player {
     if (!w) return false;
     if (gliding) this.stowChute();
     this.vault = {
-      t: 0, dur: 0.42, air: w.air,
+      t: 0, dur: gliding?.46:.56, air: w.air, sill:w.sill,top:w.win.y1,
       from: this.pos.clone(),
       to: new THREE.Vector3(w.x, w.y, w.z),
       arc: Math.max(0.35, w.sill - (this.pos.y + w.y) * .5 + 0.25),
@@ -294,10 +295,10 @@ export class Player {
     const v = this.vault;
     v.t += dt;
     const k = Math.min(1, v.t / v.dur);
-    const e = k * k * (3 - 2 * k);                 // 平滑进出
-    this.pos.x = lerp(v.from.x, v.to.x, e);
-    this.pos.z = lerp(v.from.z, v.to.z, e);
-    this.pos.y = lerp(v.from.y, v.to.y, e) + Math.sin(Math.PI * k) * v.arc;
+    const ease=u=>{u=Math.min(1,Math.max(0,u));return u*u*(3-2*u);};
+    const e=ease((k-.14)/.72),rise=ease(k/.31),fall=ease((k-.69)/.31);
+    this.pos.x=lerp(v.from.x,v.to.x,e);this.pos.z=lerp(v.from.z,v.to.z,e);
+    this.pos.y=lerp(lerp(v.from.y,v.sill+.06,rise),v.to.y,fall);
     this.vel.set(0, 0, 0);
     this.onGround = false;
     this.updateAvatar(dt);
@@ -562,6 +563,7 @@ export class Player {
     const eyeT = this.pos.y + this.curEye() - (this.sliding ? 0.25 : 0);
     this.eyeSmooth = this.ride?.type==='elevator' ? eyeT : damp(this.eyeSmooth, eyeT, 18, dt);
     if (Math.abs(this.eyeSmooth - eyeT) > 1) this.eyeSmooth = eyeT;
+    if(this.vault)this.eyeSmooth=Math.min(this.vault.top-.19,Math.max(this.vault.sill+.3,this.eyeSmooth));
     this.landDip = damp(this.landDip, 0, 8, dt);
     this.punchV = damp(this.punchV, 0, 10, dt);
     let sx = 0, sy = 0;
@@ -572,7 +574,7 @@ export class Player {
     }
     const spd = Math.hypot(this.vel.x, this.vel.z);
     const bob = this.onGround ? Math.sin(ws.bobPhase * 2) * 0.02 * Math.min(1, spd / 6) * (1 - ws.adsT) : 0;
-    const camYaw = this.yaw + sx, camPitch = this.pitch + ws.rp + this.punchV + sy;
+    const camYaw = this.yaw + sx, camPitch = this.pitch + ws.rp - sightKick(ws,this.game.settings) + this.punchV + sy;
     cam.position.set(this.pos.x, this.eyeSmooth - this.landDip + bob, this.pos.z);
     cam.rotation.order = 'YXZ';
     cam.rotation.y = camYaw;

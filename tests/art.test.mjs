@@ -361,23 +361,23 @@ test('Neon: sky streets, protected stairs, transfer galleries and express lifts'
   w.dispose();
 });
 
-test('Neon 2.2 physical districts preserve the legacy square and exact area plan',()=>{
+test('Neon 2.4 physical districts preserve the legacy square and 300 m core',()=>{
   const layout=MAPS.neon.layout;
   assert.ok(layout,'explicit rectangular world and district footprint');
   assert.deepEqual(layout.bounds,{x0:-400,x1:400,z0:-200,z1:200});
   assert.deepEqual(layout.regions,{
     old:{x0:-380,x1:-220,z0:-80,z1:80},
     newtown:{x0:-220,x1:20,z0:-80,z1:80},
-    core:{x0:20,x1:380,z0:-180,z1:180}
+    core:{x0:20,x1:320,z0:-150,z1:150}
   });
   const areas={old:0,newtown:0,core:0};
   for(let x=-400;x<400;x++)for(let z=-200;z<200;z++){
     const d=MAPS.neon.districtAt(x+.5,z+.5);if(d)areas[d]++;
   }
-  assert.deepEqual(areas,{old:25600,newtown:38400,core:129600});
+  assert.deepEqual(areas,{old:25600,newtown:38400,core:90000});
   let net=0;
   for(let x=20;x<380;x++)for(let z=-180;z<180;z++)if(MAPS.neon.playableAt(x+.5,z+.5))net++;
-  assert.equal(net,5*areas.old);
+  assert.equal(net,300*300);
   assert.equal(areas.newtown,1.5*areas.old);
   assert.equal(MAPS.neon.playableAt(-300,110),false);
   assert.equal(MAPS.neon.playableAt(21,179),false);
@@ -392,7 +392,7 @@ test('Neon 2.2 districts: floors, roofs, connectors, capture points and no mount
     assert.ok(old.some(t=>t.x===x-300&&t.z===z&&t.floors===f),'lost original '+[x,z]);
   assert.equal(w.tanks.length,2);
   assert.ok(newtown.length>=30&&new Set(newtown.map(t=>t.z)).size>=5);
-  assert.ok(core.length>=90&&core.every(t=>t.floors>=25&&t.wall==='cityBlack'));
+  assert.ok(core.length===54&&core.every(t=>t.floors>=25&&t.wall==='cityBlack'));
   assert.ok(Math.max(...core.map(t=>t.floors))>=32);
   for(const t of core){
     const x=(t.x0+t.x1)/2,z=(t.z0+t.z1)/2;
@@ -409,7 +409,8 @@ test('Neon 2.2 districts: floors, roofs, connectors, capture points and no mount
   assert.ok(transition.filter(l=>l.fromDistrict==='old'&&l.toDistrict==='newtown').length>=4);
   assert.ok(transition.filter(l=>l.fromDistrict==='newtown'&&l.toDistrict==='core').length>=4);
   assert.ok(!transition.some(l=>l.fromDistrict==='old'&&l.toDistrict==='core'));
-  assert.ok(w.links.filter(l=>l.type==='walk'&&l.a.y>60).length>300);
+  const upper=w.links.filter(l=>l.type==='walk'&&l.a.y>60);
+  assert.ok(upper.length/core.length>300/90,`upper routes per tower: ${upper.length}/${core.length}`);
   assert.ok(new Set(w.skySites.map(p=>p.kind)).size>15);
   for(const site of w.skySites){
     const {x,y,z}=site;
@@ -662,4 +663,88 @@ test('2.3.1 Neon and Dune share no scenery materials or texture layers',()=>{
     assert.ok(dune[key].size>5&&neon[key].size>5);
     assert.equal([...neon[key]].filter(m=>dune[key].has(m)).length,0,key+' from the desert map');
   }
+});
+
+test('2.4 street cells: cull out-of-view geometry, restore on turn and keep ray blockers',async()=>{
+  const {flushCity,cityTier,viewCity}=await import('../js/cityBatch.js');
+  const g=scene(MAPS.neon),w=g.world,cam=g.camera;
+  for(const z of [-50,50])for(let y=0;y<60;y+=3)w.box(0,y,z,5,2,.3,'cityPlaster');
+  flushCity(w);cityTier(w,'flat');cam.position.set(0,1,0);
+  const count=()=>w.cityMeshes.reduce((n,p)=>n+(p.mesh.visible?p.mesh.count:0),0);
+  const total=count();viewCity?.(w,cam,qualityOf('lite'));
+  assert.ok(count()>0&&count()<total*.5,`unfiltered ${count()}/${total}`);
+  for(const dir of [-1,1]){
+    cam.lookAt(0,1,dir*50);viewCity(w,cam,qualityOf('lite'));
+    assert.ok(w.cityMeshes.some(p=>p.mesh.visible&&p.mesh.count&&p.mesh.instanceMatrix.array[14]*dir>0));
+    assert.equal(w.lineBlocked(cam.position,new T.Vector3(0,1,dir*55)),true);
+  }
+});
+
+test('2.4 dense layers: exact blockers and local cylinder candidates despite moving gates',()=>{
+  const w=scene(MAPS.neon).world;
+  for(let i=0;i<36;i++)w.box(1,i*3,0,1,2,12,'cityPlaster');
+  const gate=w.box(-2,0,0,1,1.18,1,'cityPlaster');
+  const shot=(x,y,z,u,v,h)=>w.lineBlocked(new T.Vector3(x,y,z),new T.Vector3(u,v,h));
+  const probes=Array.from({length:91},(_,i)=>[-6,i*.98,3,7,i*1.12,-3]);
+  const expected=probes.map(a=>shot(...a));w._boxIndexOn=true;w._buildBoxIndex();
+  assert.deepEqual(probes.map(a=>shot(...a)),expected);
+  assert.ok(shot(-3,1,0,-1,1,0));gate.y1=.01;assert.ok(!shot(-3,1,0,-1,1,0));
+  assert.ok(w.solidAt(1,91,0));assert.ok(w._candCount<8,`all floors: ${w._candCount}`);
+});
+
+test('2.4 districts: six continuous builds, physical borders, local objectives, no station',async()=>{
+  const {regionsFor}=await import('../js/neonLayout.js');
+  const c=MAPS.neon.layout.regions.core;assert.deepEqual([c.x1-c.x0,c.z1-c.z0],[300,300]);
+  assert.throws(()=>regionsFor(5));
+  for(const [mask,ids] of [[1,['old']],[2,['newtown']],[3,['old','newtown']],[4,['core']],[6,['newtown','core']],[7,['old','newtown','core']]]){
+    assert.deepEqual(regionsFor(mask),ids);
+    const g=scene({...MAPS.neon,areas:mask}),w=g.world;w.def.build(w,g);
+    assert.deepEqual([...new Set(w.towers.map(t=>t.district))].sort(),[...ids].sort());
+    assert.ok(w.towers.every(t=>w.districtAt(t.x,t.z)===t.district));
+    for(const p of [...w.flagPos,...w.spawns.A,...w.spawns.B])assert.ok(ids.includes(w.districtAt(p.x,p.z)));
+    for(const [id,x]of [['old',-300],['newtown',-100],['core',170]])if(!ids.includes(id))assert.ok(w.solidAt(x,85,0));
+    assert.ok(!w.posts.length&&w.flagPos.length===3);
+    if(mask&4)assert.ok(w.links.some(l=>l.type==='zip'&&l.fromDistrict==='core'&&Math.abs(l.a.z-l.b.z)>60));
+    console.log('area',mask,w.towers.length,w.links.length,w.outerBlocks);
+    w.dispose();
+  }
+});
+
+test('2.4 interior cells and midnight palette',async()=>{
+  const {flushCity,cityTier,viewCity}=await import('../js/cityBatch.js');
+  const g=scene(MAPS.neon),w=g.world,c=g.camera;
+  for(const z of [-10,-146]){w.box(0,0,z,5,3,.2,'cityPlaster');w.box(0,0,z+1,2,.7,1,'cityOak',{inside:true});}
+  flushCity(w);cityTier(w,'flat');c.position.set(0,1,0);viewCity(w,c,qualityOf('lite'));
+  const count=()=>w.cityMeshes.reduce((n,p)=>n+p.mesh.count,0);
+  assert.equal(count(),3);assert.ok(w.solidAt(0,.4,-145));
+  c.position.z=-133;viewCity(w,c,qualityOf('lite'));assert.equal(count(),2);
+  assert.ok(Object.values(MAPS).every(m=>m.env.sky==='night'));
+});
+
+test('2.4 panels: real door collision, projectile damage and timed prop rebuild',async()=>{
+  const g=scene(MAPS.neon),w=g.world;
+  const p=new T.Vector3(2,1,0),v=new T.Vector3(0,0,-1);
+  w.windows.push({x:-2,z:-1,nx:0,nz:1,y0:1,y1:2.69,width:1.5});
+  w.flatEntries=[{x:2,y:0,z:-1},{x:6,y:0,z:-1},{x:10,y:0,z:-1}];
+  w.barrel(15,0);w.car(22,0);w.tank(33,0,2,4);w.finalize();
+  const d=w.raycast(p,v,2)?.box?.panel;assert.ok(d,'flat unguarded');assert.equal(new Set(w.panels.filter(x=>x.door).map(x=>x.kind)).size,3);
+  w.alterPanel(d,0,true);assert.ok(!w.raycast(p,v,2));assert.ok(!w.solidAt(2,1,-1));
+  const glass=w.raycast(new T.Vector3(-2,1.5,0),v,2)?.box?.panel;assert.ok(glass&&!glass.door);
+  w.alterPanel(glass,35);assert.ok(glass.broken);
+  w.alterPanel(w.panels[1],250);assert.ok(w.panels[1].broken);
+  for(const prop of w.props)w.breakProp(prop,{netVis:true});w.breakTank(w.tanks[0],{netVis:true});
+  w.tickRepair(119.9);assert.ok(glass.broken&&!w.props[0].alive);w.tickRepair(.11);
+  assert.ok(w.props.every(p=>p.alive&&p.hp===p.maxHp&&p.cols.every(c=>w.boxes.includes(c))));
+  assert.ok(w.tanks[0].alive&&!glass.broken&&w.raycast(p,v,2));
+});
+
+test('2.4 panel streaming: exclude obstructed windows, keep distant collision, restore in view',async()=>{
+ const g=scene(MAPS.neon),w=g.world,c=g.camera;
+ const {viewCity}=await import('../js/cityBatch.js');
+ w.box(0,0,-2.25,.18,3,.55,'cityPlaster');
+ w.windows.push({x:0,z:-1,nx:0,nz:1,y0:1,y1:2.68,width:2});
+ w.flatEntries=[{x:0,y:0,z:-7},{x:0,y:0,z:150}];w.finalize();
+ assert.equal(w.windows.length,0);c.position.set(0,1,0);viewCity(w,c,qualityOf('lite'));
+ assert.equal(w.panels[1].mesh.count,0);assert.ok(w.solidAt(0,1,150));
+ c.position.z=155;viewCity(w,c,qualityOf('lite'));assert.equal(w.panels[1].mesh.count,1);
 });

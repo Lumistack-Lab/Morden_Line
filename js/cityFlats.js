@@ -10,7 +10,7 @@ export function apartments(w,t){
   w.box(x,0,z,width-.36,.034,depth-.36,'cityTile');
   for(let f=0;f<floors;f++){
     const y=f*fh;
-    const box=(u,v,h,a,b,c,m,solid=false)=>w.box(x+u,y+h,z+v,a,b,c,m,solid?{}:trim);
+    const box=(u,v,h,a,b,c,m,solid=false)=>w.box(x+u,y+h,z+v,a,b,c,m,{collide:solid,inside:true});
     const wall=(u,v,a,b)=>box(u,v,0,a,3.16,b,'cityPlaster',true);
     // Entry hall, a transverse corridor at the stair and a narrow light cove.
     for(const s of [-1,1]){
@@ -27,7 +27,9 @@ export function apartments(w,t){
         const lo=north?3.12:1.55,front=north?-depth/2+3.06:1.47;
         const back=north?-1.49:depth/2-.19,d=back-front;
         const door=north?end:lo+2.15;
+        (w.flatEntries??=[]).push({x:x+s*door,y,z:z+front});
         if(!f)t.flats.push({x:x+s*door,z:z+front});
+        box(s*(lo+half)/2,(front+back)/2,f?.002:.035,half-lo-.12,.011,d-.14,'cityRoom');
         // Split front wall around a real 1.6 m doorway, not a painted decal.
         wall(s*(lo+(door-.8-lo)/2),front,door-.8-lo,.16);
         wall(s*(half+door+.8)/2,front,half-door-.8,.16);

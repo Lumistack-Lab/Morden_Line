@@ -4,7 +4,7 @@ import * as db from './data.js';
 const success=message=>({ok:true,message}),fail=message=>({ok:false,message});
 const names={survival:'常规',creative:'创造',spectator:'旁观'};
 const modes={'0':'survival','1':'creative','3':'spectator','生存':'survival','常规':'survival','创造':'creative','旁观':'spectator'};
-const help='/gamemode creative | spectator | survival　 /god on|off　 /health infinite|normal　 /fly on|off　 /weapon 型号 [1|2]　 /attach 槽位 配件ID|off　 /perk 技能ID　 /kit　 /ammo　 /summon enemy|ally|heli [数量]　 /points 或 /score 数值（+增加、-减少、无符号设定）';
+const help='/kill 或 /redeploy 重新部署　 /gamemode creative | spectator | survival　 /god on|off　 /health infinite|normal　 /fly on|off　 /weapon 型号 [1|2]　 /attach 槽位 配件ID|off　 /perk 技能ID　 /kit　 /ammo　 /summon enemy|ally|heli [数量]　 /points 或 /score 数值（+增加、-减少、无符号设定）';
 export function resetOrders(g){
   g.godMode=g.manualGod=g.infiniteHealth=g.flyMode=g.editingKit=false;
   g.playMode='survival';
@@ -24,6 +24,12 @@ function setMode(g,mode) {
 }
 function find(list,id){return list.find(w=>[w.id,w.ref,w.name].some(n=>n && n.toLowerCase()===id.toLowerCase()));}
 export function order(g,raw) {
+  if(/^\/?(?:kill|redeploy)$/i.test(String(raw).trim())){
+    if(!g.player?.alive||!Array.isArray(g.mode?.respawns)||g.state!=='play'||g.ending||g.mode.over)return fail('请在已部署的对战中使用');
+    const p=g.player;
+    const ok=p.takeDamage(1e6,{attacker:null,weapon:'重新部署',redeploy:true});
+    return ok?success('已撤回 · 选配装或地图部署点，按空格重返战场'):fail('当前无法重新部署');
+  }
   if(!g.mode || g.mode.isNet || g.state!=='play' || g.ending)return fail('仅限本地对局');
   const p=g.player;
   const [op,...args]=String(raw).slice(0,150).trim().replace(/^\//,'').split(/\s+/);
@@ -145,7 +151,7 @@ export function consolePanel(menu,fromPause=false){
     const result=order(g,text);out.textContent=result.message;out.classList.toggle('error',!result.ok);status(g);
     if(result.ok && menu.screen==='orders' && !result.keepOpen){menu.closeOrders(true);g.hud.popup(result.message,'#ceef97');}
   };
-  for(const [label,cmd] of [['常规','gamemode survival'],['创造','gamemode creative'],['旁观','gamemode spectator'],['飞行','fly '+(g.flyMode?'off':'on')],['无敌','god '+(g.manualGod?'off':'on')],['无限生命','health '+(g.infiniteHealth?'normal':'infinite')],['配装与枪匠','kit'],['补给','ammo'],['召唤敌军','summon enemy'],['召唤友军','summon ally'],['召唤直升机','summon heli'],['积分 +1000','points +1000'],['得分 +100','score +100']]){
+  for(const [label,cmd] of [['重新部署','redeploy'],['常规','gamemode survival'],['创造','gamemode creative'],['旁观','gamemode spectator'],['飞行','fly '+(g.flyMode?'off':'on')],['无敌','god '+(g.manualGod?'off':'on')],['无限生命','health '+(g.infiniteHealth?'normal':'infinite')],['配装与枪匠','kit'],['补给','ammo'],['召唤敌军','summon enemy'],['召唤友军','summon ally'],['召唤直升机','summon heli'],['积分 +1000','points +1000'],['得分 +100','score +100']]){
     const b=document.createElement('button');b.textContent=label;b.title='/'+cmd;b.onclick=()=>run('/'+cmd);r.querySelector('.ops-buttons').append(b);
   }
   const entries=[...Object.values(db.WEAPONS).map(x=>['weapon '+x.id,x.name]),...db.PERKS.flat().map(x=>['perk '+x.id,x.name])];
