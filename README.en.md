@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 2.4.2
+# Morden Line · Modern Frontline 2.4.3
+
+**2.4.3** · Optics, smoke, lighting and training range updates.
 
 **2.4.2** · Revised optics, directional cues, spatial sound and operators. Non-explosive kills beyond 30 m earn distance bonuses.
 

@@ -79,7 +79,7 @@ export function insertPing(list,p){
 }
 // Split only the recoverable component from the camera. No recoil applied twice.
 export function sightKick(ws,s){
-  return s?.followKick&&!ws?.usesOpticLens&&!ws?.w?.alt?Math.min(.16,Math.max(0,ws?.rp||0)):0;
+  return s?.followKick&&!ws?.usesOpticLens&&!ws?.w?.alt?Math.min(.05,Math.max(0,ws?.rp||0))*(1-Math.min(1,(ws.adsT||0)*2)):0;
 }
 export function sightDirection(camera,ws,s,out){
   camera.updateWorldMatrix(true,false);

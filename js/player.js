@@ -81,7 +81,7 @@ export class Player {
     this._deathFall = null;
     if (this._avatarAnim) { Object.assign(this._avatarAnim, { dead: false, deadT: 0, fall: null }); }
     if (this.avatar) { this.avatar.falling = null; this.avatar.posed = false; this.avatar.root.visible = false; }
-    this.eyeSmooth = pos.y + 1.62; this.stats.streak = 0;
+    this.lastEyeBase=pos.y; this.eyeAir=false; this.eyeSmooth = pos.y + 1.62; this.stats.streak = 0;
     this.ladderLock=0; this.travelHint=''; this.onGround=true;
     this.vault = null;
     if (this.chute) this.stowChute();
@@ -560,8 +560,12 @@ export class Player {
   updateCamera(dt) {
     const cam = this.game.camera, ws = this.ws;
     const eyeT = this.pos.y + this.curEye() - ((this.slideBlend||0)*.25);
-    this.eyeSmooth = this.ride?.type==='elevator' ? eyeT : damp(this.eyeSmooth, eyeT, 18, dt);
-    if (Math.abs(this.eyeSmooth - eyeT) > 1) this.eyeSmooth = eyeT;
+    // Follow continuous vertical motion exactly. Only smooth stance, steps and landing.
+    const dy=this.pos.y-(this.lastEyeBase??this.pos.y);
+    this.lastEyeBase=this.pos.y;
+    if(this.ride?.type==='elevator'||Math.abs(dy)>4)this.eyeSmooth=eyeT;
+    else this.eyeSmooth=damp(this.eyeSmooth+(!this.onGround||this.eyeAir?dy:0),eyeT,18,dt);
+    this.eyeAir=!this.onGround;
     if(this.vault)this.eyeSmooth=Math.min(this.vault.top-.19,Math.max(this.vault.sill+.3,this.eyeSmooth));
     this.landDip = damp(this.landDip, 0, 8, dt);
     this.punchV = damp(this.punchV, 0, 10, dt);
@@ -573,7 +577,7 @@ export class Player {
     }
     const spd = Math.hypot(this.vel.x, this.vel.z);
     const bob = this.onGround ? Math.sin(ws.bobPhase * 2) * 0.02 * Math.min(1, spd / 6) * (1 - ws.adsT) : 0;
-    const camYaw = this.yaw + sx, camPitch = this.pitch + ws.rp - sightKick(ws,this.game.settings) + this.punchV + sy;
+    const camYaw = this.yaw + sx + (ws.recoilYaw||0), camPitch = clamp(this.pitch + ws.rp + this.punchV + sy,-1.54,1.54) - sightKick(ws,this.game.settings);
     cam.position.set(this.pos.x, this.eyeSmooth - this.landDip + bob, this.pos.z);
     cam.rotation.order = 'YXZ';
     cam.rotation.y = camYaw;

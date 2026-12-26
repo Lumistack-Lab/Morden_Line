@@ -1,4 +1,6 @@
-# Morden Line · Modern Frontline 2.4.2
+# Morden Line · Modern Frontline 2.4.3
+
+**2.4.3** · 优化瞄准、烟幕、阴影和人物训练场。
 
 **2.4.2** · 瞄具投影、狙击响应、方向提示、分层音效与人物造型。距离奖励仅限超过 30 米的非爆炸击杀。
 

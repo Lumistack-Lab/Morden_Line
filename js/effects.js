@@ -260,7 +260,12 @@ export class Effects {
     for (let i = 0; i < 6; i++) this.smoke.emit({ x: pos.x, y: pos.y + 0.2, z: pos.z, vx: rand(-1, 1), vy: rand(0.2, 1), vz: rand(-1, 1), drag: 1, life: 2, s0: 0.3, s1: 1.8, c0: [0.8, 0.8, 0.8], a0: 0.35 });
   }
   smokeGrenade(pos, dur = 14) {
-    this.smokeClouds.push({ pos: pos.clone(), r: 0, maxR: 5.5, t: 0, dur, emitAcc: 0 });
+    // Solid, depth-tested core behind the turbulent particles. No point-size limit on distant/near GPUs.
+    this.cloudGeo??=new THREE.SphereGeometry(1,24,16);
+    this.cloudMat??=new THREE.MeshBasicMaterial({color:0x92979c,side:THREE.DoubleSide});
+    const core=new THREE.Mesh(this.cloudGeo,this.cloudMat);
+    core.position.copy(pos);core.position.y+=1;core.visible=false;this.scene.add(core);
+    this.smokeClouds.push({ core, pos: pos.clone(), r: 0, maxR: 5.5, t: 0, dur, emitAcc: 0 });
   }
   addFireSource(pos, r = 0.5, dur = Infinity, dmg = null) {
     const f = { pos: pos.clone(), r, t: 0, dur, dmg, acc: 0 };
@@ -370,7 +375,8 @@ export class Effects {
       const c = this.smokeClouds[i];
       c.t += dt;
       c.r = Math.min(c.maxR, c.t * 9) * (c.t > c.dur - 2 ? Math.max(0, (c.dur - c.t) / 2) : 1);
-      if (c.t > c.dur) { this.smokeClouds.splice(i, 1); continue; }
+      if (c.t > c.dur) { c.core.removeFromParent();this.smokeClouds.splice(i, 1); continue; }
+      c.core.visible=c.r>.01;c.core.scale.set(c.r,c.r*.68,c.r);
       c.emitAcc += dt * (c.t < 0.65 ? 2.6 : 1.15);
       while (c.emitAcc > 0.04 && c.t < c.dur - 2) {
         c.emitAcc -= 0.04;
@@ -425,6 +431,14 @@ export class Effects {
     }
   }
   // 烟雾遮挡
+  coverAt(p){
+    let opacity=0;
+    for(const c of this.smokeClouds){
+      const d=Math.hypot(p.x-c.pos.x,(p.y-c.pos.y-1)/.68,p.z-c.pos.z);
+      opacity=Math.max(opacity,Math.min(1,c.r/.55,1+(c.r-d)/.42));
+    }
+    return opacity;
+  }
   smokeBlocks(a, b) {
     for (const c of this.smokeClouds) {
       if (c.r < 1) continue;
@@ -432,9 +446,9 @@ export class Effects {
       const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
       const apx = c.pos.x - a.x, apy = c.pos.y + 1 - a.y, apz = c.pos.z - a.z;
       const L2 = abx * abx + aby * aby + abz * abz;
-      const t = Math.max(0, Math.min(1, (apx * abx + apy * aby + apz * abz) / L2));
+      const t = Math.max(0,Math.min(1,(apx*abx+apy*aby/(.68*.68)+apz*abz)/Math.max(.000001,L2+aby*aby*(1/(.68*.68)-1))));
       const dx = a.x + abx * t - c.pos.x, dy = a.y + aby * t - c.pos.y - 1, dz = a.z + abz * t - c.pos.z;
-      if (dx * dx + dy * dy * 0.5 + dz * dz < c.r * c.r) return true;
+      if (dx * dx + dy * dy / (.68*.68) + dz * dz < c.r * c.r) return true;
     }
     return false;
   }
@@ -446,6 +460,7 @@ export class Effects {
     this.decals.length = 0;
     this.shells.length = 0;
     if (this._shellMesh) { this._shellMesh.count = 0; this._shellMesh.visible = false; }
+    for(const c of this.smokeClouds)c.core.removeFromParent();
     this.fires.length = 0; this.smokeClouds.length = 0;
     this.setWeather(null);
   }

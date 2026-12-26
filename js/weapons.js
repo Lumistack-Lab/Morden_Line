@@ -63,18 +63,18 @@ export class WeaponSystem {
     return !this.bladeEquipped && (this.factoryScope || !!(s?.altZoom && s.altZoom!==s.zoom && (s.altOptic===this.w.info.optic || this.w.att?.optic==='OPT-06')));
   }
   adjustZoom(step){
-    if(!this.adjustable || !(this.adsT>.15) || this.state!=='idle')return false;
+    if(!this.adjustable || this.state!=='idle')return false;
     const w=this.w,lo=this.factoryScope?3.2:w.stats.altZoom,hi=this.factoryScope?8:w.stats.zoom;
     const stages=this.factoryScope||w.att?.optic==='OPT-06'?[lo,hi]:[lo,...[2,3,4,6,8,10,12,15,16,20,24,28].filter(x=>x>lo&&x<hi),hi];
     const i=stages.indexOf(this.zoomPower);
-    const next=stages[step===0?(i+1)%stages.length:clamp(i+Math.sign(step),0,stages.length-1)];
-    if(next===this.zoomPower)return false;
-    if(this.factoryScope)this.scopeStage=next===8?2:1;
+    const next=stages[step===0?(i+1)%stages.length:clamp(i+Math.trunc(step),0,stages.length-1)];
+    if(next===this.zoomPower)return true; // show the current limit without switching weapons
+    if(this.factoryScope){this.scopeStage=next===8?2:1;w.focusZoom=next;}
     else {w.focusZoom=next;w.alt=next===lo;}
     this.game.audio.click(950+next*35,.035,.11);return true;
   }
   toggleOptic(){
-    if(this.adjustable)return false;
+    if(this.adjustable)return this.adjustZoom(0);
     if(!this.w?.stats.altOptic || this.bladeEquipped || this.state!=='idle')return false;
     this.w.alt=!this.w.alt;this.scopeStage=0;
     this.game.audio.click(this.w.alt?850:1320,.05,.13);return true;
@@ -82,7 +82,7 @@ export class WeaponSystem {
   clearZoom(){this.aimLatched=false;this.mark=null;this.lockProgress=0;this.scopeStage=0;this.adsT=0;this.game.scopeState=null;}
   get zoomPower(){
     if(this.bladeEquipped)return 1;
-    if(!this.factoryScope && this.adjustable && this.w.focusZoom)return this.w.focusZoom;
+    if(this.adjustable && this.w.focusZoom)return this.w.focusZoom;
     if(this.w?.alt)return this.w.stats.altZoom;
     if(this.factoryScope)return this.scopeStage===2?8:3.2;
     return this.w?.stats.zoom || 1;
@@ -181,7 +181,7 @@ export class WeaponSystem {
     this.cycleT=this.w?.remainingCycle??0;this.cool=this.w?.remainingCool??0;
     this.boltT=0;this.boltDur=0;
     if(this.knifeRig)this.knifeArm.visible=this.knifeRig.visible=false;
-    this.sprintWait=0;this.pendingTap=false;this.flashT=0;
+    this.rp=this.recoilYaw=0;this.sprintWait=0;this.pendingTap=false;this.flashT=0;
     this.burstLeft=0; this.burstGap=0; this.lastShot=-Infinity; this.shotsInRow=0;
     this.slots.forEach((s, i) => { if (i === this.cur) { if (!s.group.parent) this.holder.add(s.group); } else if (s.group.parent) this.holder.remove(s.group); hideDevice(s); });
   }
@@ -315,7 +315,7 @@ export class WeaponSystem {
     this.triggerHeld = input.fire;
     if (!this.bladeEquipped && w.mag === 0 && this.state === 'idle' && w.reserve > 0 && this.cool < -0.15) this.startReload();
     // 后坐力恢复
-    if (performance.now() - this.lastShot > 120) { this.rp = damp(this.rp, 0, 4, dt); this.shotsInRow = 0; }
+    if (performance.now() - this.lastShot > 120) { this.rp = damp(this.rp, 0, 7, dt); this.recoilYaw=damp(this.recoilYaw||0,0,9,dt); this.shotsInRow = 0; }
     this.vmKick = damp(this.vmKick, 0, 14, dt);
     this.vmRot = damp(this.vmRot, 0, 10, dt);
     this.flashT -= dt;
@@ -410,11 +410,11 @@ export class WeaponSystem {
     const adsMul = (w.braced?.74:1)*lerp(1, 0.75, this.adsT) * (pl.crouchT > 0.5 ? 0.85 : 1);
     const kick = st.recoilV * 0.55 * DEG * adsMul;
     const side = (Math.random() - 0.4) * st.recoilH * 0.5 * DEG * adsMul;
-    pl.pitch += kick * 0.55;
-    this.rp += kick * 0.45;
-    pl.yaw -= side;
-    this.vmKick += 0.02 + st.recoilV * 0.012;
-    this.vmRot += 0.02 + st.recoilV * 0.02;
+    // Recover independently of mouse pitch/yaw. Bound both the ray and the viewmodel.
+    this.rp=Math.min(this.adsT>.4?.061:.105,this.rp+kick);
+    this.recoilYaw=clamp((this.recoilYaw||0)-side,-.032,.032);
+    this.vmKick=Math.min(.074,this.vmKick+.02+st.recoilV*.012);
+    this.vmRot=Math.min(.115,this.vmRot+.02+st.recoilV*.02);
     pl.punch(st.recoilV * 0.004);
   }
   muzzleWorld(out) {
@@ -655,6 +655,17 @@ export class WeaponSystem {
     }
     if (st.fire === 'bolt' && this.cycleT > 0) { const e = Math.sin((1 - this.cycleT / (60 / st.rpm)) * Math.PI); rz += e * 0.2 * (1 - ae * 0.5); pos.y -= e * 0.02; }
     if (st.fire === 'pump' && this.cycleT > 0) { const e = Math.sin((1 - this.cycleT / (60 / st.rpm)) * Math.PI); pos.z += e * 0.04; }
+    // Rotate around the eye line, not the weapon origin. Keep the glass on the shot ray.
+    if(this.state==='idle' && !this.bladeEquipped && a>.35){
+      const lock=clamp((a-.35)/.5,0,1);
+      const tight=optic==='holo'||optic==='reddot'||this.usesOpticLens;
+      const weight=lock*(tight?.985:.93);
+      rx*=1-weight;ry*=1-weight;
+      this.holder.rotation.set(rx,ry,rz);
+      _v2.copy(sight).applyEuler(this.holder.rotation);
+      pos.x=lerp(pos.x,-_v2.x,weight);pos.y=lerp(pos.y,-_v2.y,weight);
+      pos.z=lerp(pos.z,-_v2.z-extra,weight*.9);
+    }
     this.holder.position.copy(pos);
     this.holder.rotation.set(rx, ry, rz);
     // 高倍镜的镜圈/准星随枪身一起运动；下面在更新完 vmCamera 后按实际投影计算屏幕偏移。
@@ -731,8 +742,7 @@ export class WeaponSystem {
       _v2.set(s.x, s.y, s.z - D).applyMatrix4(this.holder.matrixWorld).project(vmCam);
       _v3.set(s.x + R, s.y, s.z - D).applyMatrix4(this.holder.matrixWorld).project(vmCam);
       const hw = innerWidth * 0.5, hh = innerHeight * 0.5;
-      this.scopeSwayX = clamp(_v2.x * hw, -innerWidth * 0.12, innerWidth * 0.12);
-      this.scopeSwayY = clamp(-_v2.y * hh, -innerHeight * 0.12, innerHeight * 0.12);
+      this.scopeSwayX = 0; this.scopeSwayY = 0;
       this.scopeRoll = Math.atan2(-(_v3.y - _v2.y) * hh, (_v3.x - _v2.x) * hw);
     }
   }

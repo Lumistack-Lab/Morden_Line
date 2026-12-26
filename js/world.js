@@ -574,7 +574,8 @@ export class World {
     p.alive = false; p.hp = 0;
     if(!p.savedMaterials){p.savedMaterials=[];p.group.traverse(o=>{if(o.isMesh)p.savedMaterials.push([o,o.material]);});}
     if (p.kind === 'barrel') {
-      // 油桶：桶身消失，留一滩火
+      if(p.flame)p.flame.dur=0;
+      if(p.glow){p.glow.userData.extinguished=true;p.glow.intensity=0;}
       this.boxes = this.boxes.filter(b => !p.cols.includes(b));
       p.group.visible = false;
     } else {
@@ -583,7 +584,7 @@ export class World {
     }
     const fx = this.game.effects;
     if (fx) {
-      fx.addFireSource(new THREE.Vector3(p.x, p.kind === 'barrel' ? 0.95 : 1.1, p.z), p.kind === 'barrel' ? 0.5 : 1.2, p.kind === 'barrel' ? 10 : 18);
+      fx.addFireSource(new THREE.Vector3(p.x, p.kind === 'barrel' ? 0.06 : 1.1, p.z), p.kind === 'barrel' ? 0.5 : 1.2, p.kind === 'barrel' ? .65 : 18);
       if (p.kind !== 'barrel') fx.addFireSource(new THREE.Vector3(p.x + 1.2, 0.5, p.z - 0.6), 0.7, 12);
     }
     // 连锁引爆
@@ -660,10 +661,10 @@ export class World {
     g.position.set(x, 0, z);
     this.root.add(g);
     const bc = drum(this,x,z,0,.945,.304,matName);
-    this.addProp('barrel', x, z, 45, g, [bc], 0.5);
+    const barrel=this.addProp('barrel', x, z, 45, g, [bc], 0.5);
     if (fire) {
-      this.game.effects && this.game.effects.addFireSource(new THREE.Vector3(x, 0.95, z), 0.4);
-      this.pointLight(x, 1.6, z, 0xff8a3a, 2.5, 12, true);
+      barrel.flame=this.game.effects?.addFireSource(new THREE.Vector3(x, 0.95, z), 0.4);
+      barrel.glow=this.pointLight(x, 1.6, z, 0xff8a3a, 2.5, 12, true);
     }
     return g;
   }
@@ -671,13 +672,13 @@ export class World {
     // 可破坏储油罐：单独一个 Group，网格标记 keep=true 让 batchStatic 跳过，
     // 打爆时才能整组隐藏换成残骸（合并进静态大网格后就再也拿不出来了）
     const group = new THREE.Group();
-    const shell = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 32), this.surfaceMat(matName));
+    const shell = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 64), this.surfaceMat(matName));
     shell.position.y = h / 2; group.add(shell);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), this.surfaceMat(matName));
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 64, 20, 0, Math.PI * 2, 0, Math.PI / 2), this.surfaceMat(matName));
     dome.position.y = h; dome.scale.y = 0.25; group.add(dome);
     // 罐身加强箍
     for (const f of [0.32, 0.66]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r + 0.02, 0.055, 6, 32), this.surfaceMat('darkMetal'));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r + 0.02, 0.055, 8, 64), this.surfaceMat('darkMetal'));
       ring.rotation.x = Math.PI / 2; ring.position.y = h * f; group.add(ring);
     }
     // 顶部人孔 + 侧壁爬梯
@@ -754,8 +755,8 @@ export class World {
     tk.stump=g;tk.stumpBox=drum(this,tk.x,tk.z,0,stumpH,tk.r,'metal');
     // 余火
     if (this.game.effects) {
-      this.game.effects.addFireSource(new THREE.Vector3(tk.x, stumpH + 0.25, tk.z), tk.r * 0.6, 20);
-      this.game.effects.addFireSource(new THREE.Vector3(tk.x + tk.r * 0.4, 0.3, tk.z - tk.r * 0.3), 0.9, 14);
+      this.game.effects.addFireSource(new THREE.Vector3(tk.x, stumpH + 0.25, tk.z), tk.r * 0.6, 1.25);
+      this.game.effects.addFireSource(new THREE.Vector3(tk.x + tk.r * 0.4, 0.3, tk.z - tk.r * 0.3), 0.9, .85);
     }
     // 连锁引爆邻近油罐（延迟一点点，做出"一个接一个"的观感）
     for (const o of this.tanks) {
@@ -881,7 +882,7 @@ export class World {
     const l = new THREE.PointLight(color, intensity*(this.def.id==='neon' ? .74 : 1), dist, 2);
     l.position.set(x, y, z);
     this.root.add(l); this.lights.push(l);
-    if (flicker) this.animated.push(t => { l.intensity = intensity * (0.8 + Math.sin(t * 17 + x) * 0.1 + Math.random() * 0.15); });
+    if (flicker) this.animated.push(t => { l.intensity = l.userData.extinguished?0:intensity * (0.8 + Math.sin(t * 17 + x) * 0.1 + Math.random() * 0.15); });
     return l;
   }
   spotLight(x, y, z, color, intensity) {
@@ -1168,7 +1169,7 @@ export class World {
     if(this.staticReady){
       cityTier(this,q.surface);surfaceTier(this,q.surface);updateSkyline(this,q);localLandmarks(this,q);
     }
-    this.sun.castShadow=q.id!=='lite';
+    this.sun.castShadow=q.id==='high'||q.id==='cinema';
     const s=this.sun.shadow, sc=s.camera;
     const ss=Math.min(this.game.renderer.capabilities.maxTextureSize,q.shadow);
     if (ss!==s.mapSize.x) {
@@ -1179,8 +1180,8 @@ export class World {
     sc.left=sc.bottom=-size; sc.right=sc.top=size; sc.near=8; sc.far=316;
     sc.updateProjectionMatrix();
     this.shadowStep=2*size/ss;
-    s.bias=-Math.min(.00042,.00007+.0018*this.shadowStep);
-    s.normalBias=.019+.48*this.shadowStep;
+    s.bias=-Math.min(.00032,.000055+.0016*this.shadowStep);
+    s.normalBias=.012+1.1*this.shadowStep;
     s.autoUpdate=q.interval===1; s.needsUpdate=true;
     this.shadowTick=0; this.shadowInterval=q.interval;
     this.lightBudget=Math.min(q.lights,this.game.settings.maxLights??q.lights);

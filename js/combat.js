@@ -445,7 +445,7 @@ export class Projectile {
           const dx = e.pos.x - f.pos.x, dz = e.pos.z - f.pos.z;
           if (dx * dx + dz * dz < 9 && Math.abs(e.pos.y - f.pos.y) < 1.5) {
             let d = 35 * dt; if (e.isPlayer && e.hasPerk('eod')) d *= 0.5;
-            e.takeDamage(d, { attacker: owner, weapon: '燃烧瓶', explosive: true, burn: true, dir: new THREE.Vector3(0, 1, 0) });
+            e.takeDamage(d, { attacker: owner, weapon: '燃烧瓶', explosive: true, burn: true, fireSource:f, dir: new THREE.Vector3(0, 1, 0) });
           }
         }
       });
