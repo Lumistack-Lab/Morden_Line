@@ -1,5 +1,5 @@
-import { chromium } from '/home/xuejiaming/Dev/third/Morden_Line_1/Morden_Lin_1e/node_modules/playwright/index.mjs';
-const browser=await chromium.launch({headless:true,executablePath:'/home/xuejiaming/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+import { chromium } from '/home/jimmy-hahaha/Dev/third/Morden_Line_1/Morden_Lin_1e/node_modules/playwright/index.mjs';
+const browser=await chromium.launch({headless:true,executablePath:'/home/jimmy-hahaha/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
 const page=await browser.newPage({locale:'en-US',viewport:{width:1000,height:700}});
 const errs=[];page.on('pageerror',e=>errs.push('ERR '+e.message));page.on('console',m=>{if(m.type()==='error')errs.push(m.text().slice(0,200));});
 await page.goto('http://127.0.0.1:8090/',{waitUntil:'load'});
