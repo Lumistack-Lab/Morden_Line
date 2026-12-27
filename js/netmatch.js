@@ -718,7 +718,7 @@ export function buildNetCfg(room, o) {
   }));
   // 自由混战 AI：名单写进 cfg（各端一致），房主按名单生成真身
   const bots = [];
-  squads?.forEach((s,i)=>s.bots.forEach((b,j)=>bots.push({c:`ai:${i}:${j}`,t:teamKey(i),
+  squads?.forEach((s,i)=>s.bots.forEach((b,j)=>b.d!==-1 && bots.push({c:`ai:${i}:${j}`,t:teamKey(i),
     n:String(b.n||'队员').slice(0,18),d:clamp(Math.trunc(+b.d||0),0,4),s:styles[i%styles.length]})));
   const v = Number(o.diff ?? 1);
   const diff = Number.isFinite(v) ? clamp(Math.trunc(v),-1,4) : 1;

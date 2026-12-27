@@ -1,4 +1,4 @@
-import {mountTeams} from './squads.js';
+import {mountTeams,setTeamLevel} from './squads.js';
 import {areas} from './neonLayout.js';
 function areaPicker(o){
   return `<label class="areaChoice" ${o.map==='neon'?'':'hidden'}>作战区域 <select aria-label="作战区域">${areas.map(([n,text])=>`<option value="${n}" ${(o.areas??7)===n?'selected':''}>${text}</option>`).join('')}<option disabled>老城巷 + 主城区 · 不相连</option></select></label>`;
@@ -407,7 +407,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v2.4.4 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v2.4.5 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r,'[data-replays]',()=>replayMenu(this));
     this.on(r,'[data-last-clip]',()=>this.game.lastClip?.save());
@@ -814,7 +814,7 @@ export class Menu {
               <div style="font-size:12px;color:#bbb;margin:8px 0">素材拍摄模式 · ${filmInfo}</div>${this.netCfgSeg('filming',[[0,'关闭'],[1,'开启']],+!!S.filming)}
             ${this.netCfgNum('time', 0, 2147483647, S.time ?? 10, '对局时间', '分钟')}
               ${this.netCfgNum('ai', 0, 2147483647, S.ai ?? 2, 'AI 数量（自由混战）', '名')}
-              <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
+              <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度${S.mode==='tdm'?' · 一键设置全部队伍':''}</div>
               ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
               <div style="color:#888;font-size:12px;margin:6px 0">团队死斗请在房间中逐队添加 AI，自由混战按总数添加（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 自由混战 25 杀 · 占领 200 分</div>` : `
               <div style="font-size:14px;color:#ccc;line-height:2">${NET_MODE_NAMES[cfgText.mode]}${modeNotice(cfgText.mode)}${room.cfg?.filming?' · 素材拍摄模式<br>'+filmInfo:''}<br>${(MP_MAPS.find(m => m.id === cfgText.map) || {}).name || esc(cfgText.map)}${cfgText.map==='neon'?' · '+(areas.find(([v])=>v===room.cfg?.areas)?.[1]||'全城'):''}<br>${cfgText.time} 分钟${cfgText.mode === 'ffa' && cfgText.ai ? ` · AI ${cfgText.ai}（${aiLevelName(cfgText.diff)}）` : ''}</div>`}
@@ -823,7 +823,7 @@ export class Menu {
         <div id="netMsg" class="netmsg"></div>
       </div>`, 'solid', 'netRoom');
     capturePicker(this,r,'net');
-    if(!playing)mountTeams(r,room,net,host);
+    if(!playing)mountTeams(r,room,net,host,AI_LEVELS);
     this.on(r, '[data-a=loadout]', () => this.showLoadouts('netRoom'));
     if (host) {
       const pushCfg = () => {
@@ -834,7 +834,14 @@ export class Menu {
       r.querySelectorAll('.segnet').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
         S[sg.dataset.k] = isNaN(+d.dataset.v) ? d.dataset.v : +d.dataset.v;
         if (sg.dataset.k==='mode') r.querySelector('.segnet[data-k=mode] + .modeNotice').hidden=S.mode!=='dom';
-        if (sg.dataset.k==='diff') r.querySelector('.ai-help').textContent=aiHelp(S.diff);
+        if (sg.dataset.k==='diff') {
+          r.querySelector('.ai-help').textContent=aiHelp(S.diff);
+          if(S.mode==='tdm'){
+            const squads=structuredClone(net.room.cfg?.squads?.length?net.room.cfg.squads:[{bots:[]},{bots:[]}]);
+            squads.forEach(s=>setTeamLevel(s,S.diff));
+            net.setCfg({...net.room.cfg,squads,diff:S.diff});return;
+          }
+        }
         sg.querySelectorAll('div').forEach(x=>x.classList.toggle('sel',x===d));
         pushCfg();
       })));
@@ -858,7 +865,7 @@ export class Menu {
     }
     this.on(r, '[data-a=start]', async () => {
       if (!host || !net.room.players.length) return;
-      const total=S.mode==='tdm'?(net.room.cfg?.squads||[]).reduce((n,s)=>n+s.bots.length,0):S.mode==='ffa'?S.ai:0;
+      const total=S.mode==='tdm'?(net.room.cfg?.squads||[]).reduce((n,s)=>n+s.bots.filter(b=>b.d!==-1).length,0):S.mode==='ffa'?S.ai:0;
       if(total>30&&!(await this.confirmAi(total,'开始')))return;
       const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
       const cfg = buildNetCfg(net.room, { mode: S.mode, map: S.map, areas:S.areas??7, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });

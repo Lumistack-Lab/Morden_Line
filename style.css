@@ -658,3 +658,7 @@ html[lang="en"] .menu-sub { display: none; }
 .fuseAlert{position:fixed;width:9px;height:9px;transform:translate(-50%,-50%);border-radius:50%;box-shadow:0 0 0 3px #ff67295c,0 0 13px 7px #ff4b1cd9,0 0 26px 12px #ff7a2933;pointer-events:none;z-index:6}
 [data-squads]:not(:empty){max-height:32vh;overflow:auto;scrollbar-gutter:stable;background:#0a141e;padding:10px;margin-top:8px;border:1px solid #275067;border-radius:6px}
 [data-squads]>div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px;color:#bad7ec;font-size:13px}[data-squads] :is(input,button,select){font:inherit;color:#c5f9ff;padding:5px 8px;border:1px solid #284b5e;background:#12283a;border-radius:3px;cursor:pointer}[data-squads] input{width:44%;cursor:text}[data-squads] button:hover{border-color:cyan}
+[data-squads] .team-level{flex-wrap:wrap;gap:3px;justify-content:flex-start;font-size:12px}
+[data-squads] .team-level button{padding:5px 6px;flex:1}
+[data-squads] .team-level button[aria-pressed=true]{background:var(--acc);color:#111;border-color:var(--acc)}
+[data-squads] input{min-width:0}

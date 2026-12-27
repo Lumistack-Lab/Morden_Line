@@ -41,6 +41,18 @@ test('2.4 semtex tracks the player it actually touched, not someone behind glass
   const q=make();throwStep(q,world);assert.ok(q.stuck&&!q.hostBody);
 });
 
+test('TDM: team levels, random callsigns and Off slots',async()=>{
+  const {buildNetCfg}=await import('../js/netmatch.js');
+  const {randomCallsign,setTeamLevel}=await import('../js/squads.js');
+  const s={bots:[{n:'Fox',d:0}]},room={players:[{n:'猎鹰'}],cfg:{squads:[s,{bots:[]}]}};
+  for(let i=0;i<30;i++)s.bots.push({n:randomCallsign(room.players,[s]),d:1});
+  assert.equal(new Set([...room.players,...s.bots].map(b=>b.n)).size,32);
+  setTeamLevel(s,4);s.bots[1].d=-1;
+  const cfg=buildNetCfg(room,{mode:'tdm',map:'neon'});
+  assert.equal(cfg.bots.length,30);assert.ok(cfg.bots.every(b=>b.d===4));assert.equal(cfg.bots[0].n,'Fox');
+  setTeamLevel(s,-1);assert.equal(buildNetCfg(room,{mode:'tdm',map:'neon'}).bots.length,0);assert.equal(s.bots.length,31);
+});
+
 test('2.4 formation: preserve 27 teams, assigned players and bot difficulty',async()=>{
   const {buildNetCfg,NetMatch}=await import('../js/netmatch.js');
   const squads=Array.from({length:27},(_,i)=>({bots:i===26?[{n:'Fox',d:4},{n:'Ivy',d:0}]:[]}));
