@@ -1577,16 +1577,11 @@ class Game {
       // Full resolution goes to the zoomed world. The defocused periphery has a separate small budget.
       const r=this.renderer,w=320,h=Math.max(64,Math.round(w/wide.aspect));
       const rt=optic.periphery??=new THREE.WebGLRenderTarget(w,h,{type:this.composer.readBuffer.texture.type});
-      const now=performance.now();
-      if(!optic.live||rt.height!==h||now-optic.lastWide>95||wide.quaternion.angleTo(optic.wideQ)>.19||wide.position.distanceToSquared(optic.wideP)>2.25){
-        rt.setSize(w,h);
-        const before=r.getRenderTarget(),auto=r.autoClear,shadows=r.shadowMap.autoUpdate;
-        try {
-          r.shadowMap.autoUpdate=false;r.autoClear=true;r.setRenderTarget(rt);r.render(this.scene,wide);
-        }finally{r.setRenderTarget(before);r.autoClear=auto;r.shadowMap.autoUpdate=shadows;}
-        optic.lastWide=now;(optic.wideQ??=new THREE.Quaternion()).copy(wide.quaternion);
-        (optic.wideP??=new THREE.Vector3()).copy(wide.position);
-      }
+      rt.setSize(w,h);
+      const before=r.getRenderTarget(),auto=r.autoClear,shadows=r.shadowMap.autoUpdate;
+      try {
+        r.shadowMap.autoUpdate=false;r.autoClear=true;r.setRenderTarget(rt);r.render(this.scene,wide);
+      }finally{r.setRenderTarget(before);r.autoClear=auto;r.shadowMap.autoUpdate=shadows;}
       this.renderPass.camera=optic.zoomCamera;
     }
     optic.live=scoped;

@@ -80,7 +80,7 @@ export class WeaponSystem {
       this.w.sideAim=!this.w.sideAim;this.scopeStage=0;
       this.game.audio.click(this.w.sideAim?850:1320,.05,.13);return true;
     }
-    if(this.adjustable)return this.adjustZoom(0);
+    if(this.adjustable)return false; // zoomStep handles B and wheel while aiming.
     if(!this.w?.stats.altOptic || this.bladeEquipped || this.state!=='idle')return false;
     this.w.alt=!this.w.alt;this.scopeStage=0;
     this.game.audio.click(this.w.alt?850:1320,.05,.13);return true;
