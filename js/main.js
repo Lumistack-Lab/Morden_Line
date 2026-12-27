@@ -22,7 +22,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { qualityOf, pixelRatio } from './quality.js';
 import { initTextures, mat, tuneMaterials } from './materials.js';
-import { setTextureSize } from './textures.js';
+import { setTextureSize, smokeNoiseTex } from './textures.js';
 import { setFlashTexture } from './soldier.js';
 import { World } from './world.js';
 import { MAPS } from './maps.js';
@@ -113,13 +113,28 @@ const _lensV = new THREE.Vector3(), _deathTgt = new THREE.Vector3(), _deathUp = 
 // 调色与输出合并为一个全屏通道：线性调色后直接做 ACES 色调映射与 sRGB 转换，
 // 省去中间缓冲往返；普通视野在 lite 档仅执行输出转换（gradeOn=0）。
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, roll: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, smokeCover:{value:0},outsideBlur:{value:0},gradeOn: { value: 1 }, lensMask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) }, lensFeather: { value: 0.02 }, lensFade: { value: 0 }, weaponMask: { value: null }, weaponMaskOn: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, smokeTex: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, roll: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, smokeCover:{value:0},outsideBlur:{value:0},gradeOn: { value: 1 }, lensMask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) }, lensFeather: { value: 0.02 }, lensFade: { value: 0 }, weaponMask: { value: null }, weaponMaskOn: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse, weaponMask; uniform float smokeCover,outsideBlur,time, nvg, thermal, hurt, vig, shock, roll, wp, gradeOn, lensFeather, lensFade, weaponMaskOn; uniform vec2 res; uniform vec4 lensMask; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, weaponMask, smokeTex; uniform float smokeCover,outsideBlur,time, nvg, thermal, hurt, vig, shock, roll, wp, gradeOn, lensFeather, lensFade, weaponMaskOn; uniform vec2 res; uniform vec4 lensMask; varying vec2 vUv;
     #include <tonemapping_pars_fragment>
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+    vec3 smokeVeil(vec2 uv){
+      vec2 p=vec2(uv.x*res.x/max(res.y,1.0),uv.y);
+      vec3 a=texture2D(smokeTex,p*1.35+vec2(time*.013,-time*.009)).rgb;
+      vec3 b=texture2D(smokeTex,p*2.8+vec2(-time*.022,time*.015)).rgb;
+      float d=a.r*.62+b.g*.38, w=a.b*.55+b.b*.45;
+      float lum=clamp(.26+.5*d+.24*w,0.,1.);
+      return mix(vec3(.36,.38,.40),vec3(.74,.755,.77),lum);
+    }
     void main(){
-      if(smokeCover>.999){gl_FragColor=vec4(.555,.575,.593,1.);return;}
+      // 热成像只作用于瞄具镜口内：先求镜口遮罩，镜外的烟幕仍然照常遮挡。
+      float lensMix = 0.0;
+      if (thermal > 0.5 && lensFade > 0.001) {
+        vec2 q = (vUv - lensMask.xy) / max(lensMask.zw, vec2(1e-5));
+        lensMix = (1.0 - smoothstep(1.0 - lensFeather, 1.0, length(q))) * lensFade;
+        if (weaponMaskOn > 0.5) lensMix *= 1.0 - texture2D(weaponMask, vUv).r;
+      }
+      if(smokeCover>.999 && lensMix<.001){gl_FragColor=vec4(smokeVeil(vUv),1.);return;}
       if (gradeOn < 0.5) {
         vec3 c = texture2D(tDiffuse, vUv).rgb;
         c = ACESFilmicToneMapping(c);
@@ -152,14 +167,6 @@ const GradeShader = {
         c=mix(c,soft*.25,clamp(shock*1.9,.0,.83))+vec3(.075,.044,.021)*shock;
       }
       if (hurt > 0.01) { vec2 o = (uv - 0.5) * 0.008 * hurt; c.r = texture2D(tDiffuse, uv + o).r; c.b = texture2D(tDiffuse, uv - o).b; }
-      // 热成像只作用于瞄具镜口内：镜外仍保留正常视野（若开了夜视则保留夜视）。
-      float lensMix = 0.0;
-      if (thermal > 0.5 && lensFade > 0.001) {
-        vec2 q = (vUv - lensMask.xy) / max(lensMask.zw, vec2(1e-5));
-        lensMix = (1.0 - smoothstep(1.0 - lensFeather, 1.0, length(q))) * lensFade;
-        // 枪身/导轨盖在镜片前方，不属于热像镜内画面；用武器蒙版从镜内调色中剔除。
-        if (weaponMaskOn > 0.5) lensMix *= 1.0 - texture2D(weaponMask, vUv).r;
-      }
       // 普通视野不采样噪点哈希，也跳过零强度去饱和；夜视/热像/受伤时保持原计算。
       if (hurt > 0.0 || nvg > 0.5 || (thermal > 0.5 && lensMix > 0.001)) {
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -190,7 +197,8 @@ const GradeShader = {
       if (peak>2.0) c*=(2.0+3.0*(1.0-exp(-(peak-2.0)/3.0)))/peak;
       // No film grain in normal vision. NVG and thermal retain sensor noise.
       c = ACESFilmicToneMapping(max(c, 0.0));
-      c=mix(c,vec3(.268,.29,.31),smokeCover);
+      // 热像镜口内穿透烟雾；镜口外保留烟幕遮挡。
+      c=mix(c,smokeVeil(vUv),smokeCover*clamp(1.0-lensMix,0.0,1.0));
       gl_FragColor = sRGBTransferOETF(vec4(c, 1.0));
     }`,
 };
@@ -305,6 +313,17 @@ class OpticPass extends Pass {
       // Only sensors that reveal a different scene need another world pass.
       const target=this.ensureTarget(readBuffer),m=this.mask;
       const shadow=renderer.shadowMap.autoUpdate;
+      // 热像通道穿透烟雾：仅在镜内重绘时隐藏烟团与体积烟壳，镜外仍由主场景保留烟雾遮挡。
+      let smokeHidden=null;
+      if(this.thermal){
+        const fx=this.game.effects;
+        if(fx){
+          smokeHidden={points:fx.smoke?.points?.visible,
+            cores:fx.smokeClouds?.map(c=>[c.core,c.core.visible])};
+          if(fx.smoke?.points)fx.smoke.points.visible=false;
+          fx.smokeClouds?.forEach(c=>{c.core.visible=false;});
+        }
+      }
       try {
         renderer.shadowMap.autoUpdate=false;
         if(this.thermal)this.game.setThermal(true);
@@ -315,6 +334,11 @@ class OpticPass extends Pass {
         renderer.setRenderTarget(target);renderer.autoClear=true;
         renderer.render(this.scene,this.zoomCamera);zoom=target.texture;
       } finally {
+        if(smokeHidden){
+          const fx=this.game.effects;
+          if(fx?.smoke?.points&&smokeHidden.points!==undefined)fx.smoke.points.visible=smokeHidden.points;
+          for(const [core,vis] of smokeHidden.cores||[])core.visible=vis;
+        }
         if(this.polar)this.world.setClarity(false);
         if(this.thermal)this.game.setThermal(false);
         renderer.shadowMap.autoUpdate=shadow;renderer.autoClear=prevAuto;renderer.setRenderTarget(prevTarget);
@@ -689,6 +713,7 @@ class Game {
     this.vmPass.game = this;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.35, 0.5, 0.92);
     this.grade = new ShaderPass(GradeShader);
+    this.grade.uniforms.smokeTex.value = smokeNoiseTex();
     this.grade.material.toneMapped = false; // 着色器内自行执行 ACES 与 sRGB 输出转换
     this.fxaa = new ShaderPass(FXAAShader);
     this.lensPass = new ClearLensPass();

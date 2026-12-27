@@ -366,6 +366,27 @@ export function genCamo(kind) {
   return build(gen, { size:N, normal:1, rough:true, detail:.68 });
 }
 
+// 可平铺烟雾噪声（R 大团、G 细节、B 丝缕），供烟雾弹体积壳与屏幕烟幕共用，避免逐像素实时噪声。
+let _smokeNoise = null;
+export function smokeNoiseTex() {
+  if (_smokeNoise) return _smokeNoise;
+  const N = 128, a = new TileNoise(71, 64), b = new TileNoise(97, 128);
+  const data = new Uint8Array(N * N * 4);
+  const expand = (v, k) => Math.max(0, Math.min(1, (v - .5) * k + .5));
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = x / N, v = y / N, i = (y * N + x) * 4;
+    data[i] = Math.round(expand(a.fbm(u, v, 4, 4), 2.3) * 255);
+    data[i + 1] = Math.round(expand(b.fbm(u, v, 8, 3), 2.0) * 255);
+    data[i + 2] = Math.round(expand(b.fbm(u, v * 2, 3, 3, .55), 2.6) * 255);
+    data[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.needsUpdate = true;
+  return (_smokeNoise = t);
+}
+
 // 软粒子贴图
 export function particleTex(type = 'soft') {
   const N = 64, cv = document.createElement('canvas'); cv.width = cv.height = N;

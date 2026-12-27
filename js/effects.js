@@ -3,7 +3,7 @@ import { qualityOf } from './quality.js';
 import { Debris } from './artDebris.js';
 // 视觉特效：粒子、曳光弹、弹孔、爆炸、天气
 import * as THREE from 'three';
-import { particleTex } from './textures.js';
+import { particleTex, smokeNoiseTex } from './textures.js';
 import { rand } from './util.js';
 
 class Particles {
@@ -81,6 +81,7 @@ export class Effects {
     this.scene = game.scene;
     this.texSoft = particleTex('soft');
     this.texSmoke = particleTex('smoke');
+    this.texSmokeNoise = smokeNoiseTex();
     this.texFlash = particleTex('flash');
     this.texDecal = particleTex('decal');
     this.texScorch = particleTex('scorch');
@@ -260,9 +261,42 @@ export class Effects {
     for (let i = 0; i < 6; i++) this.smoke.emit({ x: pos.x, y: pos.y + 0.2, z: pos.z, vx: rand(-1, 1), vy: rand(0.2, 1), vz: rand(-1, 1), drag: 1, life: 2, s0: 0.3, s1: 1.8, c0: [0.8, 0.8, 0.8], a0: 0.35 });
   }
   smokeGrenade(pos, dur = 14) {
-    // Solid, depth-tested core behind the turbulent particles. No point-size limit on distant/near GPUs.
+    // 体积烟雾壳：单层球壳 + 可平铺噪声，片元内两次采样，软边衰减，避免逐像素实时噪声高开销。
     this.cloudGeo??=new THREE.SphereGeometry(1,24,16);
-    this.cloudMat??=new THREE.MeshBasicMaterial({color:0x92979c,side:THREE.DoubleSide});
+    this.cloudMat??=new THREE.ShaderMaterial({
+      uniforms:{
+        map:{value:this.texSmokeNoise}, uTime:{value:0},
+        color:{value:new THREE.Color(0x9ba1a7)},
+        fogColor:{value:new THREE.Color()}, fogDensity:{value:0},
+      },
+      vertexShader:`varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vFog;
+        uniform float fogDensity;
+        void main(){
+          vUv=uv;
+          vec4 mv=modelViewMatrix*vec4(position,1.0);
+          vN=normalize(normalMatrix*normal);
+          vV=normalize(-mv.xyz);
+          float d=length(mv.xyz);
+          vFog=1.0-exp(-fogDensity*fogDensity*d*d);
+          gl_Position=projectionMatrix*mv;
+        }`,
+      fragmentShader:`uniform sampler2D map; uniform float uTime,fogDensity; uniform vec3 color,fogColor;
+        varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vFog;
+        void main(){
+          vec3 a=texture2D(map,vUv*vec2(2.0,1.2)+vec2(uTime*.012,uTime*.007)).rgb;
+          vec3 b=texture2D(map,vUv*vec2(4.0,2.2)+vec2(-uTime*.019,uTime*.011)).rgb;
+          float n=a.r*.65+b.g*.35;
+          float density=smoothstep(.16,.78,n*.78+a.b*.22);
+          float facing=abs(dot(normalize(vN),normalize(vV)));
+          float edge=smoothstep(0.0,.36,facing);
+          float alpha=clamp(density*edge*.88,0.0,.88);
+          if(alpha<.012) discard;
+          vec3 col=color*(.72+.5*n)+vec3(.05)*a.b;
+          col=mix(col,fogColor,vFog);
+          gl_FragColor=vec4(col,alpha);
+        }`,
+      transparent:true, depthWrite:false, side:THREE.FrontSide,
+    });
     const core=new THREE.Mesh(this.cloudGeo,this.cloudMat);
     core.position.copy(pos);core.position.y+=1;core.visible=false;this.scene.add(core);
     this.smokeClouds.push({ core, pos: pos.clone(), r: 0, maxR: 5.5, t: 0, dur, emitAcc: 0 });
@@ -377,12 +411,19 @@ export class Effects {
       c.r = Math.min(c.maxR, c.t * 9) * (c.t > c.dur - 2 ? Math.max(0, (c.dur - c.t) / 2) : 1);
       if (c.t > c.dur) { c.core.removeFromParent();this.smokeClouds.splice(i, 1); continue; }
       c.core.visible=c.r>.01;c.core.scale.set(c.r,c.r*.68,c.r);
-      c.emitAcc += dt * (c.t < 0.65 ? 2.6 : 1.15);
-      while (c.emitAcc > 0.04 && c.t < c.dur - 2) {
-        c.emitAcc -= 0.04;
+      c.core.rotation.y+=dt*.05;
+      // 体积壳已提供稳定遮挡；稀疏烟团只补轮廓与翻卷，降低半透明过绘制。
+      c.emitAcc += dt * (c.t < 0.65 ? 1.5 : .65);
+      while (c.emitAcc > 0.09 && c.t < c.dur - 2) {
+        c.emitAcc -= 0.09;
         const a = Math.random() * 6.28, r = Math.random() * c.r * 0.8;
-        this.smoke.emit({ x: c.pos.x + Math.cos(a) * r, y: c.pos.y + rand(0.2, 2.5), z: c.pos.z + Math.sin(a) * r, vx: rand(-0.3, 0.3), vy: rand(0, 0.3), vz: rand(-0.3, 0.3), drag: 0.5, life: 3.3, s0: 3.4, s1: 6.1, c0: [0.73, 0.76, 0.79], a0: 0.91, fadeIn: 0.06 });
+        this.smoke.emit({ x: c.pos.x + Math.cos(a) * r, y: c.pos.y + rand(0.2, 2.5), z: c.pos.z + Math.sin(a) * r, vx: rand(-0.3, 0.3), vy: rand(0, 0.3), vz: rand(-0.3, 0.3), drag: 0.5, life: 3.2, s0: 2.8, s1: 5.2, c0: [0.73, 0.76, 0.79], a0: 0.55, fadeIn: 0.08 });
       }
+    }
+    if (this.smokeClouds.length && this.cloudMat) {
+      const u = this.cloudMat.uniforms;
+      u.uTime.value += dt;
+      if (this.scene.fog) { u.fogColor.value.copy(this.scene.fog.color); u.fogDensity.value = this.scene.fog.density; }
     }
     // 弹壳
     const sm = this._shellMesh;
