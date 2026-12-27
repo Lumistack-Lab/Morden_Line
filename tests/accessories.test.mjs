@@ -7,6 +7,24 @@ import {sanitizeBinds} from '../js/keybinds.js';
 const sim=await import('../js/devices.js').catch(e=>{if(e.code!=='ERR_MODULE_NOT_FOUND')throw e;return {}});
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 
+test('斜置机械瞄具侧瞄只旋转视野并保持主瞄具，不切换成备用瞄具',()=>{
+  assert.equal(computeStats('m4',{under:'UB-09'}).altOptic,undefined);
+  const stats=computeStats('m4',{optic:'OPT-02',under:'UB-09'});
+  assert.equal(stats.backupSight,true);
+  assert.equal(stats.altOptic,undefined);
+  const info={optic:stats.optic,offsetParts:[{}]};
+  const w={stats,id:'m4',att:{optic:'OPT-02',under:'UB-09'},info,sideAim:false,alt:false,focusZoom:null};
+  const click=[];
+  const ws=Object.assign(Object.create(WeaponSystem.prototype),{slots:[w],cur:0,state:'idle',adsT:0,game:{audio:{click:(...a)=>click.push(a)}}});
+  const main=ws.viewOptic;
+  assert.equal(main,'holo');
+  assert.ok(ws.toggleOptic());
+  assert.equal(ws.sideAim,true);assert.equal(ws.viewOptic,main);assert.equal(ws.w.alt,false);
+  assert.equal(ws.zoomPower,1.2);assert.equal(ws.usesOpticLens,false);assert.equal(ws.usesReflexLens,false);
+  assert.ok(ws.toggleOptic());
+  assert.equal(ws.sideAim,false);assert.equal(ws.viewOptic,main);assert.equal(ws.zoomPower,stats.zoom);assert.equal(click.length,2);
+});
+
 test('改装倍率与夜视夹镜可反复切换，原配 AWP 的双段模式不覆盖改装',()=>{
   for(const [id,optic,z,z2,mode] of [['m4','OPT-06',3,1,'reddot'],['m4','OPT-13',4,4,'acog'],['awp','OPT-11',32,4,'sniper']]){
     const stats=computeStats(id,{optic});

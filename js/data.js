@@ -176,7 +176,6 @@ export function computeStats(weaponId, attachments = {}) {
   s.mag = Math.round(s.mag);
   s.reserve = Math.round(s.reserve);
   s.weight = Math.round(s.weight*1000)/1000;
-  if (s.backupSight && !s.altOptic) { s.altOptic = 'iron'; s.altZoom = 1.2; }
   return s;
 }
 

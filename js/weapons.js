@@ -11,7 +11,7 @@ import { mat } from './materials.js';
 import { fireHitscan, traceBullet, Projectile, launchState, FUSES } from './combat.js';
 import { clamp, damp, lerp, rand, spreadDir, DEG } from './util.js';
 
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _sideV = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 export class WeaponSystem {
   constructor(game, owner) {
@@ -53,10 +53,12 @@ export class WeaponSystem {
   }
   get factoryScope(){return this.w?.id==='awp' && this.w.info.optic==='sniper' && !this.w.att?.optic;}
   get viewOptic(){return this.w?.alt ? this.w.stats.altOptic : this.w?.info.optic;}
+  // 斜置机械瞄具：不切换主瞄具，仅侧倾视野并沿斜置准线瞄准。
+  get sideAim(){return !!(this.w?.sideAim && this.w.stats?.backupSight && this.w.info?.offsetParts);}
   // 仅高倍瞄具用镜内放大通道；红点/全息/侧置备用机瞄保持原版实模 ADS。
-  get usesOpticLens(){return !this.bladeEquipped && ['sniper','acog','thermal'].includes(this.viewOptic);}
+  get usesOpticLens(){return !this.bladeEquipped && !this.sideAim && ['sniper','acog','thermal'].includes(this.viewOptic);}
   // 红点/全息保留实模与 3D 镜片：只按镜片投影区域放大镜内画面，镜外维持原始视野。
-  get usesReflexLens(){return !this.bladeEquipped && !this.w?.alt && ['reddot','holo'].includes(this.viewOptic) && this.zoomPower>1.001;}
+  get usesReflexLens(){return !this.bladeEquipped && !this.sideAim && !this.w?.alt && ['reddot','holo'].includes(this.viewOptic) && this.zoomPower>1.001;}
   get usesLensZoom(){return this.usesOpticLens || this.usesReflexLens;}
   get adjustable(){
     const s=this.w?.stats;
@@ -74,14 +76,19 @@ export class WeaponSystem {
     this.game.audio.click(950+next*35,.035,.11);return true;
   }
   toggleOptic(){
+    if(this.w?.stats?.backupSight && this.w.info?.offsetParts && !this.bladeEquipped && this.state==='idle'){
+      this.w.sideAim=!this.w.sideAim;this.scopeStage=0;
+      this.game.audio.click(this.w.sideAim?850:1320,.05,.13);return true;
+    }
     if(this.adjustable)return this.adjustZoom(0);
     if(!this.w?.stats.altOptic || this.bladeEquipped || this.state!=='idle')return false;
     this.w.alt=!this.w.alt;this.scopeStage=0;
     this.game.audio.click(this.w.alt?850:1320,.05,.13);return true;
   }
-  clearZoom(){this.aimLatched=false;this.mark=null;this.lockProgress=0;this.scopeStage=0;this.adsT=0;this.game.scopeState=null;}
+  clearZoom(){this.aimLatched=false;this.mark=null;this.lockProgress=0;this.scopeStage=0;this.adsT=0;if(this.w)this.w.sideAim=false;this.game.scopeState=null;}
   get zoomPower(){
     if(this.bladeEquipped)return 1;
+    if(this.sideAim)return 1.2;
     if(this.adjustable && this.w.focusZoom)return this.w.focusZoom;
     if(this.w?.alt)return this.w.stats.altZoom;
     if(this.factoryScope)return this.scopeStage===2?8:3.2;
@@ -277,7 +284,9 @@ export class WeaponSystem {
       if(input.adsPressed || input.ads)this.melee(true);
       else if(input.firePressed || input.fire)this.melee();
     }
-    if((input.zoomStep!=null && this.adjustZoom(input.zoomStep)) || (input.changeOptic && this.toggleOptic()))game.hud.popup(`瞄具 · ${this.zoomPower}×`,'#b9e7e9');
+    const popup = input.zoomStep!=null && this.adjustZoom(input.zoomStep) ? `瞄具 · ${this.zoomPower}×`
+      : input.changeOptic && this.toggleOptic() ? (this.sideAim ? '侧瞄 · 开' : this.w?.stats?.backupSight ? '侧瞄 · 关' : `瞄具 · ${this.zoomPower}×`) : null;
+    if(popup)game.hud.popup(popup,'#b9e7e9');
     if(input.lightPressed && w.lamp && !this.bladeEquipped) {w.lightOn=!w.lightOn;game.audio.click(720,.04,.1);}
     for(const slot of this.slots)slot.heat=Math.max(0,(slot.heat||0)-dt*.21);
     const wantAds=this.aimInput(input) && !sprinting;
@@ -609,11 +618,14 @@ export class WeaponSystem {
     const bobAmt = Math.min(1, spd / 5) * (1 - this.adsT * 0.9);
     const a = this.adsT, ae = a * a * (3 - 2 * a);
     const hip = st.type === 'pistol' ? _v2.set(0.12, -0.13, -0.3) : st.type === 'launcher' ? _v2.set(0.15, -0.16, -0.25) : _v2.set(0.15, -0.16, -0.3);
-    const optic=this.viewOptic;
-    const extra = st.type === 'pistol' ? 0.26 : st.type === 'launcher' ? 0.12 : optic === 'iron' ? 0.03 : 0.0;
+    const optic=this.viewOptic, sideAim=this.sideAim;
+    const extra = (st.type === 'pistol' ? 0.26 : st.type === 'launcher' ? 0.12 : optic === 'iron' ? 0.03 : 0.0)
+      + (sideAim ? 0.12 : 0);
     // 机瞄 ADS 使用原机瞄眼线高度（略高于可见导轨），使枪身/导轨位于视线下方并形成近大远小透视；
-    // 光学瞄具继续用各自镜片轴线。
-    const sight = optic === 'iron' && w.info.railSight ? w.info.railSight : w.info.sight;
+    // 光学瞄具继续用各自镜片轴线；侧瞄横向对准斜置机械瞄具，纵深保持主瞄具眼距避免枪体贴脸。
+    const baseSight = optic === 'iron' && w.info.railSight ? w.info.railSight : w.info.sight;
+    const sight = sideAim && w.info.offsetSight
+      ? _sideV.set(w.info.offsetSight.x, w.info.offsetSight.y, baseSight.z) : baseSight;
     const ads = _v.set(-sight.x, -sight.y, -sight.z - extra);
     const pos = _v3.copy(hip).lerp(ads, ae);
     // 高倍镜与红点/全息共用 sway（1 - ae*0.8），镜圈投影与枪身刚性绑定，幅度天然一致。
@@ -655,10 +667,13 @@ export class WeaponSystem {
     }
     if (st.fire === 'bolt' && this.cycleT > 0) { const e = Math.sin((1 - this.cycleT / (60 / st.rpm)) * Math.PI); rz += e * 0.2 * (1 - ae * 0.5); pos.y -= e * 0.02; }
     if (st.fire === 'pump' && this.cycleT > 0) { const e = Math.sin((1 - this.cycleT / (60 / st.rpm)) * Math.PI); pos.z += e * 0.04; }
+    // 侧瞄：视野侧倾，同时让枪身在画面内反向回正，使斜置照门与准星保持水平对正。
+    const sideRoll = sideAim ? -.79 * a : 0;
+    rz -= sideRoll;
     // Rotate around the eye line, not the weapon origin. Keep the glass on the shot ray.
     if(this.state==='idle' && !this.bladeEquipped && a>.35){
       const lock=clamp((a-.35)/.5,0,1);
-      const tight=optic==='holo'||optic==='reddot'||this.usesOpticLens;
+      const tight=sideAim||optic==='holo'||optic==='reddot'||this.usesOpticLens;
       const weight=lock*(tight?.985:.93);
       rx*=1-weight;ry*=1-weight;
       this.holder.rotation.set(rx,ry,rz);
@@ -673,9 +688,9 @@ export class WeaponSystem {
     // 机瞄全程不显示原装准星/照门，只保留导轨与枪身；备用机瞄也不叠加旧准星层；
     // 红点/全息/折叠副镜保持原版表现。
     const third = !!(pl.thirdPerson && !pl.mounted);
-    const scoped = !third && (['sniper','acog','thermal'].includes(optic) || w.alt) && this.adsT > 0.85;
+    const scoped = !third && !sideAim && (['sniper','acog','thermal'].includes(optic) || w.alt) && this.adsT > 0.85;
     const lensAds = scoped && this.usesOpticLens;
-    const ironAds = !third && !this.bladeEquipped && optic === 'iron' && this.adsT > 0.5;
+    const ironAds = !third && !this.bladeEquipped && !sideAim && optic === 'iron' && this.adsT > 0.5;
     const legacyReflex = scoped && !this.usesOpticLens && optic !== 'iron';
     const nadeOut = this.state === 'cook' || (this.state === 'throw' && this.grenade);
     poseBlade(this,dt);
@@ -684,13 +699,17 @@ export class WeaponSystem {
     if (w.info.opticParts) {
       for (const part of w.info.opticParts) part.visible = !(lensAds || ironAds) && !(lite && part.userData.fineTrim);
     }
-    // 高倍镜开镜时收起镜口外下方反光的导轨齿条，让机匣顶与镜圈暗部连续过渡；
-    // 低倍镜（红点/全息）及机瞄完全不受影响。
+    // 备用机瞄使用斜置机械瞄具时收起顶部导轨；斜置瞄具本身随持枪显示，开镜时只留它。
+    const offsetAds = ironAds && !!w.info.offsetParts;
     if (w.info.railParts) {
-      for (const part of w.info.railParts) part.visible = !lensAds;
+      for (const part of w.info.railParts) part.visible = !lensAds && !offsetAds;
     }
     if (w.info.ironParts) {
       for (const part of w.info.ironParts) part.visible = false;
+    }
+    if (w.info.offsetParts) {
+      const show = !lensAds && (sideAim || !(a > .5 && optic !== 'iron'));
+      for (const part of w.info.offsetParts) part.visible = show;
     }
     if (this.nadeRig) {
       // 手里托着雷：右下角、雷体前倾（引信朝前上方），投出时先向后引臂再挥出
@@ -721,7 +740,7 @@ export class WeaponSystem {
       // 手腕只跟随一点点，避免整条前臂像根棍子一样乱转
       this.nadeHand.rotation.set(rx * 0.12, 0, rz * 0.15);
     }
-    game.scopeState = scoped && optic !== 'iron' ? (w.alt && optic === 'reddot' ? 'reflex' : optic) : null;
+    game.scopeState = scoped && !sideAim && optic !== 'iron' ? (w.alt && optic === 'reddot' ? 'reflex' : optic) : null;
     const cone = this.currentSpread();
     const fovHalf = Math.max(0.01, (game.scopeFov ?? game.camera.fov) * DEG * 0.5);
     const gapPx = Math.min(innerHeight * 0.18, innerHeight * 0.5 * Math.tan(cone * DEG * 0.5) / Math.tan(fovHalf));

@@ -229,7 +229,8 @@ export class HUD {
     const hideCross = !pl.alive || (!pl.mounted && ((ws.adsT > 0.4 && !thirdView) || pl.sprinting));
     _cClass(C, 'ch_station', ch, 'station', !!pl.mounted);
     _cClass(C, 'ch_overheat', ch, 'overheat', !!pl.mounted?.lock);
-    const dot=pl.alive&&!pl.mounted&&!thirdView&&!scoped&&ws.adsT>.4&&
+    // 侧瞄使用斜置机械瞄具时，主红点/全息镜不在视线上，隐藏屏幕中心的投影红点。
+    const dot=pl.alive&&!pl.mounted&&!thirdView&&!scoped&&!ws.sideAim&&ws.adsT>.4&&
       (ws.viewOptic==='reddot'||ws.viewOptic==='holo')&&!ws.bladeEquipped;
     const hidden=game.playMode==='spectator'||(hideCross&&!dot);
     _cStyle(C,'ch_disp',ch,'display',hidden?'none':'block');
@@ -325,6 +326,7 @@ export class HUD {
       if (canNight(game)) eq += `<span>[${game.bindLabel('nvg')}] 夜视仪 · ${game.nvg ? (scoped==='thermal'?'热像优先':'开'):'关'}</span>`;
       const s=w.stats;
       if(!ws.bladeEquipped){
+        if(s.backupSight)eq+=`<span>[${game.bindLabel('changeOptic')}] 侧瞄 · ${ws.sideAim?'开':'关'}</span>`;
         if(ws.adjustable)eq+=`<span>[${game.bindLabel('changeOptic')}] / [${game.bindLabel('melee')}] / 滚轮 · ${ws.zoomPower}×</span>`;
         else if(s.altOptic)eq+=`<span>[${game.bindLabel('changeOptic')}] ${ws.zoomPower}× · 换镜</span>`;
         if(w.lamp)eq+=`<span>[${game.bindLabel('light')}] 枪灯 · ${w.lightOn?'开':'关'}</span>`;

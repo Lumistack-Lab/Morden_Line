@@ -191,9 +191,27 @@ function support(shape, info, p, z, end) {
     }
     if(p.low)hinge.rotation.x=1.32;
   } else if (shape==='offset') {
-    for (const at of [.024,end+.044]) {
-      add(box(.012,.052,.018),dark,.032,.067,at,0,0,-.79);
-      add(box(.013,.018,.008),steel,.047,.087,at,0,0,-.79);
+    // 斜置机械瞄具：45° 斜装在右上方，只有前后两组小型照门/准星护耳，不带整段导轨。
+    for (const [rear, at] of [[true, .024], [false, end + .044]]) {
+      const g = new THREE.Group();
+      g.position.set(.029, .068, at);
+      g.rotation.z = -.79;
+      info.group.add(g);
+      // 仅托住瞄具本体的短夹具，不是向前后延伸的导轨。
+      add(box(.013, .007, .015), dark, 0, .002, 0, 0, 0, 0, g);
+      const h = rear ? .013 : .017;
+      for (const side of [-1, 1]) add(box(.003, h, .007), steel, side * .0055, .006 + h / 2, 0, 0, 0, 0, g);
+      if (rear) {
+        // 后照门：两侧护耳 + 高跨梁形成通透缺口，中央不放置实心挡块，避免遮住前半准星。
+        add(box(.014, .002, .007), steel, 0, .006 + h * .88, 0, 0, 0, 0, g);
+      } else {
+        // 前准星：细柱。
+        add(box(.0026, h * .9, .005), steel, 0, .006 + h * .45, 0, 0, 0, 0, g);
+      }
+      if (!rear) continue;
+      // 斜置准线参考点（后照门缺口中心），供侧瞄时把视线拉到镜轴上。
+      info.offsetSight=(info.offsetSight||new THREE.Vector3())
+        .set(.029,.068,at).add(new THREE.Vector3(0,.012,0).applyEuler(new THREE.Euler(0,0,-.79)));
     }
   }
 }
@@ -324,7 +342,7 @@ export function dressGun(w,view,info,p) {
   if (parts.muzzle && parts.muzzle.kind!=='legacy') front(parts.muzzle.shape,w,info,p);
   const supportStart=info.group.children.length;
   if (parts.under) support(parts.under.id==='bipod'?'pod':parts.under.shape,info,p,z,end);
-  if (parts.under?.shape==='offset') info.ironParts=(info.ironParts||[]).concat(info.group.children.slice(supportStart));
+  if (parts.under?.shape==='offset') info.offsetParts=(info.offsetParts||[]).concat(info.group.children.slice(supportStart));
   if (parts.mag) feed(parts.mag.shape,w,info,p);
   if (parts.mag?.shape==='topBox') {
     for (const side of [-1,1]) p.add(p.box(.006,.032,.074),p.steel,side*.026,0,.135,0,0,0,info.mag);

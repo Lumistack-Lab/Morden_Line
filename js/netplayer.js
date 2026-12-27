@@ -93,7 +93,10 @@ export class NetPlayer {
     previous?.removeFromParent();
     previous?.traverse(o=>{if(o.isMesh)o.geometry.dispose();});
     const info = buildGun(id, {}, 'none', { low: true, merge: true });
-    info.group.position.set(0.08, 0.4, -0.3);
+    info.group.updateMatrixWorld(true);
+    this.model.gunRear = Math.max(0, new THREE.Box3().setFromObject(info.group).max.z);
+    info.group.userData.gunRear = this.model.gunRear;
+    info.group.position.set(0.08, 0.4, -0.24 - this.model.gunRear);
     this.model.torso.add(info.group);
     this.gunGroup = info.group;
     this.model.gun = info.group;

@@ -58,6 +58,8 @@ function node(parent,x=0,y=0,z=0){const n=new Group();n.position.set(x,y,z);pare
 export function bindArms(p,gun){
   p.support=gun?.leftHand?.clone()||new V(0,-.005,-.35);
   p.sightTilt=p.gun.rotation.x;p.feedZ=gun?.mag?.position.z;
+  if(gun?.group?.userData?.gunRear!=null)p.gunRear=gun.group.userData.gunRear;
+  else if(p.gunRear==null)p.gunRear=.42;
   if(p.arms)return;
   p.arms=[-1,1].map(side=>({side,shoulder:new V(side*.23,.49,0),elbow:new V(),
     upper:node(p.torso),lower:node(p.torso),hand:node(p.torso)}));
@@ -144,8 +146,10 @@ export function poseBody(p,s,dt){
   const tilt=-.14*c-.19*run-.075*stride+.08*kick+.12*pitch+(vault?-.44:zip?.27:0);
   p.torso.rotation.set(tilt-meleeBend,.18*sw*stride+.25*lean+reload*.21+meleeTwist*.95,-.105*lean-.055*sw*stride-.12*slide+.01*Math.sin(t)+meleeTwist*.14);
   p.neck.rotation.set(pitch*.56+prone*1.14-tilt*.62-.23*reload+meleeBend*.55,-sw*.07*stride+.05*Math.sin(t*.66)-meleeTwist*.78,.09*lean-meleeTwist*.08);
-  const g=p.gun;
-  g.position.set(.08-.047*aim+.036*run+.025*reload,.405+.093*aim-.078*run-.055*reload+.012*sw*stride+breath,-.3+.195*prone+.038*kick+.06*run+.058*reload);
+  const g=p.gun, rear=p.gunRear??.42;
+  // 以枪托后端留出胸前间隙来定位枪根，避免不同枪型后托长短不一导致嵌入躯干；
+  // 卧倒时改用贴近地面的原持枪深度，避免多出的前移量随躯干俯仰插进地面。
+  g.position.set(.08-.047*aim+.036*run+.025*reload,.405+.093*aim-.078*run-.055*reload+.012*sw*stride+breath,-(.24+rear)*(1-prone)-.105*prone+.022*kick+.025*run+.022*reload);
   g.rotation.set(p.sightTilt+pitch*.85-tilt+1.41*prone-.12*slide+.077*kick-.57*run+.18*reload,.54*run+.28*reload-.055*sw*stride,-.32*run-.69*reload+.065*kick);
   if(ladder||vault||toss){g.position.set(.17,.33,.2);g.rotation.set(-1.07,0,.36);}
   if(action==='switch'||action==='use'){const dip=Math.sin(cycle*Math.PI);g.position.y-=.14*dip;g.rotation.x-=.62*dip;}
@@ -215,6 +219,7 @@ function localPose(a){
     backhand:!!ws?.backhand,heavy:!!ws?.heavyMelee};
   p.root.position.copy(a.pos);p.root.rotation.y=yaw;p._t=a.game?.time||0;
   const info=ws?.w?.info;if(info?.leftHand){p.support.copy(info.leftHand);p.gun.scale.copy(info.group.scale);p.feedZ=info.mag?.position.z;}
+  if(a.model?.gunRear!=null)p.gunRear=a.model.gunRear;
   moveAxes(s,v,yaw);poseBody(p,s,1);return p;
 }
 export function hitActor(actor,o,d,maxT){

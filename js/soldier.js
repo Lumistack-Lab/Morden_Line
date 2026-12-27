@@ -327,7 +327,12 @@ export function createSoldierModel(styleName, weaponId, attachments = {}, camo =
   // 手臂与枪（持枪姿势）
   const gunInfo = buildGun(weaponId, attachments, camo, { low: true, merge: true });
   const gun = gunInfo.group;
-  gun.position.set(0.08, 0.4, -0.3);
+  // 枪托后端超出原点的距离：持枪时按此把枪整体前移，避免枪托插进胸口。
+  gun.updateMatrixWorld(true);
+  const gunRear = Math.max(0, new THREE.Box3().setFromObject(gun).max.z);
+  gun.userData.gunRear = gunRear;
+  parts.gunRear = gunRear;
+  gun.position.set(0.08, 0.4, -0.24 - gunRear);
   torso.add(gun);
   parts.gun = gun; parts.muzzle = gunInfo.muzzle;
   // Keep the dynamic joints out of mergeDirectMeshes(torso). Each sleeve uses

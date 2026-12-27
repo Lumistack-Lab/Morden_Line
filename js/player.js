@@ -618,7 +618,8 @@ export class Player {
       }
       cam.position.copy(_tpPivot).addScaledVector(_tpBack, dist);
     }
-    const rollTarget = lerp(ws.sprintT*Math.sin(ws.bobPhase)*.01,-.06,this.slideBlend||0);
+    const sideRoll = ws.sideAim ? -.79 * ws.adsT : 0;
+    const rollTarget = lerp(ws.sprintT*Math.sin(ws.bobPhase)*.01,-.06,this.slideBlend||0) + sideRoll;
     cam.rotation.z += (rollTarget - cam.rotation.z) * (1 - Math.exp(-9 * dt));
     // 第三人称开镜不放大主镜头 FOV（否则视野会被镜倍率拉近）；仅第一人称沿用镜倍率。
     const tp = this.thirdPerson && !this.mounted;
