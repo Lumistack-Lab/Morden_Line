@@ -417,14 +417,14 @@ export class WeaponSystem {
     if (!st.suppressed) pl.revealT = 1.5;
     // 后坐力
     const adsMul = (w.braced?.74:1)*lerp(1, 0.75, this.adsT) * (pl.crouchT > 0.5 ? 0.85 : 1);
-    const kick = st.recoilV * 0.55 * DEG * adsMul;
-    const side = (Math.random() - 0.4) * st.recoilH * 0.5 * DEG * adsMul;
+    const kick = st.recoilV * 1.45 * DEG * adsMul;
+    const side = (Math.random() - 0.4) * st.recoilH * 1.05 * DEG * adsMul;
     // Recover independently of mouse pitch/yaw. Bound both the ray and the viewmodel.
-    this.rp=Math.min(this.adsT>.4?.061:.105,this.rp+kick);
-    this.recoilYaw=clamp((this.recoilYaw||0)-side,-.032,.032);
-    this.vmKick=Math.min(.074,this.vmKick+.02+st.recoilV*.012);
-    this.vmRot=Math.min(.115,this.vmRot+.02+st.recoilV*.02);
-    pl.punch(st.recoilV * 0.004);
+    this.rp=Math.min(this.adsT>.4?.2:.33,this.rp+kick);
+    this.recoilYaw=clamp((this.recoilYaw||0)-side,-.095,.095);
+    this.vmKick=Math.min(.2,this.vmKick+.045+st.recoilV*.033);
+    this.vmRot=Math.min(.32,this.vmRot+.045+st.recoilV*.05);
+    pl.punch(st.recoilV * 0.012);
   }
   muzzleWorld(out) {
     const w = this.w;
