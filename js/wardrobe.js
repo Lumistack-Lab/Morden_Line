@@ -10,7 +10,7 @@ export function openOutfit(menu){
   menu.setCam('outfit');menu.setSoldier(c);menu.suitYaw=Math.PI-.44;menu.suitJump=0;
   const page=menu.render(`<div class="wardrobe" data-i18n-skip>
     <section class="oprail">
-      <div class="opline">${T('作战配装','LOADOUT')} / 0${i+1}<span>${T('更改自动保存','AUTO-SAVE')}</span></div>
+      <div class="opline">${T('作战配装','LOADOUT')} / ${String(i+1).padStart(2,'0')}<span>${T('更改自动保存','AUTO-SAVE')}</span></div>
       <h1>${T('人物外观','Operator')}</h1>
       <div class="oplist">${available.map(([id,zh,english,,a,b],index)=>`<button type="button" data-model="${id}"><span>0${index+1}</span><b>${T(zh,english)}<small>${T(a,b)}</small></b><i></i></button>`).join('')}</div>
       <div class="opline">${T('服装配色','SUIT COLOUR')}<button data-default>${T('恢复原色','Default')}</button></div>

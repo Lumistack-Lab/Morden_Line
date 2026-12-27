@@ -87,6 +87,9 @@ export const EN = {
  "夺取并守住 A、B、C 三个据点以获取分数。": "Capture and hold points A, B, and C to earn points.",
  "团队死斗 · 自由混战 · 占领（对战AI）": "Team Deathmatch · Free-for-All · Domination (vs AI)",
  "自定义配装 · 枪匠 · 技能 · 战略支援": "Custom Loadout · Gunsmith · Abilities · Strategic Support",
+ "新建配装": "New Loadout",
+ "删除配装": "Delete Loadout",
+ "配装数量": "Loadout Count",
  "只替换当前选中的一套，不影响等级或其他配装。": "Only replaces the currently selected loadout; does not affect level or other loadouts.",
  "麦克风未开启，请检查浏览器权限或输入设备。": "Microphone is off, please check browser permissions or input device.",
  "战术冲刺时间翻倍，蹲伏移动速度提高30%。": "Tactical sprint time doubled, crouch movement speed increased by 30%.",
@@ -2247,6 +2250,13 @@ export const EN_PATTERNS = [
    ""
   ],
   "en": "Custom Loadout · {0}"
+ },
+ {
+  "parts": [
+   "新配装 ",
+   ""
+  ],
+  "en": "Loadout {0}"
  },
  {
   "parts": [

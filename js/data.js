@@ -256,6 +256,9 @@ export const VESTS = [
 ];
 export const gearOf = (id, kind) => (kind === 'helmet' ? HELMETS : VESTS).find(x => x.id === id) || null;
 
+// 配装套数可由玩家自定义；上限用于避免存档与侧栏无限膨胀。
+export const MAX_CLASSES = 99;
+
 export const DEFAULT_CLASSES = [
   { name: '突击兵', primary: 'm4', patt: { optic: 'holo', under: 'vgrip', muzzle: 'comp' }, pcamo: 'none', secondary: 'm1911', satt: {}, scamo: 'none', lethal: 'frag', tactical: 'flash', perks: ['doubletime', 'ghost', 'sleight'], helmet: 'nvg', vest: 'standard' },
   { name: '近战突破', primary: 'mp5', patt: { optic: 'reddot', laser: 'tac', stock: 'none' }, pcamo: 'digital', secondary: 'm1911', satt: {}, scamo: 'none', lethal: 'semtex', tactical: 'flash', perks: ['doubletime', 'quickfix', 'ninja'], helmet: 'standard', vest: 'light' },

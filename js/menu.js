@@ -29,7 +29,7 @@ import { setLang } from './i18n.js';
 // 菜单系统：主菜单、战役简报、多人大厅、配装、枪匠、设置、暂停、结算
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { WEAPONS, PRIMARY_ORDER, SECONDARY_ORDER, SLOT_NAMES, ATTACHMENTS, CAMOS, computeStats, statBars, PERKS, LETHALS, TACTICALS, KILLSTREAKS, MP_MAPS, MP_MODES, HELMETS, VESTS, attachmentAllowed, findAttachment } from './data.js';
+import { WEAPONS, MAX_CLASSES, PRIMARY_ORDER, SECONDARY_ORDER, SLOT_NAMES, ATTACHMENTS, CAMOS, computeStats, statBars, PERKS, LETHALS, TACTICALS, KILLSTREAKS, MP_MAPS, MP_MODES, HELMETS, VESTS, attachmentAllowed, findAttachment } from './data.js';
 import { buildGun } from './gunmodel.js';
 import { createSoldierModel, animateSoldier } from './soldier.js';
 import { mat, camoSwatch } from './materials.js';
@@ -96,7 +96,7 @@ export class Menu {
     this.gunRotY = -Math.PI / 2; this.gunRotX = 0; this.gunSpin = true;
     this.lobby = { filming:0, mode: 'tdm', map: 'dune', diff: 1, allies: 5, enemies: 6, time: 10 };
     this.campDiff = 1;
-    this.selClass = game.profile.selClass || 0;
+    this.selClass = Math.min(Math.max(0, game.profile.selClass || 0), Math.max(0, (game.profile.classes?.length || 1) - 1));
     this.buildScene();
     this.el.addEventListener('pointerdown', () => game.audio.init());
     this.el.addEventListener('mouseover', e => { const t = e.target.closest('.mbtn,.btn,.pick,.cls,.slotc,.gs-att,.gs-slot,.mode,.mapc,.diff'); if (t && t !== this._hov) { this._hov = t; game.audio.ui('hover'); } });
@@ -874,7 +874,8 @@ export class Menu {
     this.loadoutFrom = from || this.loadoutFrom || 'main';
     this.setCam('loadout');
     const P = this.game.profile;
-    const ci = this.selClass;
+    const ci = Math.max(0, Math.min(this.selClass, P.classes.length - 1));
+    this.selClass = ci;
     const c = P.classes[ci];
     this.setSoldier(c);
     const attNames = (id, att) => Object.entries(att || {}).map(([s, a]) => (findAttachment(s, a) || {}).name).filter(Boolean).join(' · ') || '无配件';
@@ -888,6 +889,11 @@ export class Menu {
         <div style="display:flex;gap:24px;margin-top:26px;flex:1;min-height:0">
           <div class="classes">${P.classes.map((k, i) => `<div class="cls ${i === ci ? 'sel' : ''}" data-i="${i}">${esc(k.name)}${i === P.selClass ? ' <span style="color:var(--acc)">●</span>' : ''}<small>${WEAPONS[k.primary].name} · ${WEAPONS[k.secondary].name}</small></div>`).join('')}
             <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">
+              <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#aaa">配装数量
+                <input type="number" min="1" max="${MAX_CLASSES}" step="1" value="${P.classes.length}" data-k="classCount" aria-label="配装数量" style="width:64px;padding:6px 8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#fff;font:inherit">
+              </label>
+              <button class="btn small" data-a="addClass" ${P.classes.length >= MAX_CLASSES ? 'disabled style="opacity:.45"' : ''}>＋ 新建配装</button>
+              <button class="btn small ghost" data-a="removeClass" ${P.classes.length <= 1 ? 'disabled style="opacity:.45"' : ''}>删除配装</button>
               <button class="btn small" data-a="equip" ${P.selClass === ci ? 'disabled style="opacity:.5"' : ''}>设为当前配装</button>
               <button class="btn small ghost" data-a="rename">重命名</button>
             </div>
@@ -913,6 +919,10 @@ export class Menu {
     this.on(r, '.cls', el => { this.selClass = +el.dataset.i; this.showLoadouts(); });
     this.on(r, '[data-a=equip]', () => { P.selClass = ci; this.game.saveProfile(); this.showLoadouts(); });
     this.on(r, '[data-a=rename]', () => { const n = prompt('配装名称', c.name); if (n && n.trim()) { c.name = n.trim().slice(0, 12); this.game.saveProfile(); this.showLoadouts(); } });
+    this.on(r, '[data-a=addClass]', () => this.addLoadout());
+    this.on(r, '[data-a=removeClass]', () => this.removeLoadout());
+    const countField = r.querySelector('[data-k=classCount]');
+    if (countField) countField.addEventListener('change', () => this.setLoadoutCount(countField.value));
     this.on(r, '[data-g]', (el, e) => { e.stopPropagation(); this.showGunsmith(ci, el.dataset.g); });
     this.on(r, '[data-gun-code]', (el,e) => { e.stopPropagation(); this.shareKit(ci,el.dataset.gunCode); });
     this.on(r, '[data-w]', (el, e) => { e.stopPropagation(); this.pickWeapon(ci, el.dataset.w); });
@@ -924,6 +934,58 @@ export class Menu {
     this.on(r, '[data-p=vest]', () => this.pickGear(ci, 'vest'));
     this.on(r, '[data-p=perks]', () => this.pickPerks(ci));
     this.on(r, '[data-p=streaks]', () => this.pickStreaks());
+  }
+  cloneLoadout(P, src) {
+    if (!src) return null;
+    const copy = JSON.parse(JSON.stringify(src));
+    let n = 1;
+    while (P.classes.some(c => c.name === `新配装 ${n}`)) n++;
+    copy.name = `新配装 ${n}`.slice(0, 12);
+    return copy;
+  }
+  setLoadoutCount(value) {
+    const P = this.game.profile;
+    const text = String(value ?? '').trim();
+    const raw = text === '' ? NaN : Number(text);
+    if (!Number.isFinite(raw)) { this.showLoadouts(); return; }
+    const n = Math.max(1, Math.min(MAX_CLASSES, Math.floor(raw)));
+    const src = P.classes[this.selClass] || P.classes[0];
+    while (P.classes.length > n) P.classes.pop();
+    while (P.classes.length < n) {
+      const copy = this.cloneLoadout(P, src);
+      if (!copy) break;
+      P.classes.push(copy);
+    }
+    P.classCount = P.classes.length;
+    if (P.selClass >= P.classes.length) P.selClass = P.classes.length - 1;
+    if (this.selClass >= P.classes.length) this.selClass = P.classes.length - 1;
+    this.game.saveProfile();
+    this.showLoadouts();
+  }
+  addLoadout() {
+    const P = this.game.profile;
+    if (P.classes.length >= MAX_CLASSES) return;
+    const src = P.classes[this.selClass] || P.classes[0];
+    const copy = this.cloneLoadout(P, src);
+    if (!copy) return;
+    P.classes.push(copy);
+    P.classCount = P.classes.length;
+    this.selClass = P.classes.length - 1;
+    this.game.saveProfile();
+    this.showLoadouts();
+  }
+  removeLoadout() {
+    const P = this.game.profile;
+    if (P.classes.length <= 1) return;
+    const ci = Math.max(0, Math.min(this.selClass, P.classes.length - 1));
+    P.classes.splice(ci, 1);
+    P.classCount = P.classes.length;
+    if (P.selClass > ci) P.selClass--;
+    else if (P.selClass >= P.classes.length) P.selClass = P.classes.length - 1;
+    if (this.selClass > ci) this.selClass--;
+    this.selClass = Math.max(0, Math.min(this.selClass, P.classes.length - 1));
+    this.game.saveProfile();
+    this.showLoadouts();
   }
   picker(title, sub, inner, onBack) {
     const scr = this.el.firstChild;

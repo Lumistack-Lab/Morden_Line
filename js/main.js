@@ -43,6 +43,7 @@ import { buildGun } from './gunmodel.js';
 import { DEFAULT_CLASSES, DEFAULT_STREAKS, WEAPONS, PERKS, LETHALS, TACTICALS, KILLSTREAKS, HELMETS, VESTS, CAMOS, findAttachment, attachmentAllowed } from './data.js';
 import { damp } from './util.js';
 import { explode } from './combat.js';
+import { sanitizeProfile } from './profile.js';
 
 // 读取 localStorage 里的 JSON；内容损坏时回退到默认值，避免整个游戏无法启动
 function readJSON(key, fallback) {
@@ -52,59 +53,6 @@ function readJSON(key, fallback) {
   } catch (e) {
     return fallback;
   }
-}
-
-// 校验并修复存档：旧版本/被改坏的配装里可能残留不存在的武器或配件 ID，
-// 直接渲染会在 WEAPONS[id].name 处抛错，表现为配装、枪匠菜单打不开。
-function sanitizeProfile(p) {
-  if (!p || typeof p !== 'object' || Array.isArray(p)) p = {};
-  const def = JSON.parse(JSON.stringify(DEFAULT_CLASSES));
-  const perkIds = new Set(PERKS.flat().map(x => x.id));
-  const camoIds = new Set(CAMOS.map(x => x.id));
-  const streakIds = new Set(KILLSTREAKS.map(x => x.id));
-  const has = (list, id) => list.some(x => x.id === id);
-  const cleanAttachments=(id,list)=>filteredKit(id,list&&typeof list==='object'?list:{});
-
-  const storedClasses = Array.isArray(p.classes) ? p.classes : [];
-  p.classes = def.map((d, i) => {
-    const raw = storedClasses[i] && typeof storedClasses[i] === 'object' ? storedClasses[i] : {};
-    const c = Object.assign({}, d, raw);
-    c.name = typeof c.name === 'string' && c.name.trim() ? c.name.trim().slice(0, 12) : d.name;
-
-    // 武器：必须存在且栏位匹配（火力过载时副武器栏可以放主武器）
-    c.primary = WEAPONS[c.primary] && WEAPONS[c.primary].slot === 'primary' ? c.primary : d.primary;
-    let perks = Array.isArray(c.perks) ? [...new Set(c.perks.filter(id => perkIds.has(id)))].slice(0, 3) : [];
-    for (const id of d.perks) { if (perks.length >= 3) break; if (!perks.includes(id)) perks.push(id); }
-    c.perks = perks;
-    const overkill = perks.includes('overkill');
-    const secondaryOk = WEAPONS[c.secondary] && (WEAPONS[c.secondary].slot === 'secondary' || (overkill && WEAPONS[c.secondary].slot === 'primary'));
-    c.secondary = secondaryOk ? c.secondary : d.secondary;
-
-    // 配件与迷彩：移除当前武器不再支持的条目
-    c.patt = cleanAttachments(c.primary, c.patt);
-    c.satt = cleanAttachments(c.secondary, c.satt);
-    c.pcamo = camoIds.has(c.pcamo) ? c.pcamo : 'none';
-    c.scamo = camoIds.has(c.scamo) ? c.scamo : 'none';
-
-    // 装备、头盔、防弹衣
-    c.lethal = has(LETHALS, c.lethal) ? c.lethal : d.lethal;
-    c.tactical = has(TACTICALS, c.tactical) ? c.tactical : d.tactical;
-    if(c.model!==undefined)c.model=modelId(c.model);
-    if(!tintOf(c.tint))delete c.tint;
-    c.helmet = has(HELMETS, c.helmet) ? c.helmet : 'standard';
-    c.vest = has(VESTS, c.vest) ? c.vest : 'standard';
-    return c;
-  });
-
-  // 连杀奖励：必须是 3 项有效且不重复的奖励
-  let streaks = Array.isArray(p.streaks) ? [...new Set(p.streaks.filter(id => streakIds.has(id)))].slice(0, 3) : [];
-  if (streaks.length !== 3) streaks = [...DEFAULT_STREAKS];
-  p.streaks = streaks;
-
-  p.selClass = Number.isInteger(+p.selClass) && +p.selClass >= 0 && +p.selClass < p.classes.length ? +p.selClass : 0;
-  p.xp = Number.isFinite(+p.xp) && +p.xp > 0 ? +p.xp : 0;
-  if (p.campaignBest != null && !(Number.isFinite(+p.campaignBest) && +p.campaignBest > 0)) p.campaignBest = null;
-  return p;
 }
 
 const _lensV = new THREE.Vector3(), _deathTgt = new THREE.Vector3(), _deathUp = new THREE.Vector3(0, 1, 0),
@@ -562,7 +510,10 @@ class Game {
     this.input = { keys: {}, pressed: {}, mdx: 0, mdy: 0, buttons: 0, wheel: 0 };
     this.net = new Net(this);   // 局域网联机
   }
-  saveProfile() { store.setItem('mf_profile', JSON.stringify(this.profile)); }
+  saveProfile() {
+    if (Array.isArray(this.profile.classes)) this.profile.classCount = this.profile.classes.length;
+    store.setItem('mf_profile', JSON.stringify(this.profile));
+  }
   saveSettings() { store.setItem('mf_settings', JSON.stringify(this.settings)); }
 
   // ---------- 键位绑定 ----------
