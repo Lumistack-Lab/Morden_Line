@@ -285,13 +285,14 @@ export class Effects {
         void main(){
           vec3 a=texture2D(map,vUv*vec2(2.0,1.2)+vec2(uTime*.012,uTime*.007)).rgb;
           vec3 b=texture2D(map,vUv*vec2(4.0,2.2)+vec2(-uTime*.019,uTime*.011)).rgb;
-          float n=a.r*.65+b.g*.35;
-          float density=smoothstep(.16,.78,n*.78+a.b*.22);
+          float n=a.r*.60+b.g*.40;
+          // 更低的密度阈值与基础厚度，让烟壳从外面看是连贯的浓烟墙，而不是半透明薄雾。
+          float density=smoothstep(.08,.58,n*.76+a.b*.24);
           float facing=abs(dot(normalize(vN),normalize(vV)));
-          float edge=smoothstep(0.0,.36,facing);
-          float alpha=clamp(density*edge*.88,0.0,.88);
+          float edge=smoothstep(0.0,.30,facing);
+          float alpha=clamp((.28+density)*edge,0.0,1.0)*.97;
           if(alpha<.012) discard;
-          vec3 col=color*(.72+.5*n)+vec3(.05)*a.b;
+          vec3 col=color*(.66+.54*n)+vec3(.045)*a.b;
           col=mix(col,fogColor,vFog);
           gl_FragColor=vec4(col,alpha);
         }`,
@@ -299,7 +300,7 @@ export class Effects {
     });
     const core=new THREE.Mesh(this.cloudGeo,this.cloudMat);
     core.position.copy(pos);core.position.y+=1;core.visible=false;this.scene.add(core);
-    this.smokeClouds.push({ core, pos: pos.clone(), r: 0, maxR: 5.5, t: 0, dur, emitAcc: 0 });
+    this.smokeClouds.push({ core, pos: pos.clone(), r: 0, maxR: 5.5, t: 0, dur });
   }
   addFireSource(pos, r = 0.5, dur = Infinity, dmg = null) {
     const f = { pos: pos.clone(), r, t: 0, dur, dmg, acc: 0 };
@@ -408,17 +409,13 @@ export class Effects {
     for (let i = this.smokeClouds.length - 1; i >= 0; i--) {
       const c = this.smokeClouds[i];
       c.t += dt;
-      c.r = Math.min(c.maxR, c.t * 9) * (c.t > c.dur - 2 ? Math.max(0, (c.dur - c.t) / 2) : 1);
+      // 消散阶段缩短到 0.6 秒，避免烟团缓慢缩回。
+      const shrink = 0.6;
+      c.r = Math.min(c.maxR, c.t * 9) * (c.t > c.dur - shrink ? Math.max(0, (c.dur - c.t) / shrink) : 1);
       if (c.t > c.dur) { c.core.removeFromParent();this.smokeClouds.splice(i, 1); continue; }
       c.core.visible=c.r>.01;c.core.scale.set(c.r,c.r*.68,c.r);
       c.core.rotation.y+=dt*.05;
-      // 体积壳已提供稳定遮挡；稀疏烟团只补轮廓与翻卷，降低半透明过绘制。
-      c.emitAcc += dt * (c.t < 0.65 ? 1.5 : .65);
-      while (c.emitAcc > 0.09 && c.t < c.dur - 2) {
-        c.emitAcc -= 0.09;
-        const a = Math.random() * 6.28, r = Math.random() * c.r * 0.8;
-        this.smoke.emit({ x: c.pos.x + Math.cos(a) * r, y: c.pos.y + rand(0.2, 2.5), z: c.pos.z + Math.sin(a) * r, vx: rand(-0.3, 0.3), vy: rand(0, 0.3), vz: rand(-0.3, 0.3), drag: 0.5, life: 3.2, s0: 2.8, s1: 5.2, c0: [0.73, 0.76, 0.79], a0: 0.55, fadeIn: 0.08 });
-      }
+      // 单层体积烟壳即整团烟雾，不再叠加外层烟团粒子。
     }
     if (this.smokeClouds.length && this.cloudMat) {
       const u = this.cloudMat.uniforms;
@@ -476,7 +473,9 @@ export class Effects {
     let opacity=0;
     for(const c of this.smokeClouds){
       const d=Math.hypot(p.x-c.pos.x,(p.y-c.pos.y-1)/.68,p.z-c.pos.z);
-      opacity=Math.max(opacity,Math.min(1,c.r/.55,1+(c.r-d)/.42));
+      // 烟内只保留轻烟薄幕：约 45% 的场景仍然可见，不再近乎全盲；
+      // 外层烟壳负责视觉上的整团浓烟，烟幕外缘平滑衰减到 0。
+      opacity=Math.max(opacity,Math.min(.55,c.r/.55,1+(c.r-d)/.42));
     }
     return opacity;
   }

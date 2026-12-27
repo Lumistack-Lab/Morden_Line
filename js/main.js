@@ -120,11 +120,15 @@ const GradeShader = {
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     vec3 smokeVeil(vec2 uv){
       vec2 p=vec2(uv.x*res.x/max(res.y,1.0),uv.y);
-      vec3 a=texture2D(smokeTex,p*1.35+vec2(time*.013,-time*.009)).rgb;
-      vec3 b=texture2D(smokeTex,p*2.8+vec2(-time*.022,time*.015)).rgb;
-      float d=a.r*.62+b.g*.38, w=a.b*.55+b.b*.45;
-      float lum=clamp(.26+.5*d+.24*w,0.,1.);
-      return mix(vec3(.36,.38,.40),vec3(.74,.755,.77),lum);
+      // 大雾质感：低频、缓慢、低对比的乳白雾幕，避免清晰翻卷或颗粒纹理。
+      float n=texture2D(smokeTex,p*.55+vec2(time*.007,time*.004)).r*.65
+             +texture2D(smokeTex,p*1.1+vec2(-time*.010,time*.006)).g*.35;
+      float lum=clamp(.55+.24*(n-.5),0.,1.);
+      vec3 col=mix(vec3(.64,.66,.68),vec3(.79,.805,.82),lum);
+      // 轻微的四周压暗，让视野像被湿润的浓雾包裹。
+      vec2 edge=(uv-.5)*vec2(1.0,res.y/max(res.x,1.0));
+      col*=1.0-.12*smoothstep(.18,.72,length(edge));
+      return col;
     }
     void main(){
       // 热成像只作用于瞄具镜口内：先求镜口遮罩，镜外的烟幕仍然照常遮挡。
