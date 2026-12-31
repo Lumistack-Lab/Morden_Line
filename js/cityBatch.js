@@ -67,17 +67,16 @@ function material(w,source,tier,band=false){
   if(bank.has(key))return bank.get(key);
   const simple=source.isMeshStandardMaterial&&!source.transparent&&!source.emissive.getHex()&&!source.alphaTest;
   const flat=tier==='flat'&&source.isMeshStandardMaterial&&!source.transparent&&!source.alphaTest;
-  const m=flat?new T.MeshBasicMaterial({map:source.map,color:source.color}):
-    simple&&tier==='diffuse'?new T.MeshLambertMaterial({map:source.map,color:source.color}):source.clone();
-  if(flat){
-    m.color.multiply(new T.Color(.43,.51,.63));
-    if(!source.emissiveMap)m.color.add(source.emissive.clone().multiplyScalar(source.emissiveIntensity));
-  }
+  const m=flat||(simple&&tier==='diffuse')
+    ?new T.MeshLambertMaterial({map:source.map,color:source.color,emissive:source.emissive,emissiveMap:source.emissiveMap,emissiveIntensity:source.emissiveIntensity,side:source.side})
+    :source.clone();
   const walls=source.userData.paintInside;
   m.userData.cityBand=band;
   m.onBeforeCompile=(shader,r)=>{
     cityUV(shader);if(walls)facadeFinish(shader);
     if(band)enamel(shader);
+    if(tier==='flat')shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
+      'outgoingLight += diffuseColor.rgb * .09;\n#include <opaque_fragment>');
     if(tier==='pbr')source.onBeforeCompile(shader,r);
   };
   m.customProgramCacheKey=()=>`cityUV/${tier}/${walls?1:0}/${band?1:0}/${source.customProgramCacheKey()}`;
@@ -118,12 +117,12 @@ export function viewCity(world,camera,q){
   camera.updateMatrixWorld();
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   if(!world?.cityCells)return;
-  const eye=camera.position,shadow=q.id==='lite'?0:q.span+6;
+  const eye=camera.position,shadow=q.span+6;
   // Shells remain visible through the fog. Fine fixtures use smaller
   // budgets than the silhouette; zoom restores the longer sight line.
   const density=world.scene.fog?.density||.0084;
   const zoom=Math.max(1,camera.projectionMatrix.elements[5]*.73);
-  const range=Math.min(2.4,(q.id==='lite'?1.72:q.id==='medium'?1.97:2.4)*zoom)/density;
+  const range=Math.min(2.4,(q.id==='lite'?1.86:q.id==='medium'?2.12:2.4)*zoom)/density;
   const record=world.resident??={eye:new T.Vector3(),rotation:new T.Quaternion()};
   if(record.q===q&&record.range===range&&record.fov===camera.fov&&record.aspect===camera.aspect&&
      record.eye.distanceToSquared(eye)<1.5&&record.rotation.angleTo(camera.quaternion)<.044)return;
@@ -139,18 +138,18 @@ export function viewCity(world,camera,q){
   for(const plane of expanded.planes)plane.constant+=1.35;
   // Only repaint the modern exterior. Both upper tiers retain the PBR pass.
   for(const page of world.cityMeshes)if(page.m.userData.paintInside){
-    const band=q.id==='cinema';
+    const band=q.id==='cinema'||q.id==='lite';
     if(page.mesh.material.userData.cityBand!==band)
       page.mesh.material=material(world,page.m,world.citySurfaceTier||q.surface,band);
   }
   // Scope zoom increases the draw distance. Do not alter physical cover.
-  const interior=(q.id==='lite'?34:q.id==='medium'?72:q.id==='high'?137:range)*zoom;
+  const interior=(q.id==='lite'?45:q.id==='medium'?96:q.id==='high'?137:range)*zoom;
   viewPanels(world,expanded,eye,interior,range);
   let changed=false;
   for(const cell of world.cityCells){
     const d=cell.box.distanceToPoint(eye);
-    const limit=cell.inside?Math.min(range,interior):cell.finish?Math.min(range,(q.id==='lite'?38:q.id==='medium'?86:range)*zoom):range;
-    const show=(!cell.cinema||q.id==='cinema')&&(d<shadow||(d<limit&&expanded.intersectsBox(cell.box)));
+    const limit=cell.inside?Math.min(range,interior):cell.finish?Math.min(range,(q.id==='lite'?52:q.id==='medium'?112:range)*zoom):range;
+    const show=d<shadow||(d<limit&&expanded.intersectsBox(cell.box));
     if(show!==cell.show){cell.show=show;changed=true;}
   }
   for(const page of world.cityMeshes)if(changed||!page.last)stream(page,world.citySurfaceTier==='pbr');
@@ -214,7 +213,7 @@ export function viewActors(game){
   const {camera,world,bots,quality:q}=game;
   if(!world||!camera||!bots)return;
   viewCity(world,camera,q);
-  const shadows=q.id==='lite'?0:q.span+6;
+  const shadows=q.span+6;
   // Deep fog has less than 1% transmission. Cut complete prop subtrees, not
   // individual parts: collision, fire, repair and scorched car wrecks stay live.
   const density=world.scene?.fog?.density;

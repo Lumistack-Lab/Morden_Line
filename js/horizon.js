@@ -25,7 +25,7 @@ function paintSkyline(id,seed,width,q) {
     if(snow){g.strokeStyle='#d9e2e8';g.lineWidth=7-layer*2;g.stroke();}
   }
   const lamps=['#69e7f2','#f8b5a2','#f97daa','#91affc','#efdbb9'];
-  const rows={lite:0,medium:1,high:2,cinema:3}[q.id];
+  const rows={lite:2,medium:2,high:3,cinema:3}[q.id];
   for(let layer=0;layer<rows;layer++) {
     let x=-16;
     while(x<4096) {
@@ -136,8 +136,8 @@ export function updateSkyline(w,q){
     const next=paintSkyline(w.def.id,w.def.seed,width,q);
     m.map.dispose();m.map=next;w.skyTier=q.id;
   }
-  if(q.id==='cinema'&&!w.district){w.district=district(w);w.root.add(w.district);}
-  if(q.id==='cinema'&&!w.fasteners){w.fasteners=hardware(w);w.root.add(w.fasteners);}
-  if(w.fasteners)w.fasteners.visible=q.id==='cinema';
-  if(w.district)w.district.visible=q.id==='cinema';
+  if(!w.district){w.district=district(w);w.root.add(w.district);}
+  if(!w.fasteners){w.fasteners=hardware(w);w.root.add(w.fasteners);}
+  if(w.fasteners)w.fasteners.visible=true;
+  if(w.district)w.district.visible=true;
 }

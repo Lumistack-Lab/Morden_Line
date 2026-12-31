@@ -334,7 +334,7 @@ export class Effects {
     if (!kind) return;
     const q=qualityOf(this.game.settings.quality);
     if(kind==='rain'){this.weather=rain(this.scene,this.game.world,q.id);return;}
-    const N=Math.ceil(Math.sqrt(q.snow/12400)*(kind==='snow'?4000:800)), R=30;
+    const N=Math.ceil(Math.sqrt(q.snow/12400)*(kind==='snow'?4000:900)), R=30;
     {
       // 雪/尘在顶点着色器内循环，保留原 PointsMaterial 的采样、尺寸、色调与雾效
       const pos = new Float32Array(N * 3), phase = new Float32Array(N);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PRESETS} from '../js/quality.js';
 test('panorama and ray budgets distinguish all tiers',()=>{
- assert.deepEqual(PRESETS.map(p=>p.skyWidth),[1536,3072,5120,8192]);
+ assert.deepEqual(PRESETS.map(p=>p.skyWidth),[3072,4096,6144,8192]);
  assert.ok(PRESETS[3].reflections>=48 && PRESETS[3].contactSteps>=20);
 });
 import * as T from 'three';

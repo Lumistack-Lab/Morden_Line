@@ -131,7 +131,6 @@ export class WeaponSystem {
     const att=normalizeKit(cfg.id,cfg.att);
     const stats = computeStats(cfg.id, att);
     const info = buildGun(cfg.id, att, cfg.camo || 'none', { noShadow: true });
-    if(this.game.quality?.id==='lite')info.group.traverse(o=>{if(o.userData.fineTrim)o.visible=false;});
     const sleeve = this.sleeve||mat(this.game.playerSleeve || 'fab_ally');
     const arms = buildArms(info, sleeve);
     const g = new THREE.Group();
@@ -712,9 +711,8 @@ export class WeaponSystem {
     const nadeOut = this.state === 'cook' || (this.state === 'throw' && this.grenade);
     poseBlade(this,dt);
     this.holder.visible = !third && !this.bladeEquipped && !['melee','cook','throw'].includes(this.state) && !legacyReflex;
-    const lite = game.quality?.id === 'lite';
     if (w.info.opticParts) {
-      for (const part of w.info.opticParts) part.visible = !(lensAds || ironAds) && !(lite && part.userData.fineTrim);
+      for (const part of w.info.opticParts) part.visible = !(lensAds || ironAds);
     }
     // 备用机瞄使用斜置机械瞄具时收起顶部导轨；斜置瞄具本身随持枪显示，开镜时只留它。
     const offsetAds = ironAds && !!w.info.offsetParts;

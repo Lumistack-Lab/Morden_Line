@@ -59,7 +59,7 @@ const _lensV = new THREE.Vector3(), _deathTgt = new THREE.Vector3(), _deathUp = 
   _deathMat = new THREE.Matrix4(), _deathQ = new THREE.Quaternion();
 
 // 调色与输出合并为一个全屏通道：线性调色后直接做 ACES 色调映射与 sRGB 转换，
-// 省去中间缓冲往返；普通视野在 lite 档仅执行输出转换（gradeOn=0）。
+// 省去中间缓冲往返；四档统一走同一调色与输出转换，保证观感一致。
 const GradeShader = {
   uniforms: { tDiffuse: { value: null }, smokeTex: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, roll: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, smokeCover:{value:0},outsideBlur:{value:0},gradeOn: { value: 1 }, lensMask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) }, lensFeather: { value: 0.02 }, lensFade: { value: 0 }, weaponMask: { value: null }, weaponMaskOn: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
@@ -693,7 +693,7 @@ class Game {
     if (this.fxaa) this.fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
     if (this.grade) this.grade.uniforms.res.value.set(w, h);
     if (this.bloom) {
-      const scale=!this.bloom.enabled ? .025 : this.quality.id==='medium' ? .42 : this.quality.id==='high' ? .68 : 1;
+      const scale=!this.bloom.enabled ? .025 : this.quality.id==='lite' ? .32 : this.quality.id==='medium' ? .48 : this.quality.id==='high' ? .72 : 1;
       this.bloom.setSize(Math.max(32,Math.round(w*pr*scale)),Math.max(32,Math.round(h*pr*scale)));
     }
     if (this.menu) this.menu.onResize();
@@ -702,7 +702,7 @@ class Game {
     const q=qualityOf(this.settings.quality);
     tuneMaterials(q,this.renderer.capabilities.getMaxAnisotropy());
     this.quality=q;this.lightField.configure(q,this.world);
-    this.renderer.shadowMap.enabled = q.id==='high'||q.id==='cinema';
+    this.renderer.shadowMap.enabled = q.shadow>0;
     this.fxaa.enabled=true;
     this.effects.setBudget(q);
     this.bloom.enabled=q.bloom>0;
@@ -710,7 +710,7 @@ class Game {
     this.bloom.strength=q.bloom*(this.world?.def.id==='airfield' ? .55 : 1);
     this.bloom.radius=q.reflections ? .47 : .31;
     this.world?.applyLighting(q);
-    this.vmScene?.traverse(o=>{if(o.userData.fineTrim)o.visible=q.id!=='lite';});
+    this.vmScene?.traverse(o=>{if(o.userData.fineTrim)o.visible=true;});
     this.onResize();
   }
 
@@ -1569,8 +1569,7 @@ class Game {
     const fx=this.grade.uniforms;
     fx.outsideBlur.value=this.opticPass.enabled&&!this.opticPass.mask.shape?1:0;
     fx.smokeCover.value=this.state==='play'&&!this.editingKit?this.effects.coverAt(this.camera.position):0;
-    fx.gradeOn.value=fx.outsideBlur.value||fx.smokeCover.value||this.quality.id!=='lite'||fx.nvg.value>0||fx.thermal.value>0||fx.hurt.value>0||
-      fx.wp.value>0||fx.shock.value>0||Math.abs(fx.roll.value)>.00001 ? 1 : 0;
+    fx.gradeOn.value=1;
     const optic=this.opticPass,wide=this.renderPass.camera;
     const scoped=optic.enabled&&!optic.mask.shape&&!optic.thermal&&!optic.polar;
     if(scoped){

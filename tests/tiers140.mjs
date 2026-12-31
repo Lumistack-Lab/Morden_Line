@@ -32,7 +32,7 @@ try{
    }
    return {id,ms:samples.sort((a,b)=>a-b)[2],calls:r.info.render.calls,tris:r.info.render.triangles,width:gl.drawingBufferWidth,flat:!!w.flatBatch?.visible,aa:g.fxaa.enabled,shadow:r.shadowMap.enabled,err:gl.getError(),image:r.domElement.toDataURL()};
   },tier);console.log(JSON.stringify(result));assert.equal(result.err,0);
-  if(!old){assert.equal(result.flat,tier==='lite');assert.ok(result.aa);assert.equal(result.shadow,tier!=='lite');}
+  if(!old){assert.equal(result.flat,tier==='lite');assert.ok(result.aa);assert.equal(result.shadow,true);}
   if(process.env.MF_SHOTS)writeFileSync(join(process.env.MF_SHOTS,(old?'old':tier)+'.png'),Buffer.from(image.split(',')[1],'base64'));
  }
  assert.deepEqual(errors,[]);

@@ -31,7 +31,7 @@ try{
    }
    return {id,sky:w.skyRing?.material.map.image.width,fixtures:w.fasteners?.visible?w.fasteners.children.reduce((n,m)=>n+m.count,0):0,models:w.district?.visible?w.district.children.reduce((n,m)=>n+m.count,0):0,ms:samples[0],calls:r.info.render.calls,tris:r.info.render.triangles,width:gl.drawingBufferWidth,flat:!!w.flatBatch?.visible,aa:g.fxaa.enabled,shadow:r.shadowMap.enabled,err:gl.getError(),image:r.domElement.toDataURL()};
   },tier);console.log(JSON.stringify(result));assert.equal(result.err,0);
-  if(!old){assert.equal(result.sky,Math.min(({lite:1536,medium:3072,high:5120,cinema:8192})[tier],await page.evaluate(()=>game.renderer.capabilities.maxTextureSize)));assert.equal(result.models>0,tier==='cinema');assert.equal(result.flat,tier==='lite');assert.ok(result.aa);assert.equal(result.shadow,tier!=='lite');}
+  if(!old){assert.equal(result.sky,Math.min(({lite:3072,medium:4096,high:6144,cinema:8192})[tier],await page.evaluate(()=>game.renderer.capabilities.maxTextureSize)));assert.ok(result.models>0);assert.equal(result.flat,tier==='lite');assert.ok(result.aa);assert.equal(result.shadow,true);}
   if(process.env.MF_SHOTS)writeFileSync(join(process.env.MF_SHOTS,(old?'old':tier)+'.png'),Buffer.from(image.split(',')[1],'base64'));
  }
  assert.deepEqual(errors,[]);

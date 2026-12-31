@@ -1165,11 +1165,11 @@ export class World {
     sun.color.set(airport?0xfff3e5:env.sunColor);sun.intensity=env.sun*(desert?.87:snow?.88:1);
     sun.shadow.intensity=desert?.49:snow?.54:id==='yard'?.8:1;
     this.scene.fog.color.set(airport?0xd1d2ce:env.fog);
-    if(id==='neon')this.scene.fog.density=q.id==='lite'?.0145:q.id==='medium'?.0108:env.fogDensity;
+    if(id==='neon')this.scene.fog.density=q.id==='lite'?.0106:q.id==='medium'?.0102:env.fogDensity;
     if(this.staticReady){
       cityTier(this,q.surface);surfaceTier(this,q.surface);updateSkyline(this,q);localLandmarks(this,q);
     }
-    this.sun.castShadow=q.id==='high'||q.id==='cinema';
+    this.sun.castShadow=q.shadow>0;
     const s=this.sun.shadow, sc=s.camera;
     const ss=Math.min(this.game.renderer.capabilities.maxTextureSize,q.shadow);
     if (ss!==s.mapSize.x) {

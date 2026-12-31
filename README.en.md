@@ -81,7 +81,7 @@ The repository is named **Morden Line**; the game is titled 现代战线 (Modern
 - **Tactical systems**: helmets and body armor, 15 perks, 8 killstreaks, lethal and tactical equipment, two-layer deployment, night vision, thermal optics and custom keybinds.
 - **Maps and destruction**: five multiplayer maps — Dune Town, Frost Refinery, Neon City, Freight Yard and Border Airport; vehicles, oil drums and fuel tanks take progressive damage and chain-detonate.
 - **LAN multiplayer**: a zero-dependency Node.js room server for up to 16 humans, with chat, voice, host migration and hot-update notices.
-- **Graphics presets**: Clear (integrated GPUs, flat static surfaces and no shadows), Balanced (diffuse textures and nearby shadows), High (PBR, contact shadows and shafts), Extreme (3D district, up to 8192-wide panorama, microdetail and screen-space wet street reflections, not hardware RT). Keep render scale at 100% first. Restart for texture generation size.
+- **Graphics presets**: Clear (integrated GPUs, batching with real lighting, low-sample AO and contact shadows, low-res bloom, dynamic shadows and skyline), Balanced (diffuse textures, dynamic shadows and light AO), High (PBR, contact shadows and shafts), Extreme (up to 8192-wide panorama, microdetail and screen-space wet street reflections, not hardware RT). Keep render scale at 100% first. Restart for texture generation size.
 
 ## Quick Start
 

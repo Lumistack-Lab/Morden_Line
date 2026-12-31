@@ -26,7 +26,7 @@ export function wetMap(width,span=168){
  t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.needsUpdate=true;return t;
 }
 export function rain(scene,world,tier){
- const tiers={lite:[1200,64],medium:[1800,112],high:[3000,180],cinema:[3900,256]};
+ const tiers={lite:[2400,160],medium:[2600,180],high:[3200,216],cinema:[3900,256]};
  let [N,cap]=tiers[tier];
  const rng=mulberry32(17311),pos=new Float32Array(6*3900),geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));

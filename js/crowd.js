@@ -3,7 +3,9 @@
 import * as T from 'three';
 const transform=new T.Matrix4(),tint=new T.Color();
 function pool(w,capacity){
-  const geo=new T.BoxGeometry(),m=new T.MeshBasicMaterial();
+  const geo=new T.BoxGeometry(),m=new T.MeshLambertMaterial();
+  m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',
+    'outgoingLight += diffuseColor.rgb * .16;\n#include <opaque_fragment>');};
   const mesh=new T.InstancedMesh(geo,m,capacity*16);
   mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.count=0;w.root.add(mesh);w.ownedArt.push(mesh,m);w.crowd=mesh;return mesh;
@@ -31,7 +33,7 @@ export function updateCrowd(game){
   if(!bots.length)return;
   const tier=game.quality.id;
   const batch=tier==='lite'||tier==='medium'||bots.length>=80;
-  const range=game.opticPass?.enabled?95:tier==='lite'?13:tier==='medium'?24:tier==='high'?52:76;
+  const range=game.opticPass?.enabled?95:tier==='lite'?46:tier==='medium'?48:tier==='high'?64:76;
   for(const b of bots){
     const p=b.model;if(!p?.hips)continue;
     const low=tier==='lite'||tier==='medium';
