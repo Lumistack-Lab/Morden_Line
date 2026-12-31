@@ -105,7 +105,11 @@ const shader={
           vec2 st=vec2(wp.x,-wp.z)*streetUV.x+streetUV.y;
           float rough=texture2D(street,st).g;
           float pool=1.-smoothstep(.18,.78,rough);
-          float ripple=(texture2D(street,st+vec2(.002,.001)).g-rough)*.004;
+          #if REFLECT_STEPS >= 24
+            float ripple=(texture2D(street,st+vec2(.002,.001)).g-rough)*.004;
+          #else
+            float ripple=0.;
+          #endif
           ripple+=sin(clock*2.+wp.z*18.+rough*9.)*.00045;
           vec3 ray=reflect(normalize(p),normalize(norm+vec3(ripple,0.,-ripple)));
           float fres=1.-clamp(dot(norm,-normalize(p)),0.,1.);
@@ -127,8 +131,12 @@ const shader={
                 if(gap<0.)lo=mid; else {hi=mid;uv=at;diff=gap;}
               }
               if(diff<.16+f*.37){
-                vec2 blur=texel*(.24+rough*rough*(1.7+f*2.));
-                vec3 bounce=(texture2D(tDiffuse,uv).rgb*2.+texture2D(tDiffuse,uv+blur).rgb+texture2D(tDiffuse,uv-blur).rgb)*.25;
+                #if REFLECT_STEPS >= 24
+                  vec2 blur=texel*(.24+rough*rough*(1.7+f*2.));
+                  vec3 bounce=(texture2D(tDiffuse,uv).rgb*2.+texture2D(tDiffuse,uv+blur).rgb+texture2D(tDiffuse,uv-blur).rgb)*.25;
+                #else
+                  vec3 bounce=texture2D(tDiffuse,uv).rgb;
+                #endif
                 float gain=(1.-smoothstep(.76,.92,rough))*(.19+.56*fres*fres)*(.3+.7*pool)*vignette(uv)*(1.-smoothstep(.54,1.,f))*(1.-smoothstep(26.,49.,distanceZ));
                 color=mix(color,min(bounce,vec3(3.2)),gain);
               }
@@ -144,12 +152,21 @@ const shader={
         float falloff=1.-smoothstep(.0,.63,length(toSun*vec2(texel.y/texel.x,1.)));
         if(falloff>.001){
           float visible=0.;
-          for(int j=0;j<AO_SAMPLES;j++){
-            float u=(float(j)+.5)/float(AO_SAMPLES);
-            vec2 p2=vUv+toSun*u*.93;
-            visible+=smoothstep(.99915,.9999,texture2D(zMap,clamp(p2,texel,1.-texel)).x)*(1.-.52*u);
-          }
-          color+=lightTint*falloff*sun.z*visible/float(AO_SAMPLES);
+          #if AO_SAMPLES <= 8
+            for(int j=0;j<AO_SAMPLES;j+=2){
+              float u=(float(j)+1.)/float(AO_SAMPLES);
+              vec2 p2=vUv+toSun*u*.93;
+              visible+=smoothstep(.99915,.9999,texture2D(zMap,clamp(p2,texel,1.-texel)).x)*(1.-.52*u);
+            }
+            color+=lightTint*falloff*sun.z*visible/float((AO_SAMPLES+1)/2);
+          #else
+            for(int j=0;j<AO_SAMPLES;j++){
+              float u=(float(j)+.5)/float(AO_SAMPLES);
+              vec2 p2=vUv+toSun*u*.93;
+              visible+=smoothstep(.99915,.9999,texture2D(zMap,clamp(p2,texel,1.-texel)).x)*(1.-.52*u);
+            }
+            color+=lightTint*falloff*sun.z*visible/float(AO_SAMPLES);
+          #endif
         }
       }
       gl_FragColor=vec4(color,1.);
