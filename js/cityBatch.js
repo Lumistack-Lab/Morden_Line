@@ -65,17 +65,17 @@ function enamel(shader){
 function material(w,source,tier,band=false){
   const key=source.id+':'+tier+':'+band, bank=w.cityMaterials??=new Map();
   if(bank.has(key))return bank.get(key);
-  const simple=source.isMeshStandardMaterial&&!source.transparent&&!source.emissive.getHex()&&!source.alphaTest;
-  const flat=tier==='flat'&&source.isMeshStandardMaterial&&!source.transparent&&!source.alphaTest;
-  const m=flat||(simple&&tier==='diffuse')
-    ?new T.MeshLambertMaterial({map:source.map,color:source.color,emissive:source.emissive,emissiveMap:source.emissiveMap,emissiveIntensity:source.emissiveIntensity,side:source.side})
+  const simple=source.isMeshStandardMaterial&&!source.transparent&&!source.alphaTest;
+  const liteTier=(tier==='flat'||tier==='diffuse')&&simple;
+  const m=liteTier
+    ?new T.MeshPhongMaterial({map:source.map,color:source.color,emissive:source.emissive,emissiveMap:source.emissiveMap,emissiveIntensity:source.emissiveIntensity,side:source.side,specular:new T.Color(0x1a1e24),shininess:22})
     :source.clone();
   const walls=source.userData.paintInside;
   m.userData.cityBand=band;
   m.onBeforeCompile=(shader,r)=>{
     cityUV(shader);if(walls)facadeFinish(shader);
     if(band)enamel(shader);
-    if(tier==='flat')shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
+    if(tier==='flat'||tier==='diffuse')shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
       'outgoingLight += diffuseColor.rgb * .09;\n#include <opaque_fragment>');
     if(tier==='pbr')source.onBeforeCompile(shader,r);
   };

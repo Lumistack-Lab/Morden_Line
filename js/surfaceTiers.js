@@ -58,7 +58,8 @@ function flatBatch(w) {
   geometry.setDrawRange(0,k);
   // Real hemisphere/sun/nearby-light shading on one merged draw call, instead of
   // a baked MeshBasic colour that broke as soon as lights, shadows or flashes moved.
-  const material=new T.MeshLambertMaterial({vertexColors:true});w.ownedArt.push(material);
+  // Cheap Phong sheen + detail atlas approximates the PBR tier without extra maps.
+  const material=new T.MeshPhongMaterial({vertexColors:true,specular:new T.Color(0x191c22),shininess:24});w.ownedArt.push(material);
   const tex=detail?new T.CanvasTexture(atlas):null;
   if(tex){tex.flipY=false;tex.anisotropy=4;w.ownedArt.push(tex);
     geometry.setAttribute('uv',new T.BufferAttribute(uv,2));geometry.setAttribute('tile',new T.BufferAttribute(cell,2));
@@ -66,16 +67,30 @@ function flatBatch(w) {
   material.onBeforeCompile=s=>{
     if(tex){
       s.uniforms.grain={value:tex};
-      s.vertexShader='attribute vec2 tile; varying vec4 vLite;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLite=vec4(uv,tile);');
-      s.fragmentShader='uniform sampler2D grain; varying vec4 vLite;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      s.vertexShader='attribute vec2 tile; varying vec4 vLite; varying vec3 vLiteWorld;\n'+s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vLite=vec4(uv,tile); vLiteWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+      s.fragmentShader='uniform sampler2D grain; varying vec4 vLite; varying vec3 vLiteWorld;\n'+s.fragmentShader
+        .replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 st=vLite.xy;
         vec2 addr=(vLite.zw*256.+8.+fract(st)*240.)/2048.;
         float tone=textureGrad(grain,addr,dFdx(st)*.1171875,dFdy(st)*.1171875).r;
-        diffuseColor.rgb*=1.+(tone-.502)*.91;`);
+        diffuseColor.rgb*=1.+(tone-.502)*.91;
+        float litePatina=sin(vLiteWorld.x*.19+sin(vLiteWorld.z*.11)*2.1)*sin(vLiteWorld.z*.15+vLiteWorld.y*.09);
+        diffuseColor.rgb*=1.+litePatina*.07;`)
+        .replace('#include <normal_fragment_begin>',`
+        #include <normal_fragment_begin>
+        {
+          float far=1.-smoothstep(8.,36.,length(vViewPosition));
+          vec3 sx=dFdx(vViewPosition), sy=dFdy(vViewPosition);
+          vec3 r1=cross(sy,normal), r2=cross(normal,sx);
+          float det=dot(sx,r1)+dot(sy,r2);
+          vec3 grad=sign(det)*(dFdx(tone)*r1+dFdy(tone)*r2);
+          if(far>.001 && abs(det)>1e-12) normal=normalize(abs(det)*normal-.006*far*grad);
+        }`);
     }
-    // Lambert divides by PI; restore the old baked ambient floor so shadowed
-    // undersides and tree canopies stay readable at night on integrated GPUs.
+    // Restore the old baked ambient floor so shadowed undersides and tree
+    // canopies stay readable at night on integrated GPUs.
     s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',
       'outgoingLight += diffuseColor.rgb * .14;\n#include <opaque_fragment>');
   };
@@ -94,6 +109,16 @@ export function surfaceTier(w,tier) {
     const {mesh,original:m}=entry;
     if(tier==='diffuse'&&!entry.diffuse) {
       entry.diffuse=new T.MeshLambertMaterial({color:m.color,map:m.map,emissive:m.emissive,emissiveMap:m.emissiveMap,emissiveIntensity:m.emissiveIntensity,side:m.side});w.ownedArt.push(entry.diffuse);
+      entry.diffuse.onBeforeCompile=s=>{
+        s.vertexShader='varying vec3 vDiffuseWorld;\n'+s.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\n vDiffuseWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+        s.fragmentShader='varying vec3 vDiffuseWorld;\n'+s.fragmentShader
+          .replace('#include <color_fragment>',`
+          #include <color_fragment>
+          float diffusePatina=sin(vDiffuseWorld.x*.19+sin(vDiffuseWorld.z*.11)*2.1)*sin(vDiffuseWorld.z*.15+vDiffuseWorld.y*.09);
+          diffuseColor.rgb*=1.+diffusePatina*.07;`)
+          .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * .09;\n#include <opaque_fragment>');
+      };
     }
     // One non-colliding trim range per material; retain the other props after it.
     const trim=mesh.userData.trim;

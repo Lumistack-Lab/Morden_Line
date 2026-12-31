@@ -25,7 +25,7 @@ function paintSkyline(id,seed,width,q) {
     if(snow){g.strokeStyle='#d9e2e8';g.lineWidth=7-layer*2;g.stroke();}
   }
   const lamps=['#69e7f2','#f8b5a2','#f97daa','#91affc','#efdbb9'];
-  const rows={lite:2,medium:2,high:3,cinema:3}[q.id];
+  const rows=3;
   for(let layer=0;layer<rows;layer++) {
     let x=-16;
     while(x<4096) {

@@ -26,6 +26,11 @@ const shader={
     #else
       #define CONTACT_STEP 1
     #endif
+    #if REFLECT_STEPS >= 24
+      #define REFINE_STEPS 7
+    #else
+      #define REFINE_STEPS 3
+    #endif
     vec3 positionAt(vec2 uv) {
       vec4 v=invP*vec4(uv*2.-1.,texture2D(zMap,uv).r*2.-1.,1.);
       return v.xyz/max(v.w,.00001);
@@ -46,9 +51,9 @@ const shader={
     #if CONTACT_STEPS > 0
     float contact(vec3 p, vec3 n) {
       float facing=dot(n,sunView);
-      #if CONTACT_STEPS >= 20
+      #if CONTACT_STEPS >= 12
         const float reach=2.15;
-        const float limitZ=52.;
+        const float limitZ=44.;
       #else
         const float reach=1.;
         const float limitZ=32.;
@@ -114,7 +119,7 @@ const shader={
             float diff=depthGap(uv,q);
             if(prev<0. && diff>=0.){
               // Refine the first crossing rather than smearing a whole coarse step.
-              for(int j=0;j<7;j++){
+              for(int j=0;j<REFINE_STEPS;j++){
                 float mid=(lo+hi)*.5;
                 vec3 probe=start+ray*mid;
                 vec2 at; if(!projectRay(probe,at))break;
@@ -173,7 +178,7 @@ export class LightField extends ShaderPass {
         this.material.defines.CONTACT_STEPS=steps;
         this.material.defines.AO_SAMPLES=q.ao;this.material.defines.REFLECT_STEPS=taps;this.material.needsUpdate=true;
       }
-      this.uniforms.wet.value=taps>0?1:0;this.uniforms.strength.value=(q.ao>=12?1.12:.9)*(world?.def.id==='frost'?.52:world?.def.id==='yard'?.72:1);
+      this.uniforms.wet.value=taps>0?1:0;this.uniforms.strength.value=(q.ao>=12?1.12:.98)*(world?.def.id==='frost'?.52:world?.def.id==='yard'?.72:1);
     }
   }
   prepare(game) {

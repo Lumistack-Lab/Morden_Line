@@ -1156,16 +1156,16 @@ export class World {
   applyLighting(q) {
     if (!this.sun) return;
     // Always derive from the map, never multiply the previous tier's lighting.
-    const id=this.def.id,desert=q.id==='medium'&&(id==='airfield'||id==='dune');
-    const snow=id==='frost'&&q.surface==='pbr',airport=desert&&id==='airfield';
+    const id=this.def.id,desert=false;
+    const snow=id==='frost',airport=false;
     const {sun,hemi,env}=this;
     hemi.intensity=desert?(airport?1.54:1.26):snow?1.1:env.hemi??.6;
     hemi.color.set(airport?0xd4e5ff:env.sky2||0xbfd6ff);
     hemi.groundColor.set(airport?0xc2bdb5:desert?0xcebba2:env.ground||0x6b5a45);
     sun.color.set(airport?0xfff3e5:env.sunColor);sun.intensity=env.sun*(desert?.87:snow?.88:1);
-    sun.shadow.intensity=desert?.49:snow?.54:id==='yard'?.8:1;
+    sun.shadow.intensity=desert?.49:snow?.56:id==='yard'?.8:1;
     this.scene.fog.color.set(airport?0xd1d2ce:env.fog);
-    if(id==='neon')this.scene.fog.density=q.id==='lite'?.0106:q.id==='medium'?.0102:env.fogDensity;
+    if(id==='neon')this.scene.fog.density=env.fogDensity;
     if(this.staticReady){
       cityTier(this,q.surface);surfaceTier(this,q.surface);updateSkyline(this,q);localLandmarks(this,q);
     }

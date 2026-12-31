@@ -693,7 +693,7 @@ class Game {
     if (this.fxaa) this.fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
     if (this.grade) this.grade.uniforms.res.value.set(w, h);
     if (this.bloom) {
-      const scale=!this.bloom.enabled ? .025 : this.quality.id==='lite' ? .32 : this.quality.id==='medium' ? .48 : this.quality.id==='high' ? .72 : 1;
+      const scale=!this.bloom.enabled ? .025 : this.quality.id==='lite' ? .5 : this.quality.id==='medium' ? .65 : this.quality.id==='high' ? .85 : 1;
       this.bloom.setSize(Math.max(32,Math.round(w*pr*scale)),Math.max(32,Math.round(h*pr*scale)));
     }
     if (this.menu) this.menu.onResize();
@@ -708,7 +708,7 @@ class Game {
     this.bloom.enabled=q.bloom>0;
     this.bloom.threshold=this.world?.def.id==='airfield'?1.62:1.15;
     this.bloom.strength=q.bloom*(this.world?.def.id==='airfield' ? .55 : 1);
-    this.bloom.radius=q.reflections ? .47 : .31;
+    this.bloom.radius=.47;
     this.world?.applyLighting(q);
     this.vmScene?.traverse(o=>{if(o.userData.fineTrim)o.visible=true;});
     this.onResize();
