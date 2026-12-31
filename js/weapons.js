@@ -429,8 +429,8 @@ export class WeaponSystem {
     if (!st.suppressed) pl.revealT = 1.5;
     // 后坐力
     const adsMul = (w.braced?.74:1)*lerp(1, 0.75, this.adsT) * (pl.crouchT > 0.5 ? 0.85 : 1);
-    const kick = st.recoilV * 1.45 * DEG * adsMul;
-    const side = (Math.random() - 0.4) * st.recoilH * 1.05 * DEG * adsMul;
+    const kick = st.recoilV * 1.9 * DEG * adsMul;
+    const side = (Math.random() - 0.4) * st.recoilH * 1.35 * DEG * adsMul;
     // Recover independently of mouse pitch/yaw. The cap follows the current absolute angle:
     // pulling down opens headroom, looking overhead spends it. Per-shot kick is unchanged.
     const recoilCap = recoilCeiling(pl.pitch, pl.punchV);

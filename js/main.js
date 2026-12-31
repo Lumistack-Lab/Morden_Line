@@ -1463,9 +1463,9 @@ class Game {
     // 按瞄具类型差异化筒壁纵深、出瞳与视差；仅高倍镜圆形镜口（shape=0）启用，红点/全息不变。
     if (highLens && pass.mask.shape === 0) {
       const st = this.scopeState;
-      const depth = st === 'sniper' ? 1.0 : st === 'thermal' ? 0.9 : 0.62;        // 狙击镜筒最深，ACOG 更通透
-      const parAmt = st === 'sniper' ? 0.018 : st === 'thermal' ? 0.014 : 0.008;  // 克制的出瞳视差，避免快速摆动时镜内画面漂移
-      const eyeR = st === 'sniper' ? 0.52 : st === 'thermal' ? 0.48 : 0.62;       // 出瞳黑影半径
+      const depth = st === 'thermal' ? 0.9 : 1.0;        // 热成像略浅，其余高倍镜统一镜筒纵深
+      const parAmt = st === 'thermal' ? 0.014 : 0.018;  // 克制的出瞳视差，避免快速摆动时镜内画面漂移
+      const eyeR = st === 'thermal' ? 0.48 : 0.52;       // 出瞳黑影半径
       pass.uniforms.optics.value.set(depth, parAmt, eyeR);
       // 出瞳阴影与镜内视差只做极轻微的反向随动，保证快速摆动时镜内画面稳定、不产生摇晃感。
       const sx = ws.scopeSwayX / Math.max(1, W * 0.5), sy = ws.scopeSwayY / Math.max(1, H * 0.5);

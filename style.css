@@ -238,18 +238,14 @@ html, body { position: fixed; inset: 0; }
     radial-gradient(circle at 50% 50%, transparent 62%, rgba(2,5,7,.16) 86%, rgba(0,0,0,.5) 100%);
   box-shadow: inset 0 0 1px 1px rgba(172,204,216,.24), inset 0 0 12px 2px rgba(0,0,0,.5), inset 0 0 62px 18px rgba(0,0,0,.24);
 }
-/* 分划按瞄具类型区分：狙击镜密位十字 / ACOG 三角测距 / 热成像方框刻度。 */
+/* 分划按瞄具类型区分：高倍镜与 ACOG 共用密位十字 / 热成像方框刻度。 */
 .scope-mil, .acog-mil, .thermal-mil { position: absolute; left: 50%; top: 50%; width: var(--hole); height: var(--hole); transform: translate(-50%,-50%); display: none; pointer-events: none; filter: drop-shadow(0 0 .5px rgba(255,255,255,.28)); }
-#scope.sniper .scope-mil { display: block; }
-#scope.acog .acog-mil { display: block; }
+#scope.sniper .scope-mil, #scope.acog .scope-mil { display: block; }
 #scope.thermal .thermal-mil { display: block; filter: drop-shadow(0 0 .6px rgba(0,0,0,.65)); }
 /* 口径与镜筒尺度按瞄具类型区分，不再所有高倍镜共用一套外框。 */
 #scope.sniper { --hole: min(70vh, 76vw); --ring: clamp(15px, 3.2vh, 27px); }
-#scope.acog { --hole: min(56vh, 62vw); --ring: clamp(11px, 2.3vh, 19px); }
+#scope.acog { --hole: min(70vh, 76vw); --ring: clamp(15px, 3.2vh, 27px); }
 #scope.thermal { --hole: min(62vh, 68vw); --ring: clamp(13px, 2.7vh, 22px); }
-/* ACOG 镜筒：偏暖钛色阳极氧化与镜口细齿环。 */
-#scope.acog .scope-hole::before { filter: drop-shadow(0 5px 13px rgba(0,0,0,.5)) sepia(.14) saturate(.9); }
-#scope.acog .scope-hole::after { background: radial-gradient(circle at 30% 22%, rgba(240,228,205,.08), transparent 40%), radial-gradient(circle at 50% 50%, transparent 58%, rgba(2,5,7,.14) 85%, rgba(0,0,0,.48) 100%); }
 /* 热成像镜筒：冷青传感器镀膜与更深的出瞳暗角。 */
 #scope.thermal .scope-hole::before { filter: drop-shadow(0 5px 14px rgba(0,0,0,.58)) hue-rotate(8deg) saturate(.8); }
 #scope.thermal .scope-hole::after { background: radial-gradient(circle at 50% 50%, transparent 52%, rgba(2,10,12,.22) 82%, rgba(0,0,0,.62) 100%); }
