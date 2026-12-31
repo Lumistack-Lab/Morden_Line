@@ -7,7 +7,7 @@ import { catchLadder, nearLink, startRide, advanceRide } from './traversal.js';
 // 玩家控制器
 import * as THREE from 'three';
 import { WeaponSystem } from './weapons.js';
-import { clamp, damp, lerp, raySphere, rayAABB, DEG } from './util.js';
+import { clamp, damp, lerp, raySphere, rayAABB, DEG, MAX_VIEW_PITCH } from './util.js';
 import { WEAPONS, LETHALS, TACTICALS, gearOf } from './data.js';
 import { createSoldierModel, animateSoldier, applyFlashTex } from './soldier.js';
 import { fallPacket, moveAxes, poseHeldBlade } from './bodyPose.js';
@@ -577,7 +577,7 @@ export class Player {
     }
     const spd = Math.hypot(this.vel.x, this.vel.z);
     const bob = this.onGround ? Math.sin(ws.bobPhase * 2) * 0.02 * Math.min(1, spd / 6) * (1 - ws.adsT) : 0;
-    const camYaw = this.yaw + sx + (ws.recoilYaw||0), camPitch = clamp(this.pitch + ws.rp + this.punchV + sy,-1.54,1.54) - sightKick(ws,this.game.settings);
+    const camYaw = this.yaw + sx + (ws.recoilYaw||0), camPitch = clamp(this.pitch + ws.rp + this.punchV + sy,-MAX_VIEW_PITCH,MAX_VIEW_PITCH) - sightKick(ws,this.game.settings);
     cam.position.set(this.pos.x, this.eyeSmooth - this.landDip + bob, this.pos.z);
     cam.rotation.order = 'YXZ';
     cam.rotation.y = camYaw;

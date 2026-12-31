@@ -89,6 +89,7 @@ export class Bot {
     this.id = ++botId;
     this.name = o.name || '士兵';
     this.team = o.team;
+    this.style = o.style || 'enemy';
     this.role = o.role || 'mp';
     this.difficulty = DIFF[o.difficulty] ? Number(o.difficulty) : 1;
     this.diff = DIFF[this.difficulty];

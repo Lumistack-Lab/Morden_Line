@@ -9,7 +9,7 @@ import { computeStats, WEAPONS, normalizeKit } from './data.js';
 import { buildGun, buildArms } from './gunmodel.js';
 import { mat } from './materials.js';
 import { fireHitscan, traceBullet, Projectile, launchState, FUSES } from './combat.js';
-import { clamp, damp, lerp, rand, spreadDir, DEG } from './util.js';
+import { clamp, damp, lerp, rand, spreadDir, DEG, recoilCeiling } from './util.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _sideV = new THREE.Vector3(), _q = new THREE.Quaternion();
 
@@ -22,8 +22,8 @@ export class WeaponSystem {
     this.adsT = 0; this.cool = 0; this.triggerHeld = false; this.cycleT = 0;
     this.boltT = 0; this.boltDur = 0;
     this.rp = 0; this.lastShot = -Infinity; this.shotsInRow = 0;
-    this.vmKick = 0; this.vmRot = 0; this.bobPhase = 0;
-    this.sway = new THREE.Vector2(); this.flashT = 0;
+    this.vmKick = 0; this.vmRot = 0; this.vmRoll = 0; this.bobPhase = 0;
+    this.sway = new THREE.Vector2(); this.flashT = 0; this.flashDur = 0;
     this.scopeSwayX = 0; this.scopeSwayY = 0; this.scopeRoll = 0;
     this.pivot = new THREE.Group();
     game.vmScene.add(this.pivot);
@@ -137,8 +137,9 @@ export class WeaponSystem {
     const g = new THREE.Group();
     g.add(info.group); g.add(arms);
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
-    const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.game.effects.texFlash, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: new THREE.Color(3, 2.2, 1.4) }));
-    flash.scale.setScalar(stats.suppressed ? 0.08 : 0.22); flash.visible = false;
+    const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.game.effects.texFlash, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: new THREE.Color(2.8, 2.05, 1.3) }));
+    flash.userData.base = stats.suppressed ? 0.07 : 0.24;
+    flash.scale.setScalar(flash.userData.base); flash.visible = false;
     info.muzzle.add(flash);
     // 激光点
     let laserDot = null;
@@ -188,7 +189,7 @@ export class WeaponSystem {
     this.cycleT=this.w?.remainingCycle??0;this.cool=this.w?.remainingCool??0;
     this.boltT=0;this.boltDur=0;
     if(this.knifeRig)this.knifeArm.visible=this.knifeRig.visible=false;
-    this.rp=this.recoilYaw=0;this.sprintWait=0;this.pendingTap=false;this.flashT=0;
+    this.rp=this.recoilYaw=0;this.vmKick=this.vmRot=this.vmRoll=0;this.sprintWait=0;this.pendingTap=false;this.flashT=0;this.flashDur=0;
     this.burstLeft=0; this.burstGap=0; this.lastShot=-Infinity; this.shotsInRow=0;
     this.slots.forEach((s, i) => { if (i === this.cur) { if (!s.group.parent) this.holder.add(s.group); } else if (s.group.parent) this.holder.remove(s.group); hideDevice(s); });
   }
@@ -323,13 +324,22 @@ export class WeaponSystem {
     }
     this.triggerHeld = input.fire;
     if (!this.bladeEquipped && w.mag === 0 && this.state === 'idle' && w.reserve > 0 && this.cool < -0.15) this.startReload();
+    // 后坐力上限按当前绝对视角计算：压枪下移视角会腾出空间，抬头则收紧。
+    const recoilCap = recoilCeiling(pl.pitch, pl.punchV);
+    if (this.rp > recoilCap) this.rp = recoilCap;
     // 后坐力恢复
     if (performance.now() - this.lastShot > 120) { this.rp = damp(this.rp, 0, 7, dt); this.recoilYaw=damp(this.recoilYaw||0,0,9,dt); this.shotsInRow = 0; }
     this.vmKick = damp(this.vmKick, 0, 14, dt);
     this.vmRot = damp(this.vmRot, 0, 10, dt);
+    this.vmRoll = damp(this.vmRoll || 0, 0, 12, dt);
     this.flashT -= dt;
     w.flash.visible = this.flashT > 0;
-    if (w.flash.visible) w.flash.material.rotation = Math.random() * 6;
+    if (w.flash.visible) {
+      const base = w.flash.userData.base || (st.suppressed ? 0.07 : 0.24);
+      const pulse = this.flashDur > 0 ? clamp(this.flashT / this.flashDur, 0, 1) : 0;
+      w.flash.scale.setScalar(base * (0.78 + 0.32 * pulse));
+      w.flash.material.rotation = Math.random() * 6;
+    }
     this.updateViewmodel(dt, input);
   }
 
@@ -398,14 +408,17 @@ export class WeaponSystem {
         }
         if (i === 0) rHit = r;
         if (r.ent) { anyHit = true; if (r.killed) kill = true; if (r.part === 'head') head = true; }
-        if (i < 3 && (st.tracer || this.shotsInRow % 2 === 1 || st.pellets > 1 || st.fire !== 'auto')) game.effects.tracer(muzzleW.clone().addScaledVector(fwd, 0.5), r.point, st.tracer?[4.7,.64,.22]:[1.4, 1.0, 0.55]);
+        if (i < 3 && (st.tracer || this.shotsInRow % 2 === 1 || st.pellets > 1 || st.fire !== 'auto')) game.effects.tracer(muzzleW.clone().addScaledVector(fwd, 0.5), r.point, st.tracer?[5.2,.74,.26]:[1.9, 1.35, .72]);
       }
       if (anyHit) { pl.stats.hits++; game.hud.hitmarker(kill, head); game.audio.hit(kill, head); }
       if (game.onNetShot) game.onNetShot(origin, fwd, rHit ? Math.min(600, rHit.t) : 60, st);
     }
     // 特效
-    this.flashT = st.flashHide?0:st.suppressed?.012:.035;
+    this.flashDur = st.flashHide ? 0 : st.suppressed ? .015 : .045;
+    this.flashT = this.flashDur;
     if (!st.suppressed && !st.flashHide) game.effects.flashLight(muzzleW, 0xffb060, 4, 0.05, 8);
+    // 近场枪口粒子只做短促点缀，避免连射时叠加的加色粒子遮住准星与目标。
+    game.effects.muzzle?.(muzzleW, fwd, st.suppressed ? .2 : .48, false);
     if (st.type !== 'launcher' && st.type !== 'shotgun') {
       const right = _v2.set(1, 0, 0).applyQuaternion(cam.quaternion);
       if (st.fire !== 'pump') game.effects.shell(muzzleW.clone().addScaledVector(fwd, -0.4).addScaledVector(right, 0.05), right);
@@ -419,11 +432,15 @@ export class WeaponSystem {
     const adsMul = (w.braced?.74:1)*lerp(1, 0.75, this.adsT) * (pl.crouchT > 0.5 ? 0.85 : 1);
     const kick = st.recoilV * 1.45 * DEG * adsMul;
     const side = (Math.random() - 0.4) * st.recoilH * 1.05 * DEG * adsMul;
-    // Recover independently of mouse pitch/yaw. Bound both the ray and the viewmodel.
-    this.rp=Math.min(this.adsT>.4?.2:.33,this.rp+kick);
+    // Recover independently of mouse pitch/yaw. The cap follows the current absolute angle:
+    // pulling down opens headroom, looking overhead spends it. Per-shot kick is unchanged.
+    const recoilCap = recoilCeiling(pl.pitch, pl.punchV);
+    this.rp=Math.min(recoilCap,this.rp+kick);
     this.recoilYaw=clamp((this.recoilYaw||0)-side,-.095,.095);
-    this.vmKick=Math.min(.2,this.vmKick+.045+st.recoilV*.033);
-    this.vmRot=Math.min(.32,this.vmRot+.045+st.recoilV*.05);
+    // Visual-only weapon kick adds punch without changing camera recoil.
+    this.vmKick=Math.min(.24,this.vmKick+.06+st.recoilV*.045);
+    this.vmRot=Math.min(.36,this.vmRot+.06+st.recoilV*.065);
+    this.vmRoll=clamp((this.vmRoll||0)+(Math.random()-.5)*.05,-.1,.1);
     pl.punch(st.recoilV * 0.012);
   }
   muzzleWorld(out) {
@@ -639,7 +656,7 @@ export class WeaponSystem {
     // 落地缓冲：枪身随相机一起下沉并上抬枪口
     const land = pl.landDip || 0;
     pos.y -= land * 0.55; pos.z += land * 0.2;
-    let rx = this.vmRot * (1 - ae * 0.6) + land * 1.1, ry = 0, rz = bx * 2;
+    let rx = this.vmRot * (1 - ae * 0.6) + land * 1.1, ry = 0, rz = bx * 2 + (this.vmRoll || 0) * (1 - ae * 0.5);
     // 步伐带来的轻微侧倾与俯仰
     rz += Math.sin(this.bobPhase) * 0.012 * bobAmt;
     rx += Math.cos(this.bobPhase * 2) * 0.004 * bobAmt;

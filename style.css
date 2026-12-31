@@ -209,12 +209,13 @@ html, body { position: fixed; inset: 0; }
 #crosshair .ct, #crosshair .cb { width: var(--crosshair-thickness, 2px); height: var(--crosshair-length, 9px); left: calc(var(--crosshair-thickness, 2px) / -2); }
 #crosshair .cl, #crosshair .cr { width: var(--crosshair-length, 9px); height: var(--crosshair-thickness, 2px); top: calc(var(--crosshair-thickness, 2px) / -2); }
 #hitmarker { position: absolute; left: 50%; top: 50%; opacity: 0; }
-#hitmarker i { position: absolute; width: 2px; height: 10px; background: #fff; box-shadow: 0 0 2px #000; }
-#hitmarker i:nth-child(1) { transform: translate(-8px,-14px) rotate(-45deg); }
-#hitmarker i:nth-child(2) { transform: translate(6px,-14px) rotate(45deg); }
+#hitmarker i { position: absolute; width: 2px; height: 11px; background: #fff; box-shadow: 0 0 4px #000, 0 0 3px rgba(255,255,255,.55); }
+#hitmarker i:nth-child(1) { transform: translate(-8px,-15px) rotate(-45deg); }
+#hitmarker i:nth-child(2) { transform: translate(6px,-15px) rotate(45deg); }
 #hitmarker i:nth-child(3) { transform: translate(-8px,4px) rotate(45deg); }
 #hitmarker i:nth-child(4) { transform: translate(6px,4px) rotate(-45deg); }
-#hitmarker.kill i { background: #ff3b30; }
+#hitmarker.head i { background: #ffd166; box-shadow: 0 0 6px #ffb02e, 0 0 2px #000; }
+#hitmarker.kill i { background: #ff3b30; box-shadow: 0 0 7px #ff2a1f, 0 0 2px #000; }
 /* 第一人称高倍光学瞄具：镜内放大、纤细双厚柱分划与哑光阳极氧化镜筒；红点/全息沿用原版实模。 */
 #scope { position: absolute; inset: 0; --arm: 34vh; --gap: 1.2vh; --ret: rgba(7,11,13,.88); --hole: min(70vh, 76vw); --ring: clamp(15px, 3.2vh, 27px); transform-origin: 50% 50%; will-change: transform; }
 /* 镜口矩形严格等于镜内放大区域，外框只画在口径外侧，不会产生黑边或错位。 */

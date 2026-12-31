@@ -449,7 +449,8 @@ export class Projectile {
           }
         }
       });
-      g.effects.flashLight(center.clone().setY(1), 0xff7020, 20, 7, 14);
+      // 只在点燃瞬间给一次短促火光，不能让橙光持续数秒把附近角色和场景染黄。
+      g.effects.flashLight(center.clone().setY(1), 0xff7020, 9, 0.45, 9);
     }
   }
   remove() { this.alive = false; this.game.scene.remove(this.mesh); }

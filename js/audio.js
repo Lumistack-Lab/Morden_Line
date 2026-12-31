@@ -265,12 +265,32 @@ export class Audio {
     return true;
   }
 
+  // 第一人称开火时的近场冲击：只加重贴近镜头的低频与瞬态，不改变传播/远处听感。
+  localShotPunch(type, amount = 1) {
+    if (!this.ctx || !this.enabled) return;
+    const c = this.ctx, t = c.currentTime;
+    const heavy = /awp|sniper|shotgun|rifle_heavy|lmg/.test(type || '');
+    const os = c.createOscillator(), og = c.createGain();
+    os.type = 'sine';
+    os.frequency.setValueAtTime((heavy ? 58 : 82) * 2.1, t);
+    os.frequency.exponentialRampToValueAtTime((heavy ? 58 : 82) * 0.55, t + 0.085);
+    const vol = (heavy ? 0.42 : 0.3) * amount;
+    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(vol, t + 0.004); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    os.connect(og); og.connect(this.master); os.start(t); os.stop(t + 0.16);
+    const n = this.noiseSrc(), hp = c.createBiquadFilter(), ng = c.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 2600;
+    ng.gain.setValueAtTime(0.12 * amount, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+    n.connect(hp); hp.connect(ng); ng.connect(this.master); n.start(t); n.stop(t + 0.04);
+  }
   shot(type, pos, suppressed = false, id) {
     if (!this.ctx || !this.enabled) return;
     const c = this.ctx, t = c.currentTime;
     const sp = this.spatial(pos);
     if (sp.gain < 0.01) return;
-    if(this.library!=='original'&&this.playSample(bankKey(type,id),sp,suppressed))return;
+    if(this.library!=='original'&&this.playSample(bankKey(type,id),sp,suppressed)){
+      if(!pos&&!suppressed) this.localShotPunch(type);
+      return;
+    }
     const P = {
       rifle: { f: 1800, q: 0.8, dec: 0.16, thump: 90, tv: 0.9, vol: 0.7 },
       rifle_heavy: { f: 1300, q: 0.7, dec: 0.22, thump: 70, tv: 1.0, vol: 0.8 },
@@ -304,6 +324,7 @@ export class Audio {
       const og = c.createGain(); og.gain.setValueAtTime(P.tv * (1 - far * 0.5), t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
       os.connect(og); og.connect(o); os.start(t); os.stop(t + 0.2);
     }
+    if (!pos && !suppressed) this.localShotPunch(type, 0.4);
     if(type==='awp' && !suppressed){
       // Short high crack, hollow body and progressively darker reflections.
       for(const [delay,hz,decay,level] of [[0,3540,.041,.82],[.012,370,.27,.78],[.082,1560,.17,.25],[.172,840,.35,.18],[.31,485,.68,.13]]){
@@ -375,9 +396,10 @@ export class Audio {
     n.connect(bp); bp.connect(g); g.connect(o); n.start(t); n.stop(t + dur + 0.02);
   }
   hit(kill = false, head = false) {
-    this.click(head ? 5200 : 3800, 0.05, 0.5);
-    if (head) this.tone(1800, 0.08, 0.15, 'triangle');
-    if (kill) { this.tone(700, 0.12, 0.25, 'triangle'); setTimeout(() => this.tone(520, 0.14, 0.2, 'triangle'), 60); }
+    this.click(head ? 5200 : 3800, 0.055, 0.68);
+    this.tone(260, 0.05, 0.12, 'triangle');
+    if (head) this.tone(1850, 0.09, 0.2, 'triangle');
+    if (kill) { this.tone(700, 0.13, 0.3, 'triangle'); setTimeout(() => this.tone(520, 0.15, 0.24, 'triangle'), 55); }
   }
   hurt() { this.click(400, 0.12, 0.5); this.tone(120, 0.2, 0.3, 'sine', null, 0.6); }
   step(pos, surface = 'dirt', vol = 0.18) {

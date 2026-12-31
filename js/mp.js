@@ -134,7 +134,7 @@ export class MPMatch {
   addBot(team, name, style, diff, previousWeapon) {
     const game=this.game,loadout=this.botLoadout(previousWeapon);
     const sp=this.spawnPoint(team,WEAPONS[loadout.weaponId].type==='sniper');
-    const bot = new Bot(game, { team, name, style: 'enemy', ...loadout, ...this.botProfile(team,diff), pos: sp.pos, yaw: sp.yaw, role: 'mp', tag: team === game.player?.team && !this.ffa, tagColor: '#6cf', camo: 'none' });
+    const bot = new Bot(game, { team, name, style: style || 'enemy', ...loadout, ...this.botProfile(team,diff), pos: sp.pos, yaw: sp.yaw, role: 'mp', tag: team === game.player?.team && !this.ffa, tagColor: '#6cf', camo: 'none' });
     game.addBot(bot);
     return bot;
   }

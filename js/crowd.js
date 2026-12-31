@@ -12,6 +12,18 @@ function part(mesh,node,x,y,z,w,h,d,color){
   transform.makeScale(w,h,d).setPosition(x,y,z).premultiply(node.matrixWorld);
   mesh.setMatrixAt(mesh.count,transform);mesh.setColorAt(mesh.count++,tint.set(color));
 }
+// 远距离批次沿用各风格的真实配色，不能用固定队伍色把深色制服染成土黄。
+const PALETTE={
+  ally:{cloth:0x776c4f,armor:0x5e5440,helm:0x5a513d,face:0xae8c75},
+  enemy:{cloth:0x3f4143,armor:0x262626,helm:0x1e1e1e,face:0x26262a},
+  insurgent:{cloth:0x4e4b40,armor:0x4a4032,helm:0x8a7560,face:0x8a6248},
+  snowA:{cloth:0xb7bcc2,armor:0xc9ced3,helm:0xd5d9de,face:0xae8c75},
+  snowB:{cloth:0x3d3f38,armor:0x3a3a30,helm:0x2d2d26,face:0x26262a},
+  urbanB:{cloth:0x4a3232,armor:0x2a1a1a,helm:0x201515,face:0x26262a},
+  hvt:{cloth:0x3f4143,armor:0x3a2e22,helm:0x7a1e1e,face:0x8a6248},
+};
+const FALLBACK_A={cloth:0x597584,armor:0x354755,helm:0x354755,face:0xae8c75};
+const FALLBACK_B={cloth:0x5e5750,armor:0x3c3832,helm:0x3c3832,face:0xae8c75};
 export function updateCrowd(game){
   const {bots,world:w}=game;
   let mesh=w.crowd;
@@ -53,11 +65,12 @@ export function updateCrowd(game){
       sprite.visible=true;sprite.scale.copy(p.flash.scale);
       p.root.worldToLocal(p.muzzle.getWorldPosition(sprite.position));
     }
-    const c=b.team==='A'?0x597584:0x88705e,armor=b.team==='A'?0x354755:0x4d453f,boot=0x282c34;
+    const pal=PALETTE[b.style]||(b.team==='A'?FALLBACK_A:FALLBACK_B);
+    const c=pal.cloth,armor=pal.armor,boot=0x282c34;
     part(mesh,p.torso,0,.31,0,.415,.54,.26,c);
     part(mesh,p.torso,0,.32,0,.435,.33,.345,armor);
-    part(mesh,p.neck,0,.11,0,.215,.27,.22,0xae8c75);
-    part(mesh,p.neck,0,.21,0,.266,.14,.27,armor);
+    part(mesh,p.neck,0,.11,0,.215,.27,.22,pal.face);
+    part(mesh,p.neck,0,.21,0,.266,.14,.27,pal.helm);
     part(mesh,p.neck,0,.105,-.115,.205,.075,.04,boot);
     for(const a of p.arms){
       part(mesh,a.upper,0,0,0,.136,1,.135,c);

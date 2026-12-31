@@ -8,6 +8,9 @@ export const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
 export const randInt = (a, b) => Math.floor(rand(a, b + 1));
 export const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 export const DEG = Math.PI / 180;
+// 绝对视角俯仰上限（与镜头夹取一致）。后坐力按当前绝对角度计算上限，而不是固定叠加量。
+export const MAX_VIEW_PITCH = 1.54;
+export const recoilCeiling = (pitch = 0, extra = 0) => Math.max(0, MAX_VIEW_PITCH - (pitch || 0) - (extra || 0));
 
 export function angleDiff(a, b) {
   let d = b - a;

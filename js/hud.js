@@ -25,7 +25,7 @@ export class HUD {
     sight.style.cssText='position:absolute;left:0;top:0;transform:translate(-50%,-50%);pointer-events:none';
     $('crosshair').replaceChildren(sight);
     this.sight=sight.getContext('2d');
-    this.hitT = 0; this.flashT = 0; this.flashMax = 1; this.alertT = 0;
+    this.hitT = 0; this.hitPop = 0; this.hitKill = false; this.hitKick = 0; this.flashT = 0; this.flashMax = 1; this.alertT = 0;
     this.dmgDirs = [];
     this.dmgNums = []; this.dmgMerges = new Map();
     this.subQueue = []; this.subT = 0;
@@ -60,6 +60,9 @@ export class HUD {
     $('killfeed').innerHTML = ''; $('popups').innerHTML = ''; $('subtitles').innerHTML = ''; $('objective').innerHTML = '';
     $('markers').innerHTML = ''; $('dmgDirs').innerHTML = ''; this.dmgDirs = []; this.subQueue = []; this.subT = 0;
     $('fade').style.opacity = 0; $('flashOverlay').style.opacity = 0; this.flashT = 0;
+    const hm = $('hitmarker');
+    if (hm) { hm.classList.remove('kill', 'head'); hm.style.opacity = 0; hm.style.setProperty('--hit-scale', 1); }
+    this.hitT = 0; this.hitPop = 0; this.hitKill = false; this.hitKick = 0;
     $('announce').style.opacity = 0; $('announce').style.transform = 'translate(-50%, -10px)'; $('scorebar').innerHTML = ''; $('streaks').innerHTML = '';
     this.markerEls = {};
     this._c = {};
@@ -68,7 +71,9 @@ export class HUD {
   hitmarker(kill, head) {
     const h = $('hitmarker');
     h.classList.toggle('kill', !!kill);
-    h.style.opacity = 1; this.hitT = kill ? 0.35 : 0.18;
+    h.classList.toggle('head', !!head);
+    h.style.opacity = 1; this.hitT = kill ? 0.42 : 0.24;
+    this.hitPop = 1; this.hitKill = !!kill; this.hitKick = kill ? 1.7 : 1;
     h.style.setProperty('--hit-scale',kill?'1.3':'1');
     if (this._c) this._c.hit_op = 1;
   }
@@ -242,17 +247,18 @@ export class HUD {
     _cStyle(C,'ch_canvas',cv,'display',dot?'none':'block');
     if(!hidden&&!dot){
       const s=game.settings;
+      const hitSpread=(this.hitKick||0)*5;
       const spread=w&&!pl.mounted&&s.crosshairDynamic ? ws.currentSpread()*window.innerHeight/(2*game.camera.fov) : 0;
       // Round up the backing store in steps, not once per recoil frame. The
       // viewport clips huge settings without imposing a cap on saved values.
-      const radius=(s.crosshairGap??4)+(s.crosshairSize??9)+(s.crosshairThickness??2)+(s.crosshairOutlineThickness??1)+spread+4;
+      const radius=(s.crosshairGap??4)+(s.crosshairSize??9)+(s.crosshairThickness??2)+(s.crosshairOutlineThickness??1)+spread+hitSpread+4;
       const side=Math.max(128,64*Math.ceil(radius/32));
       const width=Math.min(side,2*Math.ceil(innerWidth/2)),height=Math.min(side,2*Math.ceil(innerHeight/2+Math.abs(yKick)));
       if(width!==cv.width||height!==cv.height){
         cv.width=width;cv.height=height;
         cv.style.setProperty('width',width+'px','important');cv.style.setProperty('height',height+'px','important');
       }else ctx.clearRect(0,0,width,height);
-      drawReticle(ctx,width/2,height/2,s,spread);
+      drawReticle(ctx,width/2,height/2,s,spread+hitSpread);
     }
     const pin=this._pin,gr=ws.grenade;
     _cClass(C, 'pin_hidden', pin, 'hidden', !(gr && pl.alive && ws.state==='cook'));
@@ -282,7 +288,10 @@ export class HUD {
       ? `translate3d(${ws.scopeSwayX.toFixed(2)}px,${ws.scopeSwayY.toFixed(2)}px,0) rotate(${ws.scopeRoll.toFixed(4)}rad)`
       : '';
     _cStyle(C, 'scope_tf', sc, 'transform', scopeTf);
-    _cStyle(C,'hit_follow',$('hitmarker'),'transform',`${scoped && ws.usesOpticLens ? scopeTf : ch.style.transform} scale(var(--hit-scale,1))`);
+    const hitPop=this.hitPop>0 ? (this.hitPop=Math.max(0,this.hitPop-dt*12)) : 0;
+    this.hitKick=this.hitKick>0 ? Math.max(0,this.hitKick-dt*9) : 0;
+    const hitScale=hitPop>0 ? ((this.hitKill?1.3:1)*(1+hitPop*hitPop*.42)).toFixed(3) : 'var(--hit-scale,1)';
+    _cStyle(C,'hit_follow',$('hitmarker'),'transform',`${scoped && ws.usesOpticLens ? scopeTf : ch.style.transform} scale(${hitScale})`);
     _cClass(C, 'awp_conf', $('hitmarker'), 'awpConfirmed', game.awpMark>game.time);
     // 命中
     if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) _cStyle(C, 'hit_op', $('hitmarker'), 'opacity', 0); }
