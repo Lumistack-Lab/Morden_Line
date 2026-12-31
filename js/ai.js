@@ -13,8 +13,8 @@ import { clamp, damp, rand, angleDiff, spreadDir, DEG, pick } from './util.js';
 
 // Delays and motor control only: no extra damage, vision or movement stats.
 const DIFF = [
-  [.66,.56,105,.23], [.52,.44,130,.20], [.34,.28,195,.15], [.25,.21,245,.12], [.19,.16,295,.10]
-].map(([react,aim,degrees,sample])=>({react,aim,turn:degrees*DEG,sample}));
+ [.66,.56,105,.23,1.5,2.2], [.52,.44,130,.20,1.25,3.2], [.34,.28,195,.15,1,5], [.25,.21,245,.12,.8,7], [.19,.16,295,.10,.65,9]
+].map(([react,aim,degrees,sample,recoil,settle])=>({react,aim,turn:degrees*DEG,sample,recoil,settle}));
 const helmet=gearOf('standard','helmet'),vest=gearOf('standard','vest');
 const jitter=(p,r)=>p.clone().add(new THREE.Vector3(rand(-r,r),0,rand(-r,r)));
 
@@ -432,7 +432,7 @@ export class Bot {
     }
     A.ride = '';
     this.dmgT+=dt;if(this.dmgT>4)this.hp=Math.min(this.maxHp,this.hp+40*dt);
-    this.heat=Math.max(0,this.heat-dt*.21);this.fireT-=dt;this.kick=damp(this.kick,0,5,dt);
+    this.heat=Math.max(0,this.heat-dt*.21);this.fireT-=dt;this.kick=damp(this.kick,0,this.diff.settle,dt);
     this.perceiveT -= dt;
     if (this.perceiveT <= 0) { this.perceiveT = this.diff.sample * rand(.88,1.12); this.perceive(); }
     this.stunT -= dt; this.flashT -= dt; this.revealT -= dt; this.grenadeCD -= dt; this.tacCD -= dt; this.reloadT -= dt;
@@ -786,8 +786,9 @@ export class Bot {
     this.heat=Math.min(1.3,this.heat+warmth(st));this.lastFire=game.time;
     const pitch=this.pitch+this.kick,cp=Math.cos(pitch);
     const dir=new THREE.Vector3(-Math.sin(this.yaw)*cp,Math.sin(pitch),-Math.cos(this.yaw)*cp);
-    this.kick+=st.recoilV*.55*DEG*.75*(this.crouchT>.5?.85:1);
-    this.yaw-=(Math.random()-.4)*st.recoilH*.5*DEG*.75*(this.crouchT>.5?.85:1);
+ const rc=this.diff.recoil*(this.crouchT>.5?.85:1);
+    this.kick+=st.recoilV*.55*DEG*.75*rc;
+    this.yaw-=(Math.random()-.4)*st.recoilH*.5*DEG*.75*rc;
     const pellets = st.pellets;
     // Same muzzle obstruction and range origin as the local weapon.
     const origin=muzzle;
