@@ -68,7 +68,7 @@ function material(w,source,tier,band=false){
   const simple=source.isMeshStandardMaterial&&!source.transparent&&!source.alphaTest;
   const liteTier=(tier==='flat'||tier==='diffuse')&&simple;
   const m=liteTier
-    ?new T.MeshPhongMaterial({map:source.map,color:source.color,emissive:source.emissive,emissiveMap:source.emissiveMap,emissiveIntensity:source.emissiveIntensity,side:source.side,specular:new T.Color(0x1a1e24),shininess:22})
+    ?new T.MeshLambertMaterial({map:source.map,color:source.color,emissive:source.emissive,emissiveMap:source.emissiveMap,emissiveIntensity:source.emissiveIntensity,side:source.side})
     :source.clone();
   const walls=source.userData.paintInside;
   m.userData.cityBand=band;

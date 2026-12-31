@@ -60,8 +60,7 @@ function flatBatch(w) {
   geometry.setDrawRange(0,k);
   // Real hemisphere/sun/nearby-light shading on one merged draw call, instead of
   // a baked MeshBasic colour that broke as soon as lights, shadows or flashes moved.
-  // Cheap Phong sheen + detail atlas approximates the PBR tier without extra maps.
-  const material=new T.MeshPhongMaterial({vertexColors:true,specular:new T.Color(0x191c22),shininess:24});w.ownedArt.push(material);
+  const material=new T.MeshLambertMaterial({vertexColors:true});w.ownedArt.push(material);
   const tex=detail?new T.CanvasTexture(atlas):null;
   if(tex){tex.flipY=false;tex.anisotropy=4;w.ownedArt.push(tex);
     geometry.setAttribute('uv',new T.BufferAttribute(uv,2));geometry.setAttribute('tile',new T.BufferAttribute(cell,2));

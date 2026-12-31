@@ -51,9 +51,9 @@ const shader={
     #if CONTACT_STEPS > 0
     float contact(vec3 p, vec3 n) {
       float facing=dot(n,sunView);
-      #if CONTACT_STEPS >= 12
+      #if CONTACT_STEPS >= 20
         const float reach=2.15;
-        const float limitZ=44.;
+        const float limitZ=52.;
       #else
         const float reach=1.;
         const float limitZ=32.;

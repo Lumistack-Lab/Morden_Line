@@ -1,9 +1,9 @@
 // Scene content and screen resolution are independent budgets.
 // id, 名称, 像素上限, 纹理, 阴影, 半径, 过滤, 场景灯, 泛光, 雪粒, AO, 反射步数, 阴影帧间隔, 角色近景, 动态灯, 百万像素预算, 太阳接触阴影步数, 碎片容量
 export const PRESETS=[
- ['lite','清晰',1,512,2048,32,8,2,.17,5000,6,10,8,18,2,2.0,12,40],
- ['medium','均衡',1,512,2048,34,8,4,.18,7000,8,16,4,22,2,2.6,14,64],
- ['high','高',1.15,512,2048,52,12,8,.2,11000,12,26,2,28,2,4.2,18,80],
+ ['lite','清晰',1,512,1024,24,4,2,.15,3500,4,0,8,14,1,2.0,4,24],
+ ['medium','均衡',1,512,1024,26,4,2,.14,4000,4,0,4,18,1,2.35,4,16],
+ ['high','高',1.15,512,2048,49,8,8,.16,11000,6,12,2,26,2,3.8,8,80],
  ['cinema','极致',1.6,1024,4096,68,16,16,.22,18000,16,52,1,55,3,8.5,22,192]
 ].map(([id,name,pixels,texture,shadow,span,aniso,lights,bloom,snow,ao,reflections,interval,detail,flashes,budget,contactSteps,chips])=>
   Object.freeze({skyWidth:({lite:3072,medium:4096,high:6144,cinema:8192})[id],surface:id==='lite'?'flat':id==='medium'?'diffuse':'pbr',id,name,pixels,texture,shadow,span,aniso,lights,bloom,snow,ao,reflections,interval,detail,flashes,budget,contactSteps,chips}));
