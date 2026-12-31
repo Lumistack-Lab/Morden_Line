@@ -44,7 +44,7 @@ export class WeaponSystem {
     this.game.vmScene.remove(this.pivot);
   }
   dropSlot(w){
-    resetRig(w);w.group.removeFromParent();
+    resetRig(w);w.group.removeFromParent();w.info.disposeView?.();
     if(w.laserDot){w.laserDot.removeFromParent();w.laserDot.geometry.dispose();w.laserDot.material.dispose();}
     if(w.lamp){w.lamp.target.removeFromParent();w.lamp.removeFromParent();w.lamp.dispose();}
     w.flash.material.dispose();
@@ -130,7 +130,9 @@ export class WeaponSystem {
   makeSlot(cfg) {
     const att=normalizeKit(cfg.id,cfg.att);
     const stats = computeStats(cfg.id, att);
-    const info = buildGun(cfg.id, att, cfg.camo || 'none', { noShadow: true });
+    const info = buildGun(cfg.id, att, cfg.camo || 'none', {
+      noShadow:true,view:true,machined:this.game.quality?.surface==='pbr',
+    });
     const sleeve = this.sleeve||mat(this.game.playerSleeve || 'fab_ally');
     const arms = buildArms(info, sleeve);
     const g = new THREE.Group();

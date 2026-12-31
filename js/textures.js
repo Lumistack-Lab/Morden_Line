@@ -28,7 +28,7 @@ function build(gen, opts = {}) {
       if (R) {
         R[j+1] = (out.rough + grit * .16) * 255;
         R[j+2] = out.metal * 255;
-        R[j+3] = 255;
+        R[j+3] = Math.round(clamp(H[i],0,1)*255); // A: relief in the same material space
       }
     }
   }
@@ -92,11 +92,16 @@ const GEN = {
     const d2 = dx*dx + dy*dy;
     const hole = d2<.00031 ? 1 : 0, lip = d2<.00068 && !hole ? 1 : 0;
     const seam = Math.min(u,v,1-u,1-v)<.005 ? 1 : 0;
-    const dirt = Math.max(0,water+streak*.23-.65);
-    const c = 139+(f-.5)*58+(aggregate-.5)*17-90*pit-78*dirt-48*hole+14*lip-35*seam;
+    // Rain tracks originate at the form ties; exposed aggregate follows the chip mask.
+    const runoff=Math.max(0,1-Math.abs(dx+(f-.5)*.024)*19)*Math.max(0,1-((v+.86)%1)*3.9)*streak;
+    const dirt = Math.max(0,water+streak*.23-.65)+runoff*.48;
+    const spall=clamp((.09-Math.min(u,v,1-u,1-v)+.12*(aggregate+f-1.5))*15,0,1);
+    const sand=clamp((aggregate-.5)*2.5,0,1)*spall;
+    const bloom=clamp((n2.get(x,y,24)+water-1.38)*5,0,1);
+    const c = 151+(f-.5)*58+(aggregate-.5)*17-90*pit-78*dirt-48*hole+14*lip-35*seam-39*spall+38*sand+14*bloom;
     setC(o,c,c*.989-dirt*8,c*.96-dirt*21);
-    o.h = .39+f*.19+aggregate*.08-.2*pit-.24*hole+.06*lip-.11*seam;
-    o.rough = .74+.19*aggregate-.3*dirt;
+    o.h = .39+f*.19+aggregate*.08-.2*pit-.24*hole+.06*lip-.11*seam-.125*spall+.085*sand;
+    o.rough = .72+.19*aggregate-.3*dirt+.1*spall;
   },
   plaster(x, y, o) {
     const f = n1.fbm(x, y, 8, 6);
@@ -112,9 +117,12 @@ const GEN = {
       r = mortar ? 150 : 150 + f * 50; g = mortar ? 140 : 95 + f * 30; b = mortar ? 125 : 70;
       o.h = mortar ? 0.1 : 0.35;
     }
+    const crust=clamp(1-Math.abs(chip-.612)*65,0,1);
+    const rind=crust*(.35+.65*n1.get(x,y,118));
     const dirt = Math.max(0, n3.get(x*5,y,9)+big-.99)*44;
-    setC(o, r + (f - 0.5) * 30 - dirt, g + (f - 0.5) * 30 - dirt, b + (f - 0.5) * 25 - dirt);
-    o.rough = 0.92;
+    const wash=(f-.5)*31-dirt+rind*19;
+    setC(o,r+wash,g+wash,b+wash*.94);
+    o.h+=rind*.051;o.rough=.78+.15*f+.13*rind;
   },
   brick(x, y, o) {
     const rows = 24, cols = 9;
@@ -136,12 +144,13 @@ const GEN = {
   sand(x, y, o) {
     const f = n1.fbm(x, y, 8, 6);
     const w = n2.fbm(x, y, 2, 3);
-    const rip = Math.sin((y * 30 + w * 6) * Math.PI * 2) * 0.5 + 0.5;
-    const grain = n3.get(x, y, 128);
-    const v = (f - 0.5) * 40 + (grain - 0.5) * 18;
-    setC(o, 196 + v, 164 + v * 0.9, 118 + v * 0.8);
-    o.h = rip * 0.35 + f * 0.4 + grain * 0.1;
-    o.rough = 0.95;
+    const phase=(y*28+x*4+w*6)*Math.PI*2;
+    const rip=(.5+.5*Math.sin(phase+.57*Math.sin(phase)))*clamp(1.5-w*1.65,0,1);
+    const grain=n3.get(x,y,128),gravel=clamp((grain+f*.27-1.02)*12,0,1);
+    const v=(f-.5)*44+(grain-.5)*21-61*gravel+7*rip;
+    setC(o,201+v,170+v*.92,126+v*.75);
+    o.h=.28+rip*.126+f*.26+grain*.046+gravel*.14;
+    o.rough=.88+.09*grain-.23*gravel;
   },
   snow(x, y, o) {
     const f = n1.fbm(x, y, 4, 6);
@@ -149,16 +158,19 @@ const GEN = {
     const v = 225 + (f - 0.5) * 40;
     setC(o, v - 8, v - 2, v + 6);
     if (d > 0.68) { const k = (d - 0.68) * 200; o.r -= k; o.g -= k; o.b -= k * 0.8; }
-    o.h = f * 0.8; o.rough = 0.7;
+    const crust=n3.get(x,y,128),ice=clamp((d-.58)*5,0,1);
+    o.h=.32+f*.38+.035*crust-ice*.08;
+    o.rough=.82-.33*ice-.12*crust;
   },
   asphalt(x, y, o) {
     const g = n3.get(x,y,128), f = n1.fbm(x,y,8,4);
     const fissure = Math.abs(n2.get(x+f*.084,y+g*.013,5)-.51);
     const crack = Math.max(0,1-fissure*130)*Math.max(0,f*3-1);
-    const c = 67+(g-.5)*37+(f-.5)*27-crack*33;
-    setC(o,c,c*1.01,c*1.045);
-    o.h = .27+g*.18+f*.16-crack*.17;
-    o.rough = .8+g*.18;
+    const chip=clamp((g-.7)*5,0,1),tar=clamp(1-fissure*22,0,1);
+    const c=66+(g-.5)*28+(f-.5)*29-crack*33+chip*29-tar*11;
+    setC(o,c+chip*4,c*1.01,c*1.045-chip*5);
+    o.h=.27+g*.13+f*.16-crack*.17+chip*.065;
+    o.rough=.8+g*.16-.2*tar-.18*chip;
   },
   asphaltWet(x, y, o) {
     GEN.asphalt(x,y,o);
@@ -176,6 +188,22 @@ const GEN = {
     o.h = .45+ridge*.17+f*.06+rust*.042-flake*.12;
     o.rough = .49+f*.22+rust*.28-flake*.27;
     o.metal = 1-rust*.91;
+  },
+  anodized(x,y,o){
+    // Machining grooves, bead blast, handling marks and broken scuffs share a height field.
+    const mill=n1.get(x,y*16,12),bead=n3.get(x,y,128),oil=n2.fbm(x,y,4,3);
+    const slide=Math.abs(n2.get(x+2*y,y*12,12)-.5);
+    const scuff=clamp(1-slide*48,0,1)*clamp((bead+oil-1.04)*4.5,0,1);
+    const spots=clamp((oil-.59)*5,0,1),v=214+24*mill+14*bead+52*scuff-14*spots;
+    setC(o,v,v+1,v+3);o.h=.51+.025*mill+.015*bead-scuff*.092;
+    o.rough=.75+mill*.22-.23*spots-.4*scuff;o.metal=.76+.19*bead+.26*scuff;
+  },
+  walnut(x,y,o){
+    const figure=n2.fbm(x,y,3,4),bend=n3.get(x,y*3,7),stain=n1.get(x,y*6,11);
+    const flute=Math.sin(6.283185*(y*46+figure*3.4+bend*.67));
+    const pores=Math.max(0,flute-.78)*stain*3;
+    const v=28*flute+31*(stain-.5)+52*(figure-.5)-29*pores;
+    setC(o,148+v,84+v*.71,43+v*.45);o.h=.5+flute*.026-pores*.064;o.rough=.68+.23*pores-.12*figure;
   },
   brushed(x, y, o) {
     const brush = n1.get(x,y*12,11), wear = n3.get(x,y,112);
@@ -202,10 +230,11 @@ const GEN = {
   },
   polymer(x, y, o) {
     const pebble = n1.get(x,y,100), dust = n3.fbm(x,y,6,3);
-    const c = 204+pebble*25+dust*24;
+    const dot=clamp((pebble-.42)*4.8,0,1),handled=clamp((dust-.53)*5,0,1);
+    const c=204+dot*18+dust*27-handled*9;
     setC(o,c,c,c-2);
-    o.h = .46+.08*pebble+.04*dust;
-    o.rough = .72+pebble*.19+dust*.05;
+    o.h=.45+.055*dot+.04*dust;
+    o.rough=.84+pebble*.12-handled*.22;
   },
   canvas(x, y, o, px, py, N) {
     const rate = Math.min(96, Math.floor(N/4));
@@ -259,10 +288,14 @@ const GEN = {
   sandbag(x, y, o, px, py, N) {
     const rate = Math.min(96, Math.floor(N/4));
     const wx = Math.sin(x * Math.PI * 2*rate), wy = Math.sin(y * Math.PI * 2*rate);
-    const f = n1.fbm(x, y, 8, 4);
-    const v = (wx * wy) * 0.5 + 0.5;
-    setC(o, 150 + f * 40 + v * 15, 130 + f * 35 + v * 12, 90 + f * 25 + v * 8);
-    o.h = .32 + v * .16 + f * .14; o.rough = .86 + v*.12;
+    const f=n1.fbm(x,y,8,4),v=.5+.5*wx*wy;
+    const seam=Math.abs(Math.abs(y-.5)-.25),hem=Math.min(x,1-x);
+    const welt=clamp(1-seam*65,0,1),stitch=clamp(1-Math.abs(seam-.012)*380,0,1)*clamp(1.2+Math.sin(x*289),0,1);
+    const tension=Math.cos(100*y+f*9)*clamp(1-hem*5.3,0,1);
+    const dirt=clamp(.48-f+.38*Math.cos(4*Math.PI*y),0,1);
+    const variation=33*f+12*v+18*tension-33*welt+38*stitch-59*dirt;
+    setC(o,151+variation,137+variation*.94,102+variation*.83);
+    o.h=.32+v*.061+f*.14+.24*welt+.24*stitch+.053*tension;o.rough=.82+v*.12;
   },
   fabric(x, y, o, px, py, N, cfg) {
     const c = cfg.colors;

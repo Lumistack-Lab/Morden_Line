@@ -11,13 +11,14 @@ test('FPS display uses wall time even when the simulation step is capped',()=>{
  assert.equal(fps,10);
 });
 
-test('paste web links as host:port, preserve explicit WSS',()=>{
+test('preserve HTTPS as WSS, plain TCP stays WS even on port 443',()=>{
  globalThis.location=new URL('http://localhost:8080');
  try {
   const n=Object.create(Net.prototype);
-  for(const value of ['https://example.org:443/','HTTPS://example.org:443/ws','example.org:443']){
-   n.address=n.normalizeAddress(value);assert.equal(n.socketURL(),'ws://example.org:443/ws');
+  for(const value of ['https://example.org:443/','HTTPS://example.org:443/ws']){
+   n.address=n.normalizeAddress(value);assert.equal(n.socketURL(),'wss://example.org/ws');
   }
+  n.address=n.normalizeAddress('example.org:443');assert.equal(n.socketURL(),'ws://example.org:443/ws');
   assert.equal(n.normalizeAddress('wss://example.org:9443'),'wss://example.org:9443');
   assert.throws(()=>n.normalizeAddress('https://abc@example.org/'));
  } finally {delete globalThis.location;}

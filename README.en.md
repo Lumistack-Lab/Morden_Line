@@ -1,6 +1,11 @@
-# Morden Line · Modern Frontline 2.4.5
+# Morden Line · Modern Frontline 2.5.0
 
-**2.4.5** · Optics, smoke, lighting and training range updates.
+**2.5.0 · Desktop, rooms and optics**
+
+- A standalone Windows window and a browser fallback share the same game, renderer and local file saves.
+- Update and restart the server on every machine. Discover other instances, join a live room or paste an invitation. The creator stays in charge; leaving disbands the room.
+- High-power optics keep a sharp, current-frame peripheral view and render only the magnified crop. The idle eyepiece samples the current sight line. Press **B** to switch the stock AWP between 3.2× and 8× without firing; the wheel also works while aiming.
+- New sky and sun occlusion, environment reflections, relief materials, bevels, knurling, recessed windows, range shelter and stitched sandbags. High and Extreme add finer surface and lighting detail.
 
 **2.4.2** · Revised optics, directional cues, spatial sound and operators. Non-explosive kills beyond 30 m earn distance bonuses.
 
@@ -80,7 +85,7 @@ The repository is named **Morden Line**; the game is titled 现代战线 (Modern
 - **Gunsmith**: 9 weapon classes, 108 weapons, 200 attachments (subject to slot and compatibility rules), 7 camos and 5 knife styles × 6 finishes, with trial fitting, weight and slot rules.
 - **Tactical systems**: helmets and body armor, 15 perks, 8 killstreaks, lethal and tactical equipment, two-layer deployment, night vision, thermal optics and custom keybinds.
 - **Maps and destruction**: five multiplayer maps — Dune Town, Frost Refinery, Neon City, Freight Yard and Border Airport; vehicles, oil drums and fuel tanks take progressive damage and chain-detonate.
-- **LAN multiplayer**: a zero-dependency Node.js room server for up to 16 humans, with chat, voice, host migration and hot-update notices.
+- **Multiplayer**: a zero-dependency Node.js room server for up to 16 humans, with chat, voice, invitations and version notices. Only the creator configures and starts matches.
 - **Graphics presets**: Clear (integrated GPUs, batching with real lighting, low-sample AO and contact shadows, low-res bloom, dynamic shadows and skyline), Balanced (diffuse textures, dynamic shadows and light AO), High (PBR, contact shadows and shafts), Extreme (up to 8192-wide panorama, microdetail and screen-space wet street reflections, not hardware RT). Keep render scale at 100% first. Restart for texture generation size.
 
 ## Quick Start
@@ -101,13 +106,14 @@ npm start
 
 The UI language follows the browser language on first launch; change it in **Settings → Language**.
 
-### LAN Multiplayer
+### Multiplayer and invitations
 
-1. The host runs `node server.mjs` in the repository root. The terminal prints local and LAN addresses.
-2. Other players on the same LAN open `http://<host-ip>:<port>`, or enter the address in the game.
-3. Go to "LAN / Cross-LAN Multiplayer", create a room on one machine, let the others join and wait for the host to start.
+1. Launch the same version locally on each PC. Open Multiplayer and create a room. Configure teams, map and AI inside the room. The host simulates AI. If the host leaves or a disconnection is detected, everyone returns to the lobby.
+2. Nearby lists local instances on other ports and LAN rooms. If IPv4 multicast (UDP 47828) is unavailable or blocked, paste a LAN invitation such as `192.168.1.8:8081#abcdef`. Use the port displayed by the **host**, not your own.
+3. There is no automatic NAT traversal. Forward the actual game port through a trusted TCP tunnel or a TLS reverse proxy that supports `/ws` upgrades and has a trusted certificate. Enter the public endpoint and copy the invitation. Guests paste `host:public-port#room-id` or `wss://host:port#room-id` and press Enter. Omit the ID to browse. Do not share `localhost`.
+4. Use Copy details for the failure code and stage. The first connection needs a host, not just a port. Valid ports are 1–65535. Plain TCP and automatic HTTPS endpoints differ. WS 1006 alone does not identify DNS, TLS, firewall or proxy failures. Redact private addresses before sharing diagnostics.
 
-Up to 16 human players. Multiplayer AI is simulated only by the host in Free-for-All mode. The microphone works on `localhost` or HTTPS pages; plain HTTP LAN pages will not request permission. For internet play, expose the game port yourself through a TCP tunnel or reverse proxy, preferably with HTTPS and `wss://`.
+Microphone access requires a loopback or HTTPS page; ordinary HTTP LAN pages do not request it.
 
 ## Default Controls
 
@@ -163,12 +169,12 @@ The Git source repo does not commit Node.js binaries, `runtime/` or `node_module
 
 ## Windows Builds and Packaging
 
-**Installer**: install the MSI and launch Modern Frontline from the Start menu. **Portable**: extract the ZIP and double-click `launch.cmd`. Both bundle the runtime, so no online Node.js install or `npm install` is needed. The game opens in the browser; keep the command window running. When upgrading, use the same browser, host name and port, and stop the old server before starting the new one to avoid switching to empty site storage.
+**Installer**: install the MSI and launch Modern Frontline from the Start menu. **Portable**: extract the entire ZIP and run `ModernFrontline.exe`. Both include Node.js. The desktop window requires Windows x64, .NET Framework 4.7.2+, Microsoft Edge WebView2 Evergreen and WebGL 2. Closing the window requests a save and stops its own server. If WebView2 is unavailable, run `launch.cmd` and leave the console open for browser play. Close older versions before upgrading to avoid concurrent writes to the same save.
 
-Source and Pages builds do not include the runtime. To build an offline package, place the `node.exe` and `LICENSE` of the same official Windows x64 release in `runtime/node/`, then run this from the project root with Python 3.11+, the WiX 5 CLI and a compatible .NET runtime:
+Source and Pages builds do not include the runtime. Place `node.exe` and `LICENSE` from one official Windows x64 distribution in `runtime/node/` and supply audio matching `packaging/audio-sha256.json`. Use Python 3.11+, the .NET Framework x64 compiler, WiX 4.0.6 CLI, a compatible .NET runtime and the official Microsoft.Web.WebView2 1.0.3650.58 NuGet package:
 
 ```bash
-python packaging/windows.py --wix "<wix.dll path>" --scratch "<temp dir>" --out "<empty output dir>"
+python packaging/windows.py --wix "<wix.dll path>" --webview2 "<WebView2 SDK.nupkg>" --scratch "<temp dir>" --out "<empty output dir>"
 ```
 
 The script verifies that the MSI's embedded CAB and the portable files match the source file by file before writing output, and it never overwrites an existing version. Offline packages belong in GitHub Release assets, not in source commits. When the runtime is missing, `launch.cmd` downloads the official Node.js LTS Windows x64 build and verifies its SHA-256; the download is kept locally in `runtime/node/`.
@@ -179,7 +185,7 @@ The script verifies that the MSI's embedded CAB and the portable files match the
 - Rendering, pointer lock, sound, LAN multi-client sync and 16-player stress should still be manually checked on the target browser and GPU.
 - Multiplayer targets a trusted LAN: clients are authoritative for their own position and health, the server does not validate gameplay, and there are no accounts, anti-cheat, room passwords, TLS or persistent stats. Do not expose bare `server.mjs` as a public competitive service.
 - Voice forwards raw 16 kHz PCM frames over WebSocket; the link is encrypted only when using `wss://`.
-- Settings, loadouts and records are stored in the browser's local storage for the current site origin; clearing site data or changing the domain loses them.
+- The local Windows service saves to `%LOCALAPPDATA%\Modern-Frontline\Saves`. Web-only and fallback storage is per browser profile and origin; changing the domain or clearing site data can make it unavailable.
 - Lighting uses a WebGL depth buffer and screen-space sampling, not hardware ray tracing.
 
 ## License and Credits

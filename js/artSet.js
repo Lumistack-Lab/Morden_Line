@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './util.js';
 import { qualityOf } from './quality.js';
+import {reveal} from './facades.js';
 
 // Shared per-world print sheet. Four stock stencils, two transport marks, two
 // hazard labels and eight backlit storefronts. Leave a gutter for lower mips.
@@ -74,6 +75,7 @@ export function trimOpenings(world,ops,horiz,x,z,len,height,t,y,material) {
     const top=hasHead?o.y1-lip:Math.min(height,o.y1)+lip;
     const inset=(.06-lip)/2;
     const edges=[o.a-inset,o.b+inset];
+    reveal(world,horiz,x,z,t,y,o.a,o.b,bottom,top,hasSill,hasHead,light);
     for(const edge of edges) bar(edge,bottom,.06+lip,top-bottom,t+.055,frame);
     if (hasHead) bar(mid,top,span+.19,.093+lip,t+.12,frame);
     if (hasSill) bar(mid,o.y0-.094,span+.23,.094+lip,t+.17,light ? 'plasterWhite' : 'concreteDark');

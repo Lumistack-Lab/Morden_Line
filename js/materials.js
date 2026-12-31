@@ -1,6 +1,7 @@
 // 材质库
 import * as THREE from 'three';
 import { genTexture, genCamo } from './textures.js';
+import {interiorGlass} from './facades.js';
 
 const TEX = {};
 const MATS = {};
@@ -10,7 +11,7 @@ const TEX_KINDS = ['concrete', 'plaster', 'brick', 'sand', 'snow', 'asphalt', 'm
 
 export async function initTextures(progress) {
   let i = 0;
-  const kinds = [...TEX_KINDS, 'fab_ally', 'fab_enemy', 'fab_snowA', 'fab_snowB', 'fab_urbanB'];
+  const kinds = [...TEX_KINDS, 'anodized', 'walnut', 'fab_ally', 'fab_enemy', 'fab_snowA', 'fab_snowB', 'fab_urbanB'];
   for (const k of kinds) {
     if (k === 'fab_ally') TEX[k] = genTexture('fabric', { size: 256, normal: 1, cfg: { colors: [[150, 130, 95], [110, 100, 70], [85, 90, 60], [175, 155, 115]] } });
     else if (k === 'fab_enemy') TEX[k] = genTexture('fabric', { size: 256, normal: 1, cfg: { colors: [[48, 50, 52], [32, 33, 35], [70, 68, 62], [58, 60, 64]] } });
@@ -20,6 +21,8 @@ export async function initTextures(progress) {
     else if (k === 'asphalt') {
       TEX.asphalt = genTexture('asphalt', {normal:2.2});
       TEX.asphaltWet = genTexture('asphaltWet', {normal:2.2});
+    } else if (k==='anodized'||k==='walnut') {
+      TEX[k]=genTexture(k,{size:512,detail:.46,normal:1.5});
     } else if (['brushed','polymer','canvas','foliage','bark','canopy','plainWeave','enamel'].includes(k)) {
       TEX[k] = genTexture(k, {size:256, normal:1.9});
     } else TEX[k] = genTexture(k, {normal:k === 'metal' ? 2.8 : 2.15});
@@ -158,12 +161,12 @@ function buildMaterials() {
   MATS.boot = grip(0x473627);
   for (const k of ['fab_ally','fab_enemy','fab_snowA','fab_snowB','fab_urbanB']) MATS[k] = std(k,1,{normalScale:.53});
   // 武器近景保留细拉丝、握把颗粒及细划痕；不复用集装箱的压型板。
-  MATS.gunMetal = alloy(0x353a41,.53,.79);
-  MATS.gunPoly = grip(0x31343a,.84);
+  MATS.gunMetal = std('anodized',.16,{color:0x444b52,roughness:.54,metalness:.84,normalScale:.39});
+  MATS.gunPoly = grip(0x353733,.94);
   MATS.gunTan = grip(0xb59d75,.84);
   MATS.gunGreen = grip(0x57603f,.84);
-  MATS.gunWood = std('wood',1,{color:0xda9060,roughness:.62,normalScale:.32});
-  MATS.gunSteel = alloy(0xb2bdc6,.36,.95);
+  MATS.gunWood = std('walnut',.28,{roughness:.72,normalScale:.38});
+  MATS.gunSteel = alloy(0xa2adb4,.43,.94);
   // 镜片镀膜：只留一层很淡的反光，避免镜片把背后的画面压暗
   MATS.lens = new THREE.MeshBasicMaterial({ color: 0x8fb8c8, transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide });
   MATS.lensDark = new THREE.MeshStandardMaterial({ color: 0x0a1418, roughness: 0.05, metalness: 1 });
@@ -251,20 +254,69 @@ function wetStreet(shader){
     normal=normalize(mix(normal,roadNormal,.95*water));
   `);
 }
+// Short parallax search on the nearest opaque building surfaces only. The height
+// channel lives in ORM alpha. Shift every map together, including the contact mask.
+function relief(shader){
+  macroVariation(shader);
+  const chunks=['map_fragment','roughnessmap_fragment','metalnessmap_fragment','normal_fragment_maps','aomap_fragment'];
+  for(const name of chunks){
+    const source=THREE.ShaderChunk[name].replace(/\bv(?:Map|NormalMap|RoughnessMap|MetalnessMap|AoMap)Uv\b/g,'surfaceUV');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <'+name+'>',name==='map_fragment'?`
+      vec2 surfaceUV=vMapUv;
+      vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
+      vec3 N=normalize(vNormal),V=normalize(vViewPosition);
+      vec3 s=-dFdx(vViewPosition),t=-dFdy(vViewPosition);
+      float uvSign=sign(dx.x*dy.y-dx.y*dy.x);
+      vec3 tangent=normalize(s*dy.y-t*dx.y)*uvSign,bitangent=normalize(t*dx.x-s*dy.x)*uvSign;
+      float front=dot(N,V);
+      float weight=(1.-smoothstep(4.,17.,length(vViewPosition)))*smoothstep(.13,.42,front);
+      if(weight>.001){
+        vec2 stepUV=.0065*weight*vec2(dot(tangent,V),dot(bitangent,V))/max(.36,front);
+        float level=.78;
+        for(int j=0;j<5;j++){
+          vec2 hit=vMapUv+stepUV*(level-.5);
+          float reliefH=textureGrad(roughnessMap,hit,dx,dy).a;
+          level-=clamp(level-reliefH,0.,.138);
+        }
+        surfaceUV+=stepUV*(level-.5);
+      }
+      ${source}`:source);
+  }
+}
+// Scuffed oxide and turned metal. Compute curvature from the smooth bevel normals,
+// not from texture noise. Fade wear as parts approach subpixel size.
+function wornEdge(shader){
+  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+    vec3 dn=abs(dFdx(normal))+abs(dFdy(normal));
+    float curvature=length(dn)/max(.0001,length(dFdx(vViewPosition))+length(dFdy(vViewPosition)));
+    vec2 wearUV=mat2(1.8,.31,-.31,1.8)*vMapUv;
+    float wear=smoothstep(115.,560.,curvature)*smoothstep(.62,.88,texture2D(roughnessMap,wearUV).g);
+    wear*=1.-smoothstep(.65,2.,length(vViewPosition));
+    diffuseColor.rgb+=vec3(.13,.131,.136)*wear;
+    roughnessFactor=clamp(roughnessFactor-.13*wear,.185,1.);
+    metalnessFactor=mix(metalnessFactor,.94,wear*.84);
+    #include <normal_fragment_maps>`);
+}
 function fineTerrain(shader){macroVariation(shader);fineSurface(shader);}
 const plain=THREE.Material.prototype.onBeforeCompile;
 export function tuneMaterials(q,limit) {
   const cinema=q.id==='cinema';
   const vary=cinema?fineTerrain:q.id==='high'?macroVariation:plain;
+  for(const m of [MATS.windowLit,MATS.windowDark]){
+    const fn=q.surface==='pbr'?interiorGlass:plain;
+    if(m.onBeforeCompile!==fn){m.onBeforeCompile=fn;m.needsUpdate=true;}
+  }
   for(const [key,m] of Object.entries(MATS)){
     if(!m.normalMap||!m.roughnessMap||!m.map||/^(sand|snow|dirt|grass|rock|rockSnow|asphalt|asphaltWet|brick|brickDark|concrete|concreteDark|plaster|plasterWhite|plasterBlue|plasterRed)$/.test(key))continue;
-    const fn=cinema&&!key.startsWith('container')?fineSurface:plain;
+    const fn=q.surface==='pbr'&&['gunMetal','gunSteel','darkMetal'].includes(key)?wornEdge:
+      cinema&&!key.startsWith('container')?fineSurface:plain;
     if(m.onBeforeCompile!==fn){m.onBeforeCompile=fn;m.needsUpdate=true;}
   }
   for(const key of ['sand','snow','dirt','grass','rock','rockSnow','asphalt','asphaltWet',
     'brick','brickDark','concrete','concreteDark','plaster','plasterWhite','plasterBlue','plasterRed']) {
     const m=MATS[key];
-    const surface=key==='asphaltWet'&&q.surface==='pbr'?wetStreet:vary;
+    const surface=key==='asphaltWet'&&q.surface==='pbr'?wetStreet:
+      cinema&&/^(brick|concrete|plaster)/.test(key)?relief:vary;
     if(m.onBeforeCompile!==surface) { m.onBeforeCompile=surface; m.needsUpdate=true; }
   }
   const aniso=Math.max(1,Math.min(q.aniso,limit));

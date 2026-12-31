@@ -81,22 +81,8 @@ export class NetMatch extends MPMatch {
   takeBotControl() {
     for (const b of this.botCfg) {
       if (this.aiBots.some(a=>a.c===b.c)) continue;
-      const old=this.players.get(b.c);
-      if (old) {
-        this.game.entities=this.game.entities.filter(e=>e!==old);
-        this.game.bots=this.game.bots.filter(e=>e!==old);
-        this.players.delete(b.c);old.dispose();
-      }
-      const bot=this.addBot(b.t,b.n,b.s,b.d,old?.weaponId);
+      const bot=this.addBot(b.t,b.n,b.s,b.d);
       bot.netCid=b.c;
-      if (old?.hasState) {
-        bot.pos.copy(old.tPos);bot.model.root.position.copy(bot.pos);bot.yaw=old.tYaw;
-        bot.kills=old.kills;bot.deaths=old.deaths;bot.score=old.score;bot.hp=old.hp;
-        if (!old.alive) {
-          bot.alive=false;bot.anim.dead=true;bot.deadTime=this.game.time;
-          this.respawns.push({e:bot,t:4});
-        }
-      }
       this.aiBots.push({c:b.c,bot});
     }
     this.sendBotState();
@@ -123,17 +109,7 @@ export class NetMatch extends MPMatch {
   }
   on_lobby(m) {
     const game = this.game;
-    // The relay elects a new host; update both simulation and damage routing.
-    const next=m.players.find(p=>p.h)?.c;
-    if (next!=null && next!==this.hostCid) {
-      this.supportRequest=null;
-      this.hostCid=next;this.isHost=next===this.myCid;
-      if (this.isHost && !this.over) this.takeBotControl();
-      else for (const b of this.botCfg) {
-        const mirror=this.players.get(b.c);
-        if (mirror) mirror.hitTo=next;
-      }
-    }
+    // Ownership never moves. A departing owner closes the room for all players.
     const seen = this._seen || new Set();
     for (const p of m.players) {
       if (p.c !== this.myCid && !seen.has(p.c)) game.hud.popup(`${p.n} 加入了房间`, '#9cf');
@@ -386,6 +362,7 @@ export class NetMatch extends MPMatch {
   }
   on_sentry(m) { this.spawnSentryVis(V3(m.p), m.y, m.s); }
   on_end(m) {
+    if(m.s!==this.hostCid)return;
     // m.w: 'draw' | { t: 'A'|'B' } | { k: cid }   —— t 为绝对战队字母（与 pl.team 直接比较）
     if (this.over) return;
     let winner;
@@ -405,8 +382,6 @@ export class NetMatch extends MPMatch {
       if (g.net.isHost && g.net.room) {
         const cfg = buildNetCfg(g.net.room, { ...this.cfg, ai: this.cfg.bots?.length || 0 });
         g.net.start(cfg);
-        g.startGame('net', cfg);
-        g.net.setPlaying(true);
       }
     };
     this.noAgain = !this.game.net.isHost;
@@ -689,9 +664,10 @@ export class NetMatch extends MPMatch {
   }
 
   end(winner) {
+    // Only the owner's clock / score closes the round. A guest's locally predicted
+    // end must not leave everyone looking at results while the room is still busy.
+    if (!this.isHost || this.over) return;
     this.comms?.dispose();
-    if (this.over) return;
-    // 广播一次终局信号（其余端几乎同时判出，重复广播被 over 守卫吞掉）
     // A/B 都是「相对本机」的记分键，转成绝对战队字母后再广播，避免各端胜负解读相反
     let bw;
     if (winner === 'draw') bw = 'draw';

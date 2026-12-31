@@ -17,33 +17,38 @@ function albedo(m) {
 function flatBatch(w) {
   let count=0;
   for(const {mesh} of w.surfaces) count+=mesh.geometry.attributes.position.count;
-  const pos=new Float32Array(count*3),norm=new Float32Array(count*3),rgb=new Uint8Array(count*3);
+  const pos=new Float32Array(count*3),norm=new Int8Array(count*3),rgb=new Uint8Array(count*3);
   // Same draw call, one mipmapped, low-contrast detail atlas. Keep UV repeats inside a padded tile.
   const detail=typeof document!=='undefined'&&w.surfaces.some(e=>e.original.map?.image?.getContext);
-  const uv=detail?new Float32Array(count*2):null,cell=detail?new Float32Array(count*2):null;
-  const slots=new Map(),atlas=detail?document.createElement('canvas'):null;
-  if(atlas)atlas.width=atlas.height=2048;
+  const uv=detail?new Float32Array(count*2):null,cell=detail?new Uint8Array(count*2):null;
+  // One channel is sampled, so store one channel. Reuse one small readback canvas
+  // and wrap the gutter in both axes to avoid grey corners in distant mips.
+  const slots=new Map(),atlas=detail?new Uint8Array(2048*2048).fill(128):null;
+  const tileCanvas=detail?document.createElement('canvas'):null;
+  if(tileCanvas)tileCanvas.width=tileCanvas.height=240;
+  const ctx=tileCanvas?.getContext('2d',{willReadFrequently:true});
   function tile(tex){
     if(!tex?.image?.getContext)return 0;
     if(slots.has(tex))return slots.get(tex);
     if(slots.size>=63)return 0;
-    const id=slots.size+1,ctx=atlas.getContext('2d'),x=id%8*256,y=(id>>3)*256;
-    slots.set(tex,id);ctx.drawImage(tex.image,x+8,y+8,240,240);
-    const a=ctx.getImageData(x+8,y+8,240,240),p=a.data;let avg=0;
-    for(let i=0;i<p.length;i+=4)avg+=(p[i]+2*p[i+1]+p[i+2])*.25/57600;
-    for(let i=0;i<p.length;i+=4)p[i]=p[i+1]=p[i+2]=128+Math.max(-76,Math.min(76,((p[i]+2*p[i+1]+p[i+2])*.25-avg)*1.6));
-    ctx.putImageData(a,x+8,y+8);
-    for(const d of [-240,240]){ctx.save();ctx.beginPath();ctx.rect(x,y,256,256);ctx.clip();ctx.putImageData(a,x+8+d,y+8,d<0?232:0,0,8,240);ctx.putImageData(a,x+8,y+8+d,0,d<0?232:0,240,8);ctx.restore();}
+    const id=slots.size+1,x=id%8*256,y=(id>>3)*256;
+    slots.set(tex,id);ctx.drawImage(tex.image,0,0,240,240);
+    const p=ctx.getImageData(0,0,240,240).data;let avg=0;
+    for(let i=0;i<p.length;i+=4)avg+=p[i]+2*p[i+1]+p[i+2];
+    avg/=57600;
+    for(let v=0;v<256;v++)for(let u=0;u<256;u++){
+      const i=((v+232)%240*240+(u+232)%240)*4;
+      atlas[(y+v)*2048+x+u]=128+Math.max(-76,Math.min(76,(p[i]+2*p[i+1]+p[i+2]-avg)*.4));
+    }
     return id;
   }
-  if(atlas){const ctx=atlas.getContext('2d');ctx.fillStyle='#808080';ctx.fillRect(0,0,2048,2048);}
   let k=0;
   for(const {mesh,original} of w.surfaces) {
     const {position,normal}=mesh.geometry.attributes,base=albedo(original);
     const tileId=detail?tile(original.map):0,coords=mesh.geometry.attributes.uv;
     for(let i=0;i<position.count;i++) {
       pos[3*k]=position.getX(i);pos[3*k+1]=position.getY(i);pos[3*k+2]=position.getZ(i);
-      norm[3*k]=normal.getX(i);norm[3*k+1]=normal.getY(i);norm[3*k+2]=normal.getZ(i);
+      norm[3*k]=Math.round(normal.getX(i)*127);norm[3*k+1]=Math.round(normal.getY(i)*127);norm[3*k+2]=Math.round(normal.getZ(i)*127);
       if(detail&&coords){uv[2*k]=coords.getX(i);uv[2*k+1]=coords.getY(i);cell[2*k]=tileId%8;cell[2*k+1]=tileId>>3;}
       const px=pos[3*k],py=pos[3*k+1],pz=pos[3*k+2];
       const patina=1+.07*Math.sin(px*.19+Math.sin(pz*.11)*2.1)*Math.sin(pz*.15+py*.09);
@@ -55,14 +60,16 @@ function flatBatch(w) {
   }
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.BufferAttribute(pos,3));
-  geometry.setAttribute('normal',new T.BufferAttribute(norm,3));
+  geometry.setAttribute('normal',new T.BufferAttribute(norm,3,true));
   geometry.setAttribute('color',new T.BufferAttribute(rgb,3,true));
   geometry.setDrawRange(0,k);
   // Real hemisphere/sun/nearby-light shading on one merged draw call, instead of
   // a baked MeshBasic colour that broke as soon as lights, shadows or flashes moved.
   const material=new T.MeshLambertMaterial({vertexColors:true});w.ownedArt.push(material);
-  const tex=detail?new T.CanvasTexture(atlas):null;
-  if(tex){tex.flipY=false;tex.anisotropy=4;w.ownedArt.push(tex);
+  const tex=detail?new T.DataTexture(atlas,2048,2048,T.RedFormat):null;
+  if(tex){
+    tex.generateMipmaps=true;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;
+    tex.needsUpdate=true;tex.anisotropy=4;w.ownedArt.push(tex);
     geometry.setAttribute('uv',new T.BufferAttribute(uv,2));geometry.setAttribute('tile',new T.BufferAttribute(cell,2));
   }
   material.onBeforeCompile=s=>{
@@ -75,7 +82,7 @@ function flatBatch(w) {
         #include <color_fragment>
         vec2 st=vLite.xy;
         vec2 addr=(vLite.zw*256.+8.+fract(st)*240.)/2048.;
-        float tone=texture2D(grain,addr).r;
+        float tone=textureGrad(grain,addr,dFdx(st)*(240./2048.),dFdy(st)*(240./2048.)).r;
         diffuseColor.rgb*=1.+(tone-.502)*1.02;`);
     }
     // Restore the old baked ambient floor so shadowed undersides and tree

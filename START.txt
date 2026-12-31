@@ -1,13 +1,12 @@
-现代战线 / MODERN FRONTLINE 2.4.5 — Windows x64
+现代战线 / MODERN FRONTLINE 2.5.0 — Windows x64
 
-霓虹都市：F 上行，Shift + F 下行，乘梯中按 F 停在显示层。黄色滑索中继按 F 上索，Shift + F 反向，途中空格配合方向键脱索。离地超过 4.5 米按空格开伞，再按收伞；面向可翻越的窗口时优先翻窗。联机请使用相同版本。
-Neon City: F goes up, Shift + F down; F stops on the displayed floor. F boards a yellow relay, Shift + F reverses, Space + WASD releases. Above 4.5 m tap Space to open or stow the glider. At an open window, vaulting takes priority. Use the same build on all peers.
+1. 启动：安装 MSI 后从开始菜单打开 Modern Frontline，或将便携 ZIP 全部解压，双击 ModernFrontline.exe。不要只取出 EXE。无需安装 Node.js。升级前先关闭旧版。
+2. 独立窗口使用 WebView2 Evergreen、.NET Framework 4.7.2+ 和 WebGL 2。若无法打开，可双击 launch.cmd 用新版 Edge / Chrome 游玩。浏览器版游玩期间保留命令窗口，退出后 Ctrl+C 停服。不要双击 index.html。
+3. 本机文件存档：%LOCALAPPDATA%\Modern-Frontline\Saves。不要并行打开多个版本写入同一存档。退出若提示未确认保存，先取消退出并检查磁盘空间和权限。
+4. 联机：全员使用同一新版，各自启动。房主在大厅点「一键建房」，队友从「附近」加入，或粘贴邀请回车。房主退房、掉线被检测到后，全员离房。仅在可信网络上使用。
+5. 跨网：房主自行映射大厅显示的实际游戏端口，填公网入口再复制邀请。普通 TCP 用 域名:公网端口#房间号；加密代理用 wss://域名:端口#房间号，需要可信证书和 /ws 转发。不能只发 localhost 或单个端口。失败点「复制详情」，分享前留意隐私。
+6. 原装 AWP 腰持时按 B 切换 3.2× / 8×，瞄准时也可用滚轮。低配先选清晰档，开启硬件加速，减少 AI；精细材质和光照选高或极致。
 
-1. 便携包：右键 ZIP → 全部解压，打开解压目录，双击 launch.cmd。不要单独拖出启动器，也不要双击 index.html。
-   MSI：安装后从开始菜单打开 Modern Frontline。两者任选其一。Windows x64 包内置 Node.js，不用安装开发工具。
-2. 保留启动窗口。若未自动打开页面，将窗口中 http://localhost:端口 复制到新版 Edge / Chrome。结束时关闭页面，再按 Ctrl+C 停服。
-3. 使用支持 WebGL 2 的显卡和浏览器，开启硬件加速。卡顿时优先选清晰档，渲染比例 100%、减少 AI。若受单位设备策略限制，请联系管理员，不要关闭安全软件。
-4. 联机：房主先建房，其他人进入联机页选择同一台服务器，或填房主窗口的局域网 IPv4:端口。不要填自己的 localhost。仅在可信网络使用；仅按需允许专用网络防火墙提示。跨网需另配转发。语音推荐各自启动本机版再连接房主。
-5. 更新前关闭旧窗口。存档位于 %LOCALAPPDATA%\Modern-Frontline\Saves；不要把存档发给其他人。GitHub 的 Source code ZIP 不含运行时。
+Install the MSI and launch Modern Frontline from Start, or extract the entire portable ZIP and run ModernFrontline.exe. Close older versions first. The desktop window uses WebView2 Evergreen, .NET Framework 4.7.2+ and WebGL 2. For browser fallback, run launch.cmd and leave its console open. Source archives are not offline builds.
 
-Extract the entire portable ZIP, then double-click launch.cmd, or install the MSI and start Modern Frontline. Keep the console open. If the page does not open, copy the printed localhost URL to a current Edge or Chrome browser with WebGL 2 and hardware acceleration. Use the host's LAN IP and actual port for multiplayer on trusted networks. Source archives are not offline builds.
+Start the same version on each PC. Create a room, then join via Nearby or paste an invitation and press Enter. The room closes for everyone if the host leaves. For internet play, forward the actual game port through a trusted TCP tunnel (host:port#room-id) or a TLS proxy with a trusted certificate and /ws upgrade support (wss://host:port#room-id). Use Copy details to diagnose errors. Do not share local saves. Press B to change stock AWP magnification without firing.

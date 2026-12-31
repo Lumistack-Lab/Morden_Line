@@ -3,6 +3,7 @@ import {layout,districtAt,playableAt} from './neonLayout.js';
 import { expandNeon } from './neonCity.js';
 import { refinery } from './districts.js';
 import { freightYard } from './freightYard.js';
+import { dressRange } from './fieldKit.js';
 // 地图定义
 import * as THREE from 'three';
 import { mulberry32 } from './util.js';
@@ -418,7 +419,8 @@ export const MAPS = {
       w.box(0, 0, 17, 40, 0.06, 22, 'concrete', { collide: false });
       // 射击棚：立柱 + 顶棚（不设立柱挡住中轴线）
       for (const x of [-16, 16]) for (const z of [11, 23]) w.box(x, 0, z, 0.3, 3.4, 0.3, 'darkMetal');
-      w.box(0, 3.4, 17, 34, 0.25, 14, 'metalRoof', { collide: false });
+      w.box(0, 3.4, 17, 34, 0.25, 14, 'metalRoof', { collide: false,worldUV:true });
+      dressRange(w);
       // 射击位挡墙（离射击线 2 米）
       for (const x of [-13, -6.5, 0, 6.5, 13]) w.sandbags(x, 18, 5, 0, 0.9);
       // 侧墙与背弹坡

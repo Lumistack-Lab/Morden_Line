@@ -101,7 +101,7 @@ function bazaar(w,group,l,k){
   const street=w.dyers.filter(site=>Math.abs(site.face)<12);
   // Arc of a suspended festival line; anchors land on the street parapets.
   for(let i=0;i<6;i++){
-    const a=street[i],b=street[i+6];
+    const a=street[i],b=street[i+6];if(!a||!b)continue;
     const at=t=>[T.MathUtils.lerp(a.x,b.x,t),T.MathUtils.lerp(a.h+.89,b.h+.89,t)-.92*Math.sin(t*pi),T.MathUtils.lerp(a.face,b.face,t)];
     if(l===2)for(let j=0;j<24;j++){
       beam(0x50392a,at(j/24),at((j+1)/24),.018);
@@ -235,6 +235,7 @@ function steam(w,group,rand){
 export function localLandmarks(w,q){
   const id=w.def.id;
   if(id!=='dune'&&id!=='frost')return;
+  if(id==='dune'&&!w.dyers?.length)return; // partial scenes without the bazaar block
   const depth={lite:2,medium:2,high:3,cinema:3}[q.id];
   if(!w.localArt){if(!depth)return;w.localArt=new T.Group();w.root.add(w.localArt);}
   for(let l=1;l<=3;l++){

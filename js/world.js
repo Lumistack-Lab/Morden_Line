@@ -3,6 +3,9 @@ import {neonLetters} from './nightSigns.js';
 import { wetMap } from './rain.js';
 import { localLandmarks } from './localLandmarks.js';
 import { surfaceTier } from './surfaceTiers.js';
+import { facadeTier } from './facades.js';
+import { fieldTier } from './fieldKit.js';
+import { bakeLightVolume } from './irradiance.js';
 import { cityBox, flushCity, cityTier } from './cityBatch.js';
 import { setHorizon, updateSkyline } from './horizon.js';
 import { qualityOf } from './quality.js';
@@ -381,20 +384,12 @@ export class World {
     for (let r = 0; r < rows; r++) {
       const off = (r % 2) * 0.25;
       const n = Math.floor((len - off) / 0.55);
-      // 沙袋：低段数胶囊（视觉接近原版），比原来的高面数胶囊省 4 倍顶点
-      const baseBag = this._bagBase || (this._bagBase = new THREE.CapsuleGeometry(0.13, 0.32, 1, 5));
+      const places=this.sackPlaces??=[],m=this.surfaceMat('sandbag');
       for (let i = 0; i < n; i++) {
         const t = -len / 2 + off + 0.28 + i * 0.55;
-        const g = baseBag.clone();
-        g.rotateZ(Math.PI / 2);
-        g.scale(1.05, 1.0, 1.3);
-        if (along) g.rotateY(Math.PI / 2 + (this.rng() - 0.5) * 0.2);
-        else g.rotateY((this.rng() - 0.5) * 0.2);
-        const px = along ? x : x + t, pz = along ? z + t : z;
-        g.translate(px, r * 0.24 + 0.12, pz);
-        const m = this.surfaceMat('sandbag');
-        if (!this.geoLists.has(m)) this.geoLists.set(m, []);
-        this.geoLists.get(m).push(g);
+        const angle=(along?Math.PI/2:0)+(this.rng()-.5)*.2;
+        const shift=.036*Math.sin(13.4*i+7.2*r+x);
+        places.push([along?x+shift:x+t,r*.24+.12,along?z+t:z+shift,angle,shift*.78,m]);
       }
     }
     this.box(x, 0, z, along ? 0.6 : len, h, along ? len : 0.6, 'sandbag', { visible: false });
@@ -1132,7 +1127,17 @@ export class World {
     probe.material=skyMesh.material.clone();
     if (probe.material.uniforms.peakLimit) probe.material.uniforms.peakLimit.value=1.35;
     envScene.add(probe);
-    const rt=pm.fromScene(envScene,0.09,0.1,2000);
+    // Lower hemisphere: reflected terrain and a horizon band, not another sky.
+    // Model vertical contrast so polished corners read as the camera turns.
+    const bounce=new THREE.Mesh(new THREE.CircleGeometry(520,32),new THREE.MeshBasicMaterial({color:env.ground||0x7c6d5d}));
+    bounce.material.color.multiplyScalar(env.sky==='night'?.18:.44*Math.min(2.4,env.sun));
+    bounce.rotation.x=-Math.PI/2;bounce.position.y=-3;envScene.add(bounce);
+    const skyline=new THREE.Mesh(new THREE.CylinderGeometry(95,95,26,64,1,true),new THREE.MeshBasicMaterial({color:env.fog,side:THREE.BackSide}));
+    const pts=skyline.geometry.attributes.position;
+    for(let i=0;i<pts.count;i++)if(pts.getY(i)>0)pts.setY(i,2+Math.abs(Math.sin(i%64*3.93))*(env.nightBoost?27:6));
+    skyline.material.color.multiplyScalar(env.sky==='night'?.65:.31);envScene.add(skyline);
+    const rt=pm.fromScene(envScene,0.035,0.1,2000);
+    for(const o of [bounce,skyline]){o.geometry.dispose();o.material.dispose();}
     probe.material.dispose();
     scene.environment = rt.texture;
     scene.environmentIntensity = env.envIntensity ?? 0.6;
@@ -1156,18 +1161,18 @@ export class World {
   applyLighting(q) {
     if (!this.sun) return;
     // Always derive from the map, never multiply the previous tier's lighting.
-    const id=this.def.id,desert=false;
-    const snow=id==='frost',airport=false;
+    const id=this.def.id,snow=id==='frost',night=this.env.sky==='night',pbr=q.surface==='pbr';
     const {sun,hemi,env}=this;
-    hemi.intensity=desert?(airport?1.54:1.26):snow?1.1:env.hemi??.6;
-    hemi.color.set(airport?0xd4e5ff:env.sky2||0xbfd6ff);
-    hemi.groundColor.set(airport?0xc2bdb5:desert?0xcebba2:env.ground||0x6b5a45);
-    sun.color.set(airport?0xfff3e5:env.sunColor);sun.intensity=env.sun*(desert?.87:snow?.88:1);
-    sun.shadow.intensity=desert?.49:snow?.56:id==='yard'?.8:1;
-    this.scene.fog.color.set(airport?0xd1d2ce:env.fog);
+    hemi.color.set(env.sky2||0xbfd6ff);hemi.groundColor.set(env.ground||0x6b5a45);
+    hemi.intensity=(snow?1.05:env.hemi??.6)*(pbr&&!night?.84:1);
+    sun.color.set(env.sunColor);sun.intensity=env.sun*(snow?.89:night?1:pbr?1.07:1);
+    sun.shadow.intensity=snow?.58:night?.76:id==='yard'?.84:pbr?.95:.87;
+    this.scene.fog.color.set(env.fog);
     if(id==='neon')this.scene.fog.density=env.fogDensity;
     if(this.staticReady){
       cityTier(this,q.surface);surfaceTier(this,q.surface);updateSkyline(this,q);localLandmarks(this,q);
+      facadeTier(this,q);fieldTier(this,q);
+      if(pbr&&!this.lightVolume){this.lightVolume=bakeLightVolume(this);this.ownedArt.push(this.lightVolume.texture);}
     }
     this.sun.castShadow=q.shadow>0;
     const s=this.sun.shadow, sc=s.camera;
@@ -1181,7 +1186,8 @@ export class World {
     sc.updateProjectionMatrix();
     this.shadowStep=2*size/ss;
     s.bias=-Math.min(.00032,.000055+.0016*this.shadowStep);
-    s.normalBias=.012+1.1*this.shadowStep;
+    s.normalBias=.007+(pbr?.69:1.02)*this.shadowStep;
+    s.radius=q.id==='cinema'?1.65:pbr?1.2:1;
     s.autoUpdate=q.interval===1; s.needsUpdate=true;
     this.shadowTick=0; this.shadowInterval=q.interval;
     this.lightBudget=Math.min(q.lights,this.game.settings.maxLights??q.lights);

@@ -714,6 +714,8 @@ export class MPMatch {
     game.audio.say(win === 'win' ? '胜利' : win === 'draw' ? '平局' : '失败');
     game.hud.announce(win === 'win' ? '胜利' : win === 'draw' ? '平局' : '失败', '', 3);
     setTimeout(() => {
+      // The room can dissolve or restart during the victory announcement.
+      if (game.mode !== this || game.state !== 'play') return;
       if (document.pointerLockElement) document.exitPointerLock();
       game.menu.showResults({
         win, title: win === 'win' ? '胜利' : win === 'draw' ? '平局' : '失败',

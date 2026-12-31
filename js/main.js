@@ -17,6 +17,8 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { Eyepiece, frameLens } from './opticalGlass.js';
+import { lightHands } from './irradiance.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
@@ -61,9 +63,9 @@ const _lensV = new THREE.Vector3(), _deathTgt = new THREE.Vector3(), _deathUp = 
 // 调色与输出合并为一个全屏通道：线性调色后直接做 ACES 色调映射与 sRGB 转换，
 // 省去中间缓冲往返；四档统一走同一调色与输出转换，保证观感一致。
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, smokeTex: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, roll: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, smokeCover:{value:0},outsideBlur:{value:0},gradeOn: { value: 1 }, lensMask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) }, lensFeather: { value: 0.02 }, lensFade: { value: 0 }, weaponMask: { value: null }, weaponMaskOn: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, smokeTex: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, roll: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, smokeCover:{value:0},gradeOn: { value: 1 }, lensMask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) }, lensFeather: { value: 0.02 }, lensFade: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse, weaponMask, smokeTex; uniform float smokeCover,outsideBlur,time, nvg, thermal, hurt, vig, shock, roll, wp, gradeOn, lensFeather, lensFade, weaponMaskOn; uniform vec2 res; uniform vec4 lensMask; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, smokeTex; uniform float smokeCover,time, nvg, thermal, hurt, vig, shock, roll, wp, gradeOn, lensFeather, lensFade; uniform vec2 res; uniform vec4 lensMask; varying vec2 vUv;
     #include <tonemapping_pars_fragment>
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     vec3 smokeVeil(vec2 uv){
@@ -84,7 +86,6 @@ const GradeShader = {
       if (thermal > 0.5 && lensFade > 0.001) {
         vec2 q = (vUv - lensMask.xy) / max(lensMask.zw, vec2(1e-5));
         lensMix = (1.0 - smoothstep(1.0 - lensFeather, 1.0, length(q))) * lensFade;
-        if (weaponMaskOn > 0.5) lensMix *= 1.0 - texture2D(weaponMask, vUv).r;
       }
       if(smokeCover>.999 && lensMix<.001){gl_FragColor=vec4(smokeVeil(vUv),1.);return;}
       if (gradeOn < 0.5) {
@@ -100,18 +101,6 @@ const GradeShader = {
         uv=.5+mat2(ca,sa,-sa,ca)*((uv-.5)*k)/(k*(1.+abs(sa)*max(k.x,1./k.x)));
       }
       vec3 c = texture2D(tDiffuse, uv).rgb;
-      if(outsideBlur>0.){
-        float r=length((vUv-lensMask.xy)/lensMask.zw);
-        if(r>1.){
-          vec2 d=vec2(res.y/res.x,1.)*.008;
-          vec3 soft=vec3(0.);
-          for(int i=0;i<12;i++){
-            float a=float(i)*2.39996;
-            soft+=texture2D(tDiffuse,uv+d*sqrt((float(i)+.5)/12.)*vec2(cos(a),sin(a))).rgb;
-          }
-          c=mix(c,soft*.059,smoothstep(1.,1.045,r));
-        }
-      }
       if(shock>.005) {
         vec2 px=vec2(2.2+5.0*shock)/max(res,vec2(1.0));
         vec3 soft=texture2D(tDiffuse,uv+px).rgb+texture2D(tDiffuse,uv-px).rgb;
@@ -150,7 +139,7 @@ const GradeShader = {
       // No film grain in normal vision. NVG and thermal retain sensor noise.
       c = ACESFilmicToneMapping(max(c, 0.0));
       // 热像镜口内穿透烟雾；镜口外保留烟幕遮挡。
-      c=mix(c,smokeVeil(vUv),smokeCover*clamp(1.0-lensMix,0.0,1.0));
+      if(smokeCover>.0001)c=mix(c,smokeVeil(vUv),smokeCover*clamp(1.0-lensMix,0.0,1.0));
       gl_FragColor = sRGBTransferOETF(vec4(c, 1.0));
     }`,
 };
@@ -172,6 +161,7 @@ class OpticPass extends Pass {
     this.uniforms = {
       tBase: { value: null }, tZoom: { value: null },
       mask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) },
+      crop:{value:new THREE.Vector4(0,0,1,1)},
       sampleScale:{value:1}, inverseLens:{value:new THREE.Matrix3()}, curvature:{value:.25},
       feather: { value: 0.02 }, fade: { value: 1 }, shape: { value: 0 },
       eyeShift: { value: new THREE.Vector2(0.055, 0.04) },
@@ -182,9 +172,8 @@ class OpticPass extends Pass {
       uniforms: this.uniforms,
       depthTest: false, depthWrite: false,
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-      fragmentShader: `uniform mat3 inverseLens; uniform float sampleScale,curvature; uniform sampler2D tBase, tZoom; uniform vec4 mask; uniform float feather, fade, shape; uniform vec2 eyeShift, parallax; uniform vec3 optics; varying vec2 vUv;
+      fragmentShader: `uniform vec4 crop; uniform mat3 inverseLens; uniform float sampleScale,curvature; uniform sampler2D tBase, tZoom; uniform vec4 mask; uniform float feather, fade, shape; uniform vec2 eyeShift, parallax; uniform vec3 optics; varying vec2 vUv;
         void main(){
-          vec3 base = texture2D(tBase, vUv).rgb;
           vec2 d = (vUv - mask.xy) / max(mask.zw, vec2(1e-5));
           float r = length(d);
           float m;
@@ -200,32 +189,25 @@ class OpticPass extends Pass {
           }
           if(shape>.5){
             // The reflex glass is a crop of the current frame, centred on the shot ray.
-            vec2 uv=vec2(.5)+(vUv-.5)*sampleScale;
-            gl_FragColor=vec4(mix(base,texture2D(tZoom,uv).rgb,m),1.);return;
+            vec2 uv=(vec2(.5)+(vUv-.5)*sampleScale-crop.xy)*crop.zw;
+            gl_FragColor=vec4(mix(texture2D(tBase,vUv).rgb,texture2D(tZoom,uv).rgb,m),1.);return;
           }
-          vec3 zoom = base;
+          // Circle is blended directly over the finished weapon. No framebuffer readback.
+          if(r>1.32)discard;
+          vec3 zoom = vec3(0.);
           if (m > 0.001) {
             float r2 = dot(d, d);
             // 轻微桶形畸变，模拟目镜曲面；中心保持零畸变。
             vec2 dc = d * (1.0 + 0.032 * r2);
             // 出瞳视差：镜内世界随头部/枪身微动相对镜口偏移，中心锚定保证十字与弹着点重合。
-            vec2 par = parallax * optics.y * (1.0 - smoothstep(0.0, 0.85, r));
-            vec2 guv = vec2(0.5) + (mask.xy - 0.5 + dc * mask.zw + par) * sampleScale;
-            // 径向色散与边缘柔化：中心锐利，越靠镜圈越柔。
-            float edge = smoothstep(0.44, 1.0, r);
-            vec2 ca = dc * mask.zw * (0.0024 * edge + 0.0012 * r2);
-            vec3 col;
-            col.r = texture2D(tZoom, guv + ca).r;
-            col.g = texture2D(tZoom, guv).g;
-            col.b = texture2D(tZoom, guv - ca).b;
-            if (edge > 0.01) {
-              vec2 px = mask.zw * (mix(0.0055,0.023,optics.x) * edge);
-              vec3 soft = col * 2.0;
-              soft += texture2D(tZoom, guv + vec2(px.x, px.y)).rgb;
-              soft += texture2D(tZoom, guv + vec2(-px.x, px.y)).rgb;
-              soft += texture2D(tZoom, guv + vec2(px.x, -px.y)).rgb;
-              soft += texture2D(tZoom, guv + vec2(-px.x, -px.y)).rgb;
-              col = mix(col, soft / 6.0, edge * mix(0.72,1.0,optics.x));
+            vec2 par = parallax * optics.y * smoothstep(.15,.86,r);
+            vec2 guv = (mask.xy + dc * mask.zw + par - crop.xy) * crop.zw;
+            float edge = smoothstep(0.72, 1.0, r);
+            vec2 ca = dc * mask.zw * crop.zw * (.0016 * edge);
+            vec3 col=texture2D(tZoom,guv).rgb;
+            if(edge>.01){
+              col.r=texture2D(tZoom,guv+ca).r;
+              col.b=texture2D(tZoom,guv-ca).b;
             }
             // 目镜筒纵深：中心通透 → 镜筒内壁逐级压暗 → 筒口细反光环 → 偏心出瞳黑影。
             float wall = smoothstep(0.56, 0.98, r);
@@ -238,13 +220,29 @@ class OpticPass extends Pass {
             col = mix(col, col * vec3(0.93, 0.985, 1.03), wall * depth);
             zoom = col;
           }
-          gl_FragColor = vec4(mix(base, zoom, m), 1.0);
+          float shade=(1.-smoothstep(1.,1.32,r))*(.12+.34*smoothstep(0.,.7,-d.y));
+          gl_FragColor=vec4(zoom,max(m,shade));
         }`,
     });
     this.fsQuad = new FullScreenQuad(this.material);
   }
+  prepare(renderer,buffer,ws,eyepiece){
+    if(!ws?.usesLensZoom)return;
+    // Compile both compositing and coated glass before the first trigger/ADS input.
+    const scene=new THREE.Scene(),quad=new THREE.PlaneGeometry(2,2);
+    this.material.transparent=ws.usesOpticLens;
+    scene.add(new THREE.Mesh(quad,this.material));
+    if(ws.usesOpticLens){
+      scene.add(new THREE.Mesh(quad,eyepiece.material));
+      const thermal=ws.viewOptic==='thermal',scale=this.game.settings.buttonScale||1;
+      const diameter=Math.round(Math.min(innerHeight*(thermal?.62:.70),innerWidth*(thermal?.68:.76)))*scale;
+      this.mask.hx=diameter/(2*innerWidth);this.mask.hy=diameter/(2*innerHeight);this.mask.shape=0;
+      renderer.initRenderTarget(this.ensureTarget(buffer));
+    }
+    renderer.compile(scene,this.zoomCamera);quad.dispose();
+  }
   ensureTarget(readBuffer) {
-    const w = readBuffer.width, h = readBuffer.height;
+    const {width:w,height:h}=frameLens(this.zoomCamera,this.mask,readBuffer,this.uniforms.crop.value);
     if (!this.target || this.target.width !== w || this.target.height !== h) {
       this.target?.dispose();
       this.target = new THREE.WebGLRenderTarget(w, h, {
@@ -259,11 +257,11 @@ class OpticPass extends Pass {
   render(renderer, writeBuffer, readBuffer) {
     if (!this.enabled || !this.scene || !this.world) return;
     const prevTarget = renderer.getRenderTarget(),prevAuto=renderer.autoClear;
-    const special=this.thermal||this.polar;
-    let base=readBuffer.texture,zoom=base;
-    if(special){
-      // Only sensors that reveal a different scene need another world pass.
-      const target=this.ensureTarget(readBuffer),m=this.mask;
+    this.needsSwap=!!this.mask.shape;
+    this.uniforms.crop.value.set(0,0,1,1);
+    let zoom=readBuffer.texture;
+    if(!this.mask.shape || this.thermal || this.polar){
+      const target=this.ensureTarget(readBuffer);
       const shadow=renderer.shadowMap.autoUpdate;
       // 热像通道穿透烟雾：仅在镜内重绘时隐藏烟团与体积烟壳，镜外仍由主场景保留烟雾遮挡。
       let smokeHidden=null;
@@ -280,9 +278,6 @@ class OpticPass extends Pass {
         renderer.shadowMap.autoUpdate=false;
         if(this.thermal)this.game.setThermal(true);
         if(this.polar)this.world.setClarity(true,true);
-        target.scissor.set(Math.floor((m.cx-m.hx)*target.width)-2,Math.floor((m.cy-m.hy)*target.height)-2,
-          Math.ceil(2*m.hx*target.width)+4,Math.ceil(2*m.hy*target.height)+4);
-        target.scissorTest=true;
         renderer.setRenderTarget(target);renderer.autoClear=true;
         renderer.render(this.scene,this.zoomCamera);zoom=target.texture;
       } finally {
@@ -295,15 +290,16 @@ class OpticPass extends Pass {
         if(this.thermal)this.game.setThermal(false);
         renderer.shadowMap.autoUpdate=shadow;renderer.autoClear=prevAuto;renderer.setRenderTarget(prevTarget);
       }
-    }else if(!this.mask.shape){
-      base=this.periphery.texture;
     }
-    this.uniforms.tBase.value=base;this.uniforms.tZoom.value=zoom;
+    this.uniforms.tBase.value=this.mask.shape?readBuffer.texture:zoom;
+    this.uniforms.tZoom.value=zoom;
     const m = this.mask;
     this.uniforms.mask.value.set(m.cx, m.cy, m.hx, m.hy);
     this.uniforms.feather.value = m.feather;
     this.uniforms.fade.value = m.fade;
     this.uniforms.shape.value = m.shape || 0;
+    if(!m.shape)return; // composite after the gun, without copying the full screen
+    this.material.transparent=false;
     renderer.setRenderTarget(writeBuffer);
     renderer.autoClear = false;
     this.fsQuad.render(renderer);
@@ -311,137 +307,43 @@ class OpticPass extends Pass {
     renderer.setRenderTarget(prevTarget);
   }
   dispose() {
-    this.periphery?.dispose();this.target?.dispose(); this.material.dispose(); this.fsQuad.dispose();
+    this.target?.dispose(); this.material.dispose(); this.fsQuad.dispose();
   }
 }
 
-// 第一人称枪模独立通道：可叠加在镜内放大结果之上，绘制前只清深度，保证枪身/导轨压住镜内画面且不被旧深度遮挡。
+// Render the weapon once. Reflex sights stay under the model; a magnified exit pupil
+// overlays it in place. Only the tiny idle eyepiece samples the pre-weapon image.
 class ViewModelPass extends Pass {
   constructor(scene, camera) {
     super();
     this.scene = scene; this.camera = camera;
     this.enabled = false; this.needsSwap = false;
     this.game = null;
-    this.maskTarget = null;
-    this.maskMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-    // 高倍镜开镜时，镜口内应只看到放大世界，枪身/机匣/导轨被目镜筒遮挡。
-    // 先备份叠加枪模前的画面，再用圆形镜口遮罩把镜口内的枪身剔除，镜口外保留枪身。
-    this.scopeClip = false;
-    this.snapTarget = null;
-    this.copyMaterial = new THREE.ShaderMaterial({
-      uniforms: { tSrc: { value: null } }, depthTest: false, depthWrite: false,
-      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-      fragmentShader: `uniform sampler2D tSrc; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tSrc, vUv); }`,
-    });
-    this.clipMaterial = new THREE.ShaderMaterial({
-      uniforms: { tSnap: { value: null }, mask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) }, feather: { value: 0.02 } },
-      transparent: true, depthTest: false, depthWrite: false,
-      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-      fragmentShader: `uniform sampler2D tSnap; uniform vec4 mask; uniform float feather; varying vec2 vUv;
-        void main(){
-          vec2 d = (vUv - mask.xy) / max(mask.zw, vec2(1e-5));
-          float r = length(d);
-          float m = 1.0 - smoothstep(1.0 - feather, 1.0, r);
-          gl_FragColor = vec4(texture2D(tSnap, vUv).rgb, m);
-        }`,
-    });
-    // 目镜筒在镜口外下方投下的阴影：把受光的机匣顶压暗，与黑色镜圈连成一体。
-    this.shadeMaterial = new THREE.ShaderMaterial({
-      uniforms: { mask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) } },
-      transparent: true, depthTest: false, depthWrite: false,
-      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-      fragmentShader: `uniform vec4 mask; varying vec2 vUv;
-        void main(){
-          vec2 d = (vUv - mask.xy) / max(mask.zw, vec2(1e-5));
-          float r = length(d);
-          float ring = 1.0 - smoothstep(1.0, 1.65, r);
-          float below = smoothstep(0.0, 0.72, -d.y);
-          float a = ring * (0.24 + 0.52 * below) * smoothstep(0.98, 1.03, r);
-          gl_FragColor = vec4(0.0, 0.0, 0.0, a);
-        }`,
-    });
-    this.copyQuad = new FullScreenQuad(this.copyMaterial);
-    this.clipQuad = new FullScreenQuad(this.clipMaterial);
-    this.shadeQuad = new FullScreenQuad(this.shadeMaterial);
-  }
-  ensureMask(readBuffer) {
-    const w = readBuffer.width, h = readBuffer.height;
-    if (!this.maskTarget || this.maskTarget.width !== w || this.maskTarget.height !== h) {
-      this.maskTarget?.dispose();
-      this.maskTarget = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true, stencilBuffer: false, generateMipmaps: false });
-      this.maskTarget.texture.minFilter = this.maskTarget.texture.magFilter = THREE.NearestFilter;
-    }
-    return this.maskTarget;
-  }
-  ensureSnap(readBuffer) {
-    const w = readBuffer.width, h = readBuffer.height;
-    if (!this.snapTarget || this.snapTarget.width !== w || this.snapTarget.height !== h) {
-      this.snapTarget?.dispose();
-      this.snapTarget = new THREE.WebGLRenderTarget(w, h, {
-        type: readBuffer.texture.type, format: readBuffer.texture.format,
-        minFilter: readBuffer.texture.minFilter, magFilter: readBuffer.texture.magFilter,
-        generateMipmaps: false, depthBuffer: false, stencilBuffer: false,
-      });
-      this.snapTarget.texture.colorSpace = readBuffer.texture.colorSpace;
-    }
-    return this.snapTarget;
+    this.glass = new Eyepiece();
   }
   render(renderer, writeBuffer, readBuffer) {
-    if (!this.enabled || !this.scene || !this.camera) return;
-    const prevAuto = renderer.autoClear, prevTarget = renderer.getRenderTarget();
-    const dest = this.renderToScreen ? null : readBuffer;
-    const optic = this.game?.opticPass;
-    const clip = this.scopeClip && optic?.enabled && optic.mask.shape === 0 && optic.mask.fade > 0.5;
-    if (clip) {
-      const snap = this.ensureSnap(readBuffer);
-      this.copyMaterial.uniforms.tSrc.value = readBuffer.texture;
-      renderer.setRenderTarget(snap);
-      renderer.autoClear = false;
-      this.copyQuad.render(renderer);
+    const prevAuto=renderer.autoClear, prevTarget=renderer.getRenderTarget();
+    const optic=this.game.opticPass;
+    let glass,original;
+    try {
+      renderer.autoClear=false;
+      renderer.setRenderTarget(readBuffer);
+      if(!optic.enabled){
+        glass=this.glass.prepare(renderer,readBuffer,this.camera,this.game.player?.ws,this.game.camera);
+        if(glass){original=glass.material;glass.material=this.glass.material;}
+      }
+      renderer.clearDepth();
+      renderer.render(this.scene,this.camera);
+      if(optic.enabled&&!optic.mask.shape){
+        optic.material.transparent=true;
+        optic.fsQuad.render(renderer);
+      }
+    } finally {
+      if(glass)glass.material=original;
+      renderer.autoClear=prevAuto;renderer.setRenderTarget(prevTarget);
     }
-    renderer.autoClear = false;
-    renderer.setRenderTarget(dest);
-    renderer.clearDepth();
-    renderer.render(this.scene, this.camera);
-    if (clip) {
-      const m = optic.mask;
-      this.clipMaterial.uniforms.tSnap.value = this.snapTarget.texture;
-      this.clipMaterial.uniforms.mask.value.set(m.cx, m.cy, m.hx, m.hy);
-      this.clipMaterial.uniforms.feather.value = Math.max(0.004, m.feather);
-      this.shadeMaterial.uniforms.mask.value.set(m.cx, m.cy, m.hx, m.hy);
-      renderer.setRenderTarget(dest);
-      this.clipQuad.render(renderer);
-      this.shadeQuad.render(renderer);
-    }
-    // 热像只在镜片内的世界画面生效：生成枪模剪影蒙版，供调色通道剔除导轨/枪身。
-    const gu = this.game?.grade?.uniforms;
-    const thermalLens = !!(this.game?.opticPass?.enabled && this.game.opticPass.thermal);
-    // 镜口内枪身已被 clip 剔除，无需再叠加枪模剪影蒙版剔除热像调色，否则会留下色块。
-    if (thermalLens && clip) {
-      if (gu) gu.weaponMaskOn.value = 0;
-    } else if (thermalLens) {
-      const target = this.ensureMask(readBuffer);
-      const prevOverride = this.scene.overrideMaterial;
-      const prevColor = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
-      renderer.setRenderTarget(target);
-      renderer.setClearColor(0x000000, 1);
-      renderer.clear(true, true, false);
-      this.scene.overrideMaterial = this.maskMaterial;
-      renderer.render(this.scene, this.camera);
-      this.scene.overrideMaterial = prevOverride;
-      renderer.setClearColor(prevColor, prevAlpha);
-      if (gu) { gu.weaponMask.value = target.texture; gu.weaponMaskOn.value = 1; }
-    } else if (gu) gu.weaponMaskOn.value = 0;
-    renderer.autoClear = prevAuto;
-    renderer.setRenderTarget(prevTarget);
   }
-  dispose() {
-    this.maskTarget?.dispose();
-    this.snapTarget?.dispose();
-    this.maskMaterial.dispose();
-    this.copyMaterial.dispose(); this.clipMaterial.dispose(); this.shadeMaterial.dispose();
-    this.copyQuad.dispose(); this.clipQuad.dispose(); this.shadeQuad.dispose();
-  }
+  dispose(){this.glass.dispose();}
 }
 
 // 极地镜：只在目镜投影出的屏幕区域内重绘一遍晴天场景，镜外保持寒霜天气。
@@ -674,8 +576,7 @@ class Game {
     this.lensPass = new ClearLensPass();
     this.opticPass = new OpticPass();
     this.opticPass.game = this;
-    // 先在镜口内盖入放大世界，再画第一人称枪身：导轨/枪体自然压在镜片内下缘，
-    // 与镜外枪身连成一体；镜片镀膜与准星仍由上层 DOM 覆盖。
+    // Reflex: before the gun; circular exit pupil: after the gun. Both use this frame's camera.
     comp.addPass(this.renderPass); comp.addPass(this.lensPass); comp.addPass(this.lightField); comp.addPass(this.opticPass); comp.addPass(this.vmPass); comp.addPass(this.bloom); comp.addPass(this.grade); comp.addPass(this.fxaa);
     this.applyQuality();
   }
@@ -701,8 +602,9 @@ class Game {
   applyQuality() {
     const q=qualityOf(this.settings.quality);
     tuneMaterials(q,this.renderer.capabilities.getMaxAnisotropy());
-    this.quality=q;this.lightField.configure(q,this.world);
+    this.quality=q;
     this.renderer.shadowMap.enabled = q.shadow>0;
+    this.renderer.shadowMap.type = q.id==='lite' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.fxaa.enabled=true;
     this.effects.setBudget(q);
     this.bloom.enabled=q.bloom>0;
@@ -710,7 +612,7 @@ class Game {
     this.bloom.strength=q.bloom*(this.world?.def.id==='airfield' ? .55 : 1);
     this.bloom.radius=.47;
     this.world?.applyLighting(q);
-    this.vmScene?.traverse(o=>{if(o.userData.fineTrim)o.visible=true;});
+    this.lightField.configure(q,this.world);
     this.onResize();
   }
 
@@ -858,7 +760,8 @@ class Game {
     const blade=this.tapped('blade') || legacyBlade;
     const quick=!blade && this.tapped('melee');
     const s = {
-      zoomStep:focus?(I.wheel?-I.wheel:quick||this.tapped('changeOptic')?0:null):null,
+      zoomStep:focus?(I.wheel?-I.wheel:quick||this.tapped('changeOptic')?0:null):
+        ws?.adjustable&&ws.w?.info?.eyepiece&&!ws.w.stats?.backupSight&&this.tapped('changeOptic')?0:null,
       fwd: this.down('fwd'), back: this.down('back'), left: this.down('left'), right: this.down('right'),
       shift: !!(I.keys.ShiftLeft||I.keys.ShiftRight), sprint: this.down('sprint'), deployPressed:!!I.pressed.deploy,jumpPressed: this.tapped('jump'), crouchPressed: this.tapped('crouch'),
       pronePressed: this.tapped('prone'), throwSlot: this.tapped('throwSlot'),
@@ -903,6 +806,7 @@ class Game {
     this.fireRadar = new FireRadar();
     this.redeployAt=null;this.pinDeploy=false;this.awpMark=0;
     this.world = null; this.player = null; this.mode = null;
+    this.opticPass.world=null;this.lensPass.world=null;this.lightField.configure(this.quality,null);
     this.renderer.toneMappingExposure=1; this.vmScene.environment=null;
     this.shockLevel=this.waveTilt=this.grade.uniforms.shock.value=this.grade.uniforms.roll.value=0;
     if (this.throwArc) this.throwArc.hide();
@@ -919,17 +823,15 @@ class Game {
     this.applyQuality();
     this.effects.setWeather(def.env.weather);
     // 视图模型灯光
-    this.vmSun.color.set(def.env.sunColor); this.vmSun.intensity = Math.max(1.1, def.env.sun * 0.6);
-    this.vmSun.position.set(...def.env.sunDir).multiplyScalar(10);
-    this.vmHemi.intensity = Math.max(0.9, def.env.hemi);
     this.vmScene.environment = this.scene.environment;
-    this.vmScene.environmentIntensity = Math.max(0.4, def.env.envIntensity);
     if (def.env.ambient) this.audio.loop('amb', def.env.ambient, def.env.ambient === 'rain' ? 0.075 : 0.08);
     return w;
   }
   async startGame(kind, cfg) {
+    const matchKey = kind==='net' ? this.net.matchKey : null;
     this.menu.showLoadingOverlay('正在部署…');
     await new Promise(r => setTimeout(r, 30));
+    if (kind==='net' && (!matchKey || this.net.matchKey!==matchKey || !this.net.room)) return;
     this.audio.init();
     this.clearWorld();
     this.renderPass.scene = this.scene; this.renderPass.camera = this.camera;
@@ -967,6 +869,7 @@ class Game {
       r.setRenderTarget(this.composer.readBuffer);
       r.compile(this.scene, this.camera);
       r.compile(this.vmScene, this.vmCamera);
+      this.opticPass.prepare(r,this.composer.readBuffer,this.player?.ws,this.vmPass.glass);
     } finally { r.setRenderTarget(target); }
     this.menu.hide();
     this.lock();
@@ -1400,7 +1303,6 @@ class Game {
     pass.enabled = false;
     pass.thermal = false;
     pass.mask.shape = 0;
-    if (this.vmPass) this.vmPass.scopeClip = false;
     if (!this.scene || this.state !== 'play' || this.editingKit || this.playMode === 'spectator') return;
     if (!pl?.alive || this.paused || this.menu?.overlayOpen || !this.vmPass?.enabled) return;
     const ws = pl.ws, w = ws?.w;
@@ -1414,11 +1316,16 @@ class Game {
       // 高倍瞄具共用 DOM 镜圈：放大区域与镜口严格同圆心同半径。
       // 中心直接取本帧 scopeSwayX/Y（与 hud.update 写镜圈 transform 用的是同一帧值），
       // 避免读 getBoundingClientRect 拿到上一帧位置、快速摆动时遮罩落后镜圈一帧而错位。
-      const hole = document.getElementById('scope')?.querySelector('.scope-hole');
-      if (!hole) return;
-      const scale=Number(getComputedStyle(document.getElementById('hud')).zoom)||1;
-      const bw = hole.offsetWidth*scale, bh = hole.offsetHeight*scale;
-      if (bw < 2 || bh < 2) return;
+      // Avoid forcing style/layout after every HUD write, especially on a firing frame.
+      const scale=this.settings.buttonScale||1;
+      let size=pass.aperture;
+      if(!size||size.W!==W||size.H!==H||size.scale!==scale||size.type!==this.scopeState){
+        const hole=document.querySelector('#scope .scope-hole');
+        const bw=hole?.offsetWidth*scale,bh=hole?.offsetHeight*scale;
+        if(!(bw>=2&&bh>=2))return;
+        size=pass.aperture={W,H,scale,bw,bh,type:this.scopeState};
+      }
+      const {bw,bh}=size;
       cx = 0.5 + ws.scopeSwayX * scale / W; cy = 0.5 - ws.scopeSwayY * scale / H;
       hx = bw / 2 / W; hy = bh / 2 / H;
     } else {
@@ -1480,8 +1387,6 @@ class Game {
     }
     pass.uniforms.sampleScale.value=reflexLens&&!pass.polar ? Math.tan(zc.fov*Math.PI/360)/Math.tan(this.camera.fov*Math.PI/360) : 1;
     pass.enabled = true;
-    // 高倍镜圆形镜口内由目镜筒遮挡枪身，只保留放大世界；红点/全息（shape=1）保持原样。
-    if (this.vmPass) this.vmPass.scopeClip = highLens && pass.mask.shape === 0;
   }
   updateLensPass() {
     const pass = this.lensPass, pl = this.player;
@@ -1556,6 +1461,7 @@ class Game {
     }
     this.grade.uniforms.time.value = performance.now() * 0.001;
     if(this.editingKit)this.grade.uniforms.roll.value=0;
+    lightHands(this,dt);
     this.lightField.prepare(this);if(this.editingKit)this.lightField.enabled=false;
     this.updateOpticPass();
     this.updateLensPass();
@@ -1567,24 +1473,9 @@ class Game {
   renderScene(dt) {
     viewActors(this);
     const fx=this.grade.uniforms;
-    fx.outsideBlur.value=this.opticPass.enabled&&!this.opticPass.mask.shape?1:0;
     fx.smokeCover.value=this.state==='play'&&!this.editingKit?this.effects.coverAt(this.camera.position):0;
     fx.gradeOn.value=1;
-    const optic=this.opticPass,wide=this.renderPass.camera;
-    const scoped=optic.enabled&&!optic.mask.shape&&!optic.thermal&&!optic.polar;
-    if(scoped){
-      // Full resolution goes to the zoomed world. The defocused periphery has a separate small budget.
-      const r=this.renderer,w=320,h=Math.max(64,Math.round(w/wide.aspect));
-      const rt=optic.periphery??=new THREE.WebGLRenderTarget(w,h,{type:this.composer.readBuffer.texture.type});
-      rt.setSize(w,h);
-      const before=r.getRenderTarget(),auto=r.autoClear,shadows=r.shadowMap.autoUpdate;
-      try {
-        r.shadowMap.autoUpdate=false;r.autoClear=true;r.setRenderTarget(rt);r.render(this.scene,wide);
-      }finally{r.setRenderTarget(before);r.autoClear=auto;r.shadowMap.autoUpdate=shadows;}
-      this.renderPass.camera=optic.zoomCamera;
-    }
-    optic.live=scoped;
-    try {this.composer.render(dt);} finally {this.renderPass.camera=wide;}
+    this.composer.render(dt);
   }
   update(dt, inp) {
     this.time += dt;
@@ -1711,7 +1602,18 @@ class Game {
 
 function buildName(id) { return WEAPONS[id] ? WEAPONS[id].name : id; }
 
-await store.init();
+const storageReady=store.init();
+// No desktop host APIs are exposed to game code. Acknowledge close only after
+// the same queued saves used by the browser launcher finish writing to disk.
+const desktop=window.chrome?.webview;
+if(desktop)desktop.addEventListener('message',async e=>{
+  if(e.data!=='close')return;
+  await storageReady;
+  const saved=await store.flush();
+  if(saved)window.game?.net?.leave();
+  desktop.postMessage(saved?'saved':'unsaved');
+});
+await storageReady;
 const game = new Game();
 window.game = game;
 game.init().catch(e => {

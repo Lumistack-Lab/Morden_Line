@@ -35,6 +35,7 @@ import { createSoldierModel, animateSoldier } from './soldier.js';
 import { mat, camoSwatch } from './materials.js';
 import { damp, fmtTime } from './util.js';
 import { buildNetCfg } from './netmatch.js';
+import { mountDirectory, mountInvitation } from './roomBrowser.js';
 import { BIND_ACTIONS, BIND_GROUPS, bindLabel, keyName } from './keybinds.js';
 
 const modeNotice = mode => `<div class="modeNotice" role="status" ${mode==='dom'||mode==='campaign'?'':'hidden'} style="margin:6px 0;color:#ffcc82;font-size:13px;line-height:1.5">该模式并不是目前主推内容，体验效果可能不佳</div>`;
@@ -121,11 +122,16 @@ export class Menu {
     // 局域网联机：对局控制信号（任何界面下收到即开局）
     game.net.on('start', cfg => this.game.startGame('net', cfg));
     game.net.on('err', msg => { if (this.screen === 'netLobby' || this.screen === 'netRoom') this.showNetMsg(msg); });
-    game.net.on('lobby', room => {
-      if (this.screen === 'netRoom') this.showNetRoom();
-      else if (this.screen === 'netLobby' && this._netWantRoom) { this._netWantRoom = false; this.showNetRoom(); }
+    game.net.on('lobby', () => {
+      if (this.screen === 'netRoom' || this.screen === 'netLobby') this.showNetRoom();
     });
-    game.net.on('closed', () => { if (this.screen === 'netRoom' || this.screen === 'netLobby') this.showNetMsg('与服务器连接已断开'); });
+    const returnToLobby = reason => {
+      this.overlayOpen=false;this.loadoutFrom='main';this._netSetRoomId=null;
+      if(game.mode?.isNet){game.editingKit=false;game.ending=false;game.exitToMenu();}
+      this.showNetLobbyUI();this.showNetMsg(reason);
+    };
+    game.net.on('roomClosed', m=>returnToLobby(m.reason==='hostLeft'?'房主已离开，房间已解散':'房主已断线，房间已解散'));
+    game.net.on('closed', e=>{if(e.room)returnToLobby('与服务器连接已断开 · WS '+e.code);});
   }
 
   // ---------------- 3D 场景 ----------------
@@ -196,7 +202,7 @@ export class Menu {
     // Geometries shared by the builder stay alive. Keep a small hot cache for hovering back and forth.
     const cache=this.gunPreviewCache??=new Map();
     if(cache.has(key)){this.gun=cache.get(key);this.gunHolder.add(this.gun);return;}
-    const info = buildGun(id, att, camo);
+    const info = buildGun(id, att, camo, {machined:true});
     const g = new THREE.Group(); g.add(info.group);
     const box = new THREE.Box3().setFromObject(info.group);
     const c = box.getCenter(new THREE.Vector3());
@@ -285,6 +291,7 @@ export class Menu {
     this._dismissAi?.();
     this._releaseCapture && this._releaseCapture();   // 换页时结束正在监听的改键
     this._pickerClose = null;
+    this._stopDirectory?.();this._stopDirectory=null;
     this.screen = screen;
     this.el.innerHTML = `<div class="screen ${cls}">${html}</div>`;
     const page=this.el.firstChild;
@@ -314,12 +321,10 @@ export class Menu {
     if (screen === 'director' || screen === 'campaign' || screen === 'training' || screen === 'lobby' || screen === 'netHelp') { this.showMain(); return true; }
     if(screen==='orders'){this.closeOrders();return true;}
     if (screen === 'netLobby') {
-      if (this._netTimer) clearInterval(this._netTimer);
-      this._netTimer = null;
-      this.showMain(); return true;
+      this.game.net.dispose();this.showMain(); return true;
     }
     if (screen === 'netRoom') {
-      this.game.net.leave(); this._netWantRoom = false; this.showNetLobbyUI(); return true;
+      this.game.net.leave();this.showNetLobbyUI();return true;
     }
     if (screen === 'loadout') { this.backFromLoadout(); return true; }
     if (screen === 'gunsmith') { this.gsSlot = null; this.showLoadouts(); return true; }
@@ -407,7 +412,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v2.4.5 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v2.5.0 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r,'[data-replays]',()=>replayMenu(this));
     this.on(r,'[data-last-clip]',()=>this.game.lastClip?.save());
@@ -572,68 +577,10 @@ export class Menu {
     this._netMsgT = setTimeout(() => el.classList.remove('show'), 4000);
   }
 
-  discoverLan(r) {
-    const list=r.querySelector('#lanList');
-    if(!['localhost','127.0.0.1'].includes(location.hostname)){
-      list.textContent='自动发现需要本机启动版，也可手动输入服务器地址。';return;
-    }
-    let last='';
-    const poll=async()=>{
-      if(!r.isConnected || this.screen!=='netHelp')return;
-      try{
-        const res=await fetch('/local/lan',{method:'POST',headers:{'X-MF-LAN':'1'},signal:AbortSignal.timeout(3000)});
-        if(!res.ok)throw Error();
-        const servers=await res.json();
-        if(!r.isConnected)return;
-        const sig=JSON.stringify(servers.map(s=>[s.host,s.port,s.rooms]));
-        if(last!==sig){
-          list.replaceChildren(...servers.map(s=>{
-            const el=document.createElement('button'),addr=s.host+':'+s.port;
-            el.className='btn ghost small';el.dataset.port=s.port;
-            el.textContent=`${s.host==='127.0.0.1'?'本机':s.host}:${s.port} · ${s.rooms} 个房间`;
-            el.onclick=()=>{r.querySelector('#netAddress').value=addr;r.querySelector('#netConnect').click();};
-            return el;
-          }));last=sig;
-        }
-      }catch{last='';list.textContent='自动发现暂不可用，请手动填写地址。';}
-      if(r.isConnected)setTimeout(poll,1600);
-    };
-    poll();
-  }
-
-  async showNetLobby() {
-    this.setCam('lobby');
-    const net = this.game.net;
-    const hint = `<div class="brief" style="max-height:70vh;overflow-y:auto">
-      <div class="op">LAN / FRP</div>
-      <h1>局域网 / 跨局域网联机</h1>
-      <p>房主：启动本机游戏服务器，进入本机大厅建房。跨网请把 FRP 的 TCP 隧道转到本机游戏服务 <b>${esc(location.host)}</b>；若重开后端口改变，记得更新隧道。</p>
-      <p>加入：在此输入房主的局域网地址或 FRP 公网地址。无需换网页，使用本机配装和存档。</p>
-      <div style="margin-top:14px;padding:14px;background:#0d1013;border:1px solid #29323a;border-radius:7px">
-        <label for="netAddress" style="display:block;color:#aaa;font-size:13px;margin-bottom:7px">房主地址 · 域名或 IP + 端口（可粘贴完整网址）</label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="netAddress" value="${esc(net.address)}" placeholder="例如 frp-rib.com:25822" autocomplete="url" style="flex:1;min-width:240px;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:9px 12px;font-size:15px;outline:none"><button class="btn" id="netConnect">连接此地址</button></div>
-        <div id="netAddrMsg" style="color:#888;font-size:12px;margin-top:7px">普通 TCP：粘贴 域名:公网端口 或 tcp:// 地址。网页前缀会忽略；TLS 反代请使用 wss://。</div>
-      </div>
-      <div style="margin-top:14px;font-size:14px;color:#aad7ec">自动发现 · 本机与局域网服务器</div>
-      <div id="lanList" style="display:flex;gap:8px;flex-wrap:wrap;max-height:18vh;overflow:auto;padding:8px 0;color:#aaa;font-size:13px">正在等待局域网服务器…</div>
-      <div style="margin-top:20px"><button class="btn" id="netGo">进入本机大厅</button> <button class="btn ghost" data-a="back">返回</button></div>
-    </div>`;
-    const r = this.render(hint, 'dim', 'netHelp');
-    this.discoverLan(r);
-    this.on(r, '#netGo', () => { net.setAddress(''); this.showNetLobbyUI(); });
-    this.on(r, '#netConnect', async () => {
-      const input = r.querySelector('#netAddress'), msg = r.querySelector('#netAddrMsg'), button = r.querySelector('#netConnect');
-      try {
-        net.setAddress(input.value);
-        button.disabled = true; button.textContent = '正在连接…'; msg.style.color = '#aaa'; msg.textContent = '正在等待游戏握手 · '+net.socketURL();
-        await net.connect();
-        if (!r.isConnected) return;
-        this.showNetLobbyUI();
-      } catch (e) {
-        msg.style.color = '#ff6a5a'; msg.textContent = `连接失败：${e.message}。请确认服务器地址、端口和 FRP 隧道可用。`;
-      } finally { button.disabled = false; button.textContent = '连接此地址'; }
-    });
-    r.querySelector('#netAddress').addEventListener('keydown', e => { if (e.key === 'Enter') r.querySelector('#netConnect').click(); });
+  showNetLobby() {
+    const net=this.game.net;
+    if(net.room)return this.showNetRoom();
+    net.setAddress('');this.showNetLobbyUI();
   }
 
   netCfgSeg(key, list, sel) {
@@ -643,65 +590,39 @@ export class Menu {
     return `<label style="display:flex;align-items:center;gap:8px;margin:10px 0 6px"><span style="min-width:96px;color:#888;font-size:12px;letter-spacing:2px">${label}</span><input class="netnum" data-k="${key}" type="number" min="${min}" max="${max}" step="1" value="${value}" style="width:100px;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:7px 9px"><span style="color:#888;font-size:12px">${unit}</span></label>`;
   }
 
-  async showNetLobbyUI() {
+  showNetLobbyUI() {
     this.setCam('lobby');
-    const game = this.game, net = game.net;
-    this._netTimer && clearInterval(this._netTimer);
+    const net = this.game.net;
     const S = this._netSet = this._netSet || { mode: 'tdm', map: 'dune', time: 10, ai: 2, diff: 1 };
     const r = this.render(`
-      <div class="lobby" style="max-width:1100px">
-        <div class="hdr">联机大厅<small>当前服务器：${esc(net.address || location.host)} · 可输入其他 FRP 地址切换</small></div>
+      <div class="lobby net-directory">
+        <div class="hdr">联机大厅<small id="netEndpoint">${esc(net.address || location.host)}</small></div>
         <div style="display:flex;gap:20px;margin-top:18px;align-items:center">
           <div style="font-size:13px;color:#999">你的昵称</div>
           <input id="netName" value="${esc(net.name)}" maxlength="10" placeholder="指挥官" style="background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:8px 12px;font-size:15px;width:180px;outline:none">
           <button class="btn small ghost" id="netSetName" style="margin-left:4px">保存昵称</button>
         </div>
-        <div style="margin-top:14px;padding:14px;background:#0d1013;border:1px solid #29323a;border-radius:7px">
-          <label for="netRoomAddress" style="display:block;color:#aaa;font-size:13px;margin-bottom:7px">切换到其他房间服务器</label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="netRoomAddress" value="${esc(net.address)}" placeholder="frp-rib.com:25822（留空使用当前网页服务器）" autocomplete="url" style="flex:1;min-width:240px;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:9px 12px;font-size:15px;outline:none"><button class="btn" id="netRoomConnect">连接服务器</button></div>
-          <div id="netRoomAddrMsg" style="color:#888;font-size:12px;margin-top:7px">请输入房主的公网游戏端口，不是本机端口或 FRP 控制端口。</div>
-        </div>
-        <div id="netBody" style="flex:1;min-height:0;margin-top:12px"><div style="color:#999;letter-spacing:2px;padding:30px 0">正在连接房间服务器…</div></div>
-        <div style="margin-top:12px"><button class="btn ghost" data-a="back">返回</button></div>
+        <section class="net-connect">
+          <label for="netRoomAddress">输入邀请或游戏地址 · TCP 用 域名:端口，加密入口用 wss://</label>
+          <div class="net-line"><input id="netRoomAddress" placeholder="host:25822#abcdef" autocomplete="off" spellcheck="false"><button class="btn small" id="netRoomConnect">连接 / 加入</button><button class="btn small ghost" id="netGo">返回本机</button></div>
+          <div class="net-line"><output id="netRoomAddrMsg"></output><button id="copyError" class="btn small ghost" hidden>复制详情</button></div>
+        </section>
+        <div id="netBody">
+        </div><div style="margin-top:12px"><button class="btn ghost" data-a="back">返回</button></div>
         <div id="netMsg" class="netmsg"></div>
       </div>`, 'solid', 'netLobby');
-    r.querySelector('#netSetName').addEventListener('click', () => net.setName(r.querySelector('#netName').value.trim() || '指挥官'));
-    r.querySelector('#netRoomConnect').addEventListener('click', async () => {
-      const button = r.querySelector('#netRoomConnect'), msg = r.querySelector('#netRoomAddrMsg');
-      try {
-        net.setAddress(r.querySelector('#netRoomAddress').value);
-        this._netWantRoom=false;
-        return this.showNetLobbyUI();
-      } catch (e) {
-        msg.style.color = '#ff6a5a'; msg.textContent = `连接失败：${e.message}`;
-      } finally { button.disabled = false; button.textContent = '连接服务器'; }
-    });
-    r.querySelector('#netRoomAddress').addEventListener('keydown', e => { if (e.key === 'Enter') r.querySelector('#netRoomConnect').click(); });
-    const timer=this._netTimer = setInterval(async () => {
-      if (!r.isConnected) { clearInterval(timer); return; }
-      // 服务器中途重启 / 掉线后自动重连，否则大厅会一直停在「连接已断开」
-      if (net.state !== 'on') {
-        try { await net.connect(); } catch { return; }
-        if (!r.isConnected) return;
-        if (!r.querySelector('#netRooms')) return this.showNetLobbyUI();
-      }
-      net.refresh();
-    }, 2500);
-    try {
-      if (net.state !== 'on') await net.connect();
-      if (!r.isConnected) return;
-      r.querySelector('#netRoomAddrMsg').textContent='已连接：'+(net.address||location.host);
-      // 房间列表和「创建房间」面板分开渲染：自动刷新只替换列表区域。
-      // 若整块重建，正在输入的房名会被清空、按钮也可能在点击的瞬间被换成新节点。
       r.querySelector('#netBody').innerHTML = `
         <div style="display:flex;gap:24px;align-items:stretch;flex-wrap:wrap">
-          <div style="flex:1.2;min-width:380px">
-            <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:8px">房间列表（自动刷新）</div>
+          <div style="flex:1.2;min-width:min(100%,350px)">
+            <div class="net-label">附近 · 本机与局域网</div><div id="lanList" class="net-line"></div>
+            <div class="net-label">当前服务器 · 实时房间</div>
             <div id="netRooms"></div>
           </div>
-          <div style="flex:1;min-width:340px;background:#0d1013;border:1px solid #23282e;border-radius:8px;padding:18px;max-height:calc(100vh - 290px);overflow-y:auto">
-            <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:10px">创建房间</div>
+          <div class="net-host-card">
+            <div class="net-label">创建房间</div>
             <div style="display:flex;gap:8px;margin-bottom:10px"><input id="netRName" placeholder="房间名称（留空自动命名）" maxlength="16" style="flex:1;background:#101418;border:1px solid #333;border-radius:5px;color:#fff;padding:8px 12px;font-size:14px;outline:none"></div>
+            <button class="btn" id="netCreate" style="width:100%" disabled>创建并等待玩家</button>
+            <details><summary>对局设置 · 建房后也可修改</summary>
             ${this.netCfgSeg('mode', MP_MODES.map(m => [m.id, m.name]), S.mode)}${modeNotice(S.mode)}
             ${this.netCfgSeg('map', MP_MAPS.map(m => [m.id, m.name+' · '+m.desc.split(' · ')[0]]), S.map)}${areaPicker(S)}
             <div style="font-size:12px;color:#bbb;margin:8px 0">素材拍摄模式 · ${filmInfo}</div>${this.netCfgSeg('filming',[[0,'关闭'],[1,'开启']],+!!S.filming)}
@@ -710,27 +631,25 @@ export class Menu {
             <div style="font-size:12px;color:#888;letter-spacing:2px;margin:10px 0 6px">AI 强度</div>
             ${this.netCfgSeg('diff', AI_LEVELS, S.diff ?? 1)}<div class="ai-help">${aiHelp(S.diff ?? 1)}</div>
             <div style="color:#888;font-size:12px;margin:6px 0 12px">团队死斗请在房间中逐队添加 AI，自由混战按总数添加（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 自由混战 25 杀 · 占领 200 分</div>
-            <button class="btn" id="netCreate" style="width:100%">创建并等待玩家</button>
+            </details>
           </div>
         </div>`;
       const listEl = r.querySelector('#netRooms');
       let lastSig = '';
       const paint = list => {
-        // 内容没变就不碰 DOM：2.5 秒一次的自动刷新如果把「加入」按钮换掉，
-        // 正好落在点击的按下/抬起之间就会变成一次无效点击
+        list=list.filter(r=>r && typeof r.id==='string' && /^[a-f0-9]{6}$/.test(r.id) && Number.isInteger(r.n));
         const sig = JSON.stringify(list.map(rm => [rm.id, rm.name, rm.n, rm.playing, (rm.cfg && rm.cfg.mode) || '', (rm.cfg && rm.cfg.map) || '']));
         if (sig === lastSig) return;
         lastSig = sig;
         listEl.innerHTML = list.length ? list.map(rm => `
           <div class="netroom ${rm.playing ? 'playing' : ''}" data-id="${rm.id}">
-            <div style="flex:1"><b>${esc(rm.name)}</b><span style="color:#888;font-size:12px;margin-left:8px">${NET_MODE_NAMES[rm.cfg?.mode] || '对局'} · ${(MP_MAPS.find(m => m.id === rm.cfg?.map) || {}).name || ''} · ${rm.playing ? '进行中' : '等待中'}</span>${rm.cfg?.mode==='dom'?modeNotice('dom'):''}</div>
-            <div style="color:#aaa;font-size:13px;display:flex;align-items:center">${rm.n} 人 ${rm.playing ? '<span class="btn small ghost" style="margin-left:8px;pointer-events:none;opacity:.45">进行中</span>' : '<button class="btn small" style="margin-left:8px">加入</button>'}</div>
+            <div style="flex:1"><b>${esc(rm.name)}</b> <small>#${rm.id}</small><span style="color:#888;font-size:12px;margin-left:8px">${NET_MODE_NAMES[rm.cfg?.mode] || '对局'} · ${(MP_MAPS.find(m => m.id === rm.cfg?.map) || {}).name || ''} · ${rm.playing ? '进行中' : '等待中'}</span>${rm.cfg?.mode==='dom'?modeNotice('dom'):''}</div>
+            <div style="color:#aaa;font-size:13px;display:flex;align-items:center">${rm.n}/16 <button class="btn small" style="margin-left:8px" ${rm.playing||rm.n>=16?'disabled':''}>${rm.playing?'进行中':rm.n>=16?'已满':'加入'}</button></div>
           </div>`).join('') : '<div style="color:#666;padding:20px 0;font-size:14px">还没有房间 · 在右侧创建一个</div>';
         listEl.querySelectorAll('.netroom').forEach(rv => rv.addEventListener('click', e => {
           // 进行中的房间不可加入（对局名单在开局时就固定了，中途进来只会卡在房间界面）
           if (rv.classList.contains('playing')) { this.showNetMsg('该房间对局已开始，等这一局结束再进'); return; }
-          if (e.target.disabled) return;
-          this._netWantRoom = true;
+          if (rv.querySelector('button').disabled) return;
           net.join(rv.dataset.id);
         }));
       };
@@ -763,17 +682,10 @@ export class Menu {
         const nameEl = r.querySelector('#netRName');
         const name = (nameEl.value || '').trim() || ((net.name || '指挥官') + ' 的房间');
         const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
-        this._netWantRoom = true;
+        if(!r.isConnected)return;
         net.create(name, { mode: S.mode, map: S.map, areas:S.areas??7, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
       });
-      net.refresh();
-      const off = net.on('rooms', list => {
-        if (this.screen !== 'netLobby' || !listEl.isConnected) { off(); return; }
-        paint(list);
-      });
-    } catch (e) {
-      r.querySelector('#netBody').innerHTML = `<div style="color:#ff6a5a;padding:14px 0">连接失败：${esc(e.message)}<br><span style="color:#999;font-size:13px">请检查房主的游戏服务器、TCP 转发端口和协议。可在上方改地址，留空回到当前网页服务器。</span></div>`;
-    }
+      this._stopDirectory=mountDirectory(r,net,paint);
   }
 
   showNetRoom() {
@@ -781,7 +693,6 @@ export class Menu {
     const game = this.game, net = game.net;
     const room = net.room;
     if (!room) { this.showNetLobbyUI(); return; }
-    this._netTimer && clearInterval(this._netTimer);
     const host = !!net.isHost;
     const playing = !!room.playing;
     // 首次进入（或切换房间）时用服务器广播的 cfg 初始化偏好
@@ -792,7 +703,7 @@ export class Menu {
     const playersHtml = room.players.map(p => `
       <div class="netroom" style="cursor:default"><b style="color:${p.h ? 'var(--acc)' : '#fff'}">${esc(p.n)}${p.h ? ' <span style="color:var(--acc);font-size:12px">房主</span>' : ''}${p.c === net.cid ? ' <span style="color:#888;font-size:12px">· 你</span>' : ''}</b></div>`).join('');
     const r = this.render(`
-      <div class="lobby" style="max-width:1000px">
+      <div class="lobby net-members" style="max-width:1000px">
         <div class="hdr">联机房间<small>${esc(room.name)} · ${host ? '房主' : '成员'} · 房间号 ${room.id}</small></div>
         ${playing ? '<div style="margin-top:14px;color:#d4f24a;font-size:13px">▶ 对局进行中</div>' : ''}
         <div style="display:flex;gap:26px;margin-top:16px;flex-wrap:wrap">
@@ -802,7 +713,12 @@ export class Menu {
             <section data-squads></section>
             <div style="margin-top:18px"><button class="btn" data-a="start" ${host ? '' : 'disabled style="opacity:.45"'}>${playing ? '重新开始对局' : '开始对局'}</button>
             ${host ? '' : `<div style="color:#888;font-size:12px;margin-top:8px">等待房主开始对局${playing ? '（进行中的下一局）' : ''}…</div>`}</div>
-            <div style="margin-top:14px"><button class="btn ghost small" data-a="loadout">编辑当前配装</button> <button class="btn ghost small" data-a="leave">退出房间</button></div>
+            <div style="margin-top:14px"><button class="btn ghost small" data-a="loadout">编辑当前配装</button> <button class="btn ghost small" data-a="leave">${host?'解散房间':'退出房间'}</button></div>
+            ${host?`<section data-invitation class="net-connect">
+              <label>邀请好友 · 当前服务 ${esc(net.address||location.host)}</label>
+              <div data-links class="net-line"></div>
+              <div class="net-line"><input placeholder="公网映射地址或局域网 IP:端口" spellcheck="false"><button class="btn small">复制邀请</button></div>
+              <output>跨网需先转发当前游戏端口。房主退出后全员离房。</output></section>`:''}
             <div style="color:#888;font-size:12px;margin-top:10px">配装与战略支援在「编辑当前配装」里设置，联机时每位玩家使用各自的配装。</div>
           </div>
           <div style="flex:1;min-width:330px;background:#0d1013;border:1px solid #23282e;border-radius:8px;padding:18px;max-height:calc(100vh - 290px);overflow-y:auto">
@@ -823,6 +739,7 @@ export class Menu {
         <div id="netMsg" class="netmsg"></div>
       </div>`, 'solid', 'netRoom');
     capturePicker(this,r,'net');
+    if(host)mountInvitation(r,net,room);
     if(!playing)mountTeams(r,room,net,host,AI_LEVELS);
     this.on(r, '[data-a=loadout]', () => this.showLoadouts('netRoom'));
     if (host) {
@@ -864,15 +781,13 @@ export class Menu {
       });
     }
     this.on(r, '[data-a=start]', async () => {
-      if (!host || !net.room.players.length) return;
+      if (!host || !net.room?.players.length || net.starting) return;
       const total=S.mode==='tdm'?(net.room.cfg?.squads||[]).reduce((n,s)=>n+s.bots.filter(b=>b.d!==-1).length,0):S.mode==='ffa'?S.ai:0;
       if(total>30&&!(await this.confirmAi(total,'开始')))return;
+      if(!r.isConnected||net.room!==room)return;
       const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
       const cfg = buildNetCfg(net.room, { mode: S.mode, map: S.map, areas:S.areas??7, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
       net.start(cfg);
-      this.game.startGame('net', cfg);
-      // 旧对局 dispose 会下发 playing=false，补一条 true 保证房间状态正确（在测试赛的「重新开始」时）
-      net.setPlaying(true);
     });
   }
 
@@ -1463,7 +1378,7 @@ export class Menu {
         ${(camp || !(g.mode && g.mode.isNet && !g.net.isHost)) ? `<div class="mbtn" data-a="restart"><div class="ico">⟲</div><div class="mt">${camp ? '重新开始任务' : training ? '重新开始训练' : '重新开始对局'}</div></div>` : ''}
         <div class="mbtn" data-a="settings"><div class="ico">☰</div><div class="mt">设置</div></div>
         ${canReturn?'<div class="mbtn" data-a="backToBench"><div class="ico">⚙</div><div class="mt">返回枪匠 · 继续改装</div></div>':''}
-        <div class="mbtn" data-a="quit"><div class="ico">✕</div><div class="mt">退出到主菜单</div></div>
+        <div class="mbtn" data-a="quit"><div class="ico">✕</div><div class="mt">${g.mode?.isNet?(g.net.isHost?'退出并解散房间':'退出房间'):'退出到主菜单'}</div></div>
         <div style="margin-top:20px;font-size:12px;color:#777">按 Esc 继续</div>
       </div>`, 'solid', 'pause');
     this.on(r,'[data-stop-take]',el=>{g.take?.stop();el.remove();});
@@ -1473,17 +1388,15 @@ export class Menu {
     this.on(r, '[data-a=class]', () => this.showClassSelect(true));
     this.on(r, '[data-a=restart]', () => {
       const cfg = g.mode.cfg;
-      g.paused = false;
       // 局域网对局：房主重开必须广播新 start（按下当前房间名单重新编队），否则各端不同帧
       if (!camp && g.mode.isNet) {
         if (g.net && g.net.isHost && g.net.room) {
           const nc = buildNetCfg(g.net.room, { ...cfg, ai:cfg.bots?.length || 0 });
           g.net.start(nc);
-          g.startGame('net', nc);
-          g.net.setPlaying(true);
         }
         return;
       }
+      g.paused = false;
       if(canReturn)return this.tryGunAtRange(draft);
       g.startGame(camp ? 'campaign' : (cfg && cfg.kind) || 'mp', cfg);
     });
@@ -1494,7 +1407,12 @@ export class Menu {
       this.loadoutFrom=draft.from;
       this.showGunsmith(draft.ci,draft.which,draft);
     });
-    this.on(r, '[data-a=quit]', () => { if (!camp && g.mode.isNet) g.net?.setPlaying(false); g.exitToMenu(); });
+    this.on(r, '[data-a=quit]', () => {
+      const online=!camp&&g.mode.isNet;
+      if(online)g.net.leave();
+      this.overlayOpen=false;g.exitToMenu();
+      if(online)this.showNetLobbyUI();
+    });
   }
   resume() {
     const g = this.game;
@@ -1541,7 +1459,7 @@ export class Menu {
         <div class="res-stats">${res.stats.map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('')}</div>
         ${res.board ? `<div id="sbCopy" style="max-height:38vh;overflow-y:auto;text-align:left;margin-bottom:20px">${res.board}</div>` : ''}
         <div style="font-size:13px;color:#999;margin-bottom:20px">等级 ${L.lv} · <div style="display:inline-block;width:200px;height:4px;background:#333;vertical-align:middle"><div style="height:100%;width:${Math.round(L.frac * 100)}%;background:var(--acc)"></div></div></div>
-        <div style="display:flex;gap:12px;justify-content:center">${res.noAgain ? '<div style="color:#888;font-size:13px;align-self:center">等待房主开始下一局…</div>' : '<button class="btn" data-a="again">再来一局</button>'}<button class="btn ghost" data-a="menu">返回主菜单</button></div>
+        <div style="display:flex;gap:12px;justify-content:center">${res.noAgain ? '<div style="color:#888;font-size:13px;align-self:center">等待房主开始下一局…</div>' : '<button class="btn" data-a="again">再来一局</button>'}<button class="btn ghost" data-a="menu">${g.net?.room?'返回房间':'返回主菜单'}</button></div>
       </div>`, 'solid', 'results');
     this.on(r, '[data-a=again]', () => { this.overlayOpen = false; res.again(); });
     this.on(r, '[data-a=menu]', () => { this.overlayOpen = false; g.exitToMenu(); });

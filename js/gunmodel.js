@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WEAPONS, findAttachment, normalizeKit } from './data.js';
 import { dressGun, buildHeavy } from './partsModel.js';
 import { mat, camoMaterial } from './materials.js';
+import {finishView, milled, knurl} from './armorer.js';
 
 const geoCache = new Map();
 function bgeo(w, h, d) {
@@ -40,6 +41,7 @@ export function buildGun(weaponId, att = {}, camo = 'none', opts = {}) {
   const view = visualKit(weaponId, att);
   const info = buildGunInner(weaponId, view, camo, opts);
   if (opts.merge) mergeStaticMeshes(info.group);
+  else if(opts.view)finishView(info);
   return info;
 }
 
@@ -78,7 +80,8 @@ function buildGunInner(weaponId, view, camo, opts) {
   const info = { group: root, muzzle: new THREE.Object3D(), sight: new THREE.Vector3(), railSight: null, mag: null, leftHand: new THREE.Vector3(0, 0, -0.2), eject: new THREE.Vector3(0.03, 0.05, -0.05), optic: 'iron', reticle: null, ironParts: [], chargingX: 0 };
   const low = !!opts.low;
   // 第一人称/近景用高精度几何，AI、掉落武器和网络玩家用 low 低模
-  const SEG = low ? 14 : 18;
+  const machined=!low && opts.machined;
+  const SEG = low ? 14 : machined ? 32 : 18;
   // 只在近景级别添加的小细节（螺钉、销钉、刻槽等）
   const det = low ? () => null : (...args) => {
     const mesh=add(...args);mesh.userData.fineTrim=true;return mesh;
@@ -91,7 +94,7 @@ function buildGunInner(weaponId, view, camo, opts) {
   const furn = camoMaterial(camo, furnBase);
   const body = camo !== 'none' ? camoMaterial(camo, metal) : metal;
   const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, parent = root) => {
-    const mesh = new THREE.Mesh(geo, m);
+    const mesh = new THREE.Mesh(machined ? milled(geo) : geo, m);
     mesh.position.set(x, y, z); mesh.rotation.set(rx, ry, rz);
     mesh.castShadow = !opts.noShadow; mesh.receiveShadow = false;
     parent.add(mesh); return mesh;
@@ -676,13 +679,18 @@ function buildGunInner(weaponId, view, camo, opts) {
     det(cgeo(0.006, 0.006, 0.01, 12), steel, 0.024, sightY + 0.005, oz + 0.005, 0, 0, Math.PI / 2);
     det(new THREE.RingGeometry(0.0195, 0.0215, SEG), steel, 0, sightY + 0.005, oz - 0.0865);
     add(new THREE.CircleGeometry(0.02, SEG), mat('lensDark'), 0, sightY + 0.005, oz - 0.086);
+    if(!low){
+      const y=sightY+.005;
+      det(new THREE.RingGeometry(.0177,.0224,36),dark,0,y,oz+.078);
+      info.eyepiece=add(new THREE.CircleGeometry(.0178,36),mat('lensDark'),0,y,oz+.0778);
+    }
     info.sight.set(0, sightY + 0.005, oz + 0.14);
   } else if (optic === 'sniper') {
     const sy = sightY + 0.018;
     const factory = weaponId === 'awp' && !parts.optic;
     const K = factory ? 1.1 : 0.94;
     const r = v => +(v * K).toFixed(4);
-    const so = 24; // 镜筒段数高于机匣，避免近看出现明显棱角
+    const so = low ? 16 : machined ? 64 : 32;
     const rubber = mat('rubber');
     const baseY = railY + opticLift;
     // 一体式双镜环底座：底部咬住导轨，上方托住镜筒，带横向锁紧螺母
@@ -708,16 +716,29 @@ function buildGunInner(weaponId, view, camo, opts) {
     add(new THREE.CircleGeometry(r(0.024), so), mat('lens'), 0, sy, oz - 0.2208, 0, Math.PI, 0);
     // 后段：变倍环、目镜锥与带防滑纹的橡胶眼罩
     det(cgeo(r(0.0194), r(0.0194), 0.026, so), dark, 0, sy, oz + 0.105);
-    for (let i = 0; i < 4; i++) det(cgeo(r(0.0201), r(0.0201), 0.0024, so, true), steel, 0, sy, oz + 0.094 + i * 0.007);
+    if(machined){
+      det(knurl(r(.0206),.023,44),metal,0,sy,oz+.105);
+      det(knurl(r(.0257),.011,64),rubber,0,sy,oz+.1755);
+      for(let i=-9;i<=9;i++){
+        const a=i*.133,len=i%3===0?.005:.002;
+        det(bgeo(.00065,.00055,len),i===0?mat('yellowPaint'):steel,
+          Math.sin(a)*r(.0233),sy+Math.cos(a)*r(.0233),oz+.161-len/2,0,0,-a);
+      }
+    } else for (let i = 0; i < 4; i++) det(cgeo(r(0.0201), r(0.0201), 0.0024, so, true), steel, 0, sy, oz + 0.094 + i * 0.007);
     add(cgeo(r(0.0232), r(0.0164), 0.044, so), metal, 0, sy, oz + 0.142);
     add(cgeo(r(0.0246), r(0.0246), 0.022, so, true), rubber, 0, sy, oz + 0.176);
     det(cgeo(r(0.0252), r(0.0252), 0.003, so, true), dark, 0, sy, oz + 0.169);
     det(cgeo(r(0.0252), r(0.0252), 0.003, so, true), dark, 0, sy, oz + 0.182);
     det(new THREE.RingGeometry(r(0.0196), r(0.0238), so), rubber, 0, sy, oz + 0.187);
-    add(new THREE.CircleGeometry(r(0.0196), so), mat('lensDark'), 0, sy, oz + 0.1864);
-    add(new THREE.CircleGeometry(r(0.0175), so), mat('lens'), 0, sy, oz + 0.1868);
+    info.eyepiece=add(new THREE.CircleGeometry(r(.0196),so),mat('lensDark'),0,sy,oz+.1864);
+    if(machined){
+      det(new THREE.RingGeometry(r(.0195),r(.0201),so),metal,0,sy,oz+.1873);
+      det(new THREE.RingGeometry(r(.0236),r(.0247),so),dark,0,sy,oz+.1873);
+      det(new THREE.TorusGeometry(r(.0204),.00032,6,so),steel,0,sy,oz+.1872);
+      det(knurl(r(.0119),.009,30),dark,0,sy+r(.0158)+.010,oz,Math.PI/2);
+    }
     // 顶部高低旋钮、右侧风偏旋钮、左侧视差旋钮：底座 + 滚花旋帽 + 顶盖
-    const tubeTop = r(0.0158), tubeSide = r(0.0158);
+    const tubeTop = sy + r(0.0158), tubeSide = r(0.0158);
     add(cgeo(r(0.0138), r(0.0138), 0.006, 16), metal, 0, tubeTop + 0.0005, oz, Math.PI / 2, 0, 0);
     add(cgeo(r(0.011), r(0.011), 0.018, 16), dark, 0, tubeTop + 0.0105, oz, Math.PI / 2, 0, 0);
     det(cgeo(r(0.0118), r(0.0118), 0.0024, 16, true), steel, 0, tubeTop + 0.005, oz, Math.PI / 2, 0, 0);

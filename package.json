@@ -1,6 +1,6 @@
 {
   "name": "morden-line",
-  "version": "2.4.5",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "main": "server.mjs",
@@ -9,7 +9,8 @@
     "test": "node --test tests/*.test.mjs tests/parts.mjs",
     "test:art": "node tests/art-webgl.mjs",
     "test:ui": "node tests/field-ui.mjs",
-    "test:rooms": "node tests/rooms.mjs"
+    "test:rooms": "node tests/rooms.mjs",
+    "test:optics": "node tests/optics250.mjs"
   },
   "keywords": [
     "threejs",
@@ -20,7 +21,7 @@
   ],
   "author": "",
   "license": "MIT",
-  "description": "Modern Frontline 2.4.5: a procedural Three.js browser FPS with single-player, training, and LAN multiplayer.",
+  "description": "Modern Frontline 2.5.0: a procedural Three.js FPS for Windows and the web, with live room discovery and dual-view optics.",
   "dependencies": {
     "three": "^0.169.0"
   },

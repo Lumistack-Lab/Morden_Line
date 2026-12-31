@@ -6,6 +6,8 @@ const shader={
   uniforms:{tDiffuse:{value:null},zMap:{value:null},invP:{value:new THREE.Matrix4()},proj:{value:new THREE.Matrix4()},
     eyeToWorld:{value:new THREE.Matrix4()},sun:{value:new THREE.Vector3()},lightTint:{value:new THREE.Color()},
     sunView:{value:new THREE.Vector3()},direct:{value:0},
+    skyGrid:{value:null},gridScale:{value:new THREE.Vector3()},groundTint:{value:new THREE.Color()},
+    skyTint:{value:new THREE.Color()},
     street:{value:null},streetUV:{value:new THREE.Vector2()},
     texel:{value:new THREE.Vector2()},wet:{value:0},clock:{value:0},strength:{value:1}},
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -14,6 +16,15 @@ const shader={
     uniform mat4 invP,proj,eyeToWorld;
     uniform vec3 sun,lightTint,sunView;
     uniform float direct;
+    #ifdef LIGHT_VOLUME
+      uniform highp sampler3D skyGrid;
+      uniform vec3 gridScale,groundTint,skyTint;
+      vec2 openness(vec3 wp,vec3 N){
+        vec3 pos=wp+N*(.64*gridScale.z);
+        vec3 cell=pos.xzy*gridScale.xxy+vec3(.5,.5,0.);
+        return mix(texture(skyGrid,cell).rg,vec2(1.),smoothstep(.78,.99,cell.z));
+      }
+    #endif
     #if REFLECT_STEPS > 0
       uniform sampler2D street;
       uniform vec2 streetUV;
@@ -82,6 +93,18 @@ const shader={
       vec3 worldN=mat3(eyeToWorld)*norm;
       float distanceZ=-p.z;
       if(distanceZ<86. && distanceZ>.24){
+        vec3 wp=(eyeToWorld*vec4(p,1.)).xyz;
+        #ifdef LIGHT_VOLUME
+          vec2 light=openness(wp,worldN);
+          float exposed=clamp(.7*light.r+.3*light.g,.0,1.);
+          float aperture=(1.-exposed)*(1.-smoothstep(42.,84.,distanceZ));
+          // Preserve bright fixtures. Shaded planes take ground bounce below and cool sky above.
+          float energy=max(color.r,max(color.g,color.b));
+          float matte=1.-smoothstep(.64,1.7,energy);
+          vec3 bounce=mix(groundTint,skyTint,smoothstep(-.34,.93,worldN.y));
+          color*=1.-aperture*matte*(vec3(.47)-bounce*.22);
+          color+=bounce*matte*min(color,vec3(.35))*.145*(1.-max(0.,dot(norm,sunView)))*light.g;
+        #endif
         float footprint=clamp(.65*proj[1][1]/distanceZ,.003,.055);
         vec2 spoke=vec2(.707,.707);
         float occ=0.;
@@ -89,8 +112,9 @@ const shader={
           float f=(float(i)+.5)/float(AO_SAMPLES);
           vec2 off=spoke*vec2(texel.x/texel.y,1.)*footprint*(.13+.87*f*f);
           vec3 delta=positionAt(clamp(vUv+off,texel,1.-texel))-p;
-          float r=length(delta);
-          occ+=max(0.,dot(norm,delta)-.014-.0005*distanceZ)/max(.001,r)*(1.-smoothstep(.2,1.42,r));
+          float r2=dot(delta,delta);
+          float weight=max(0.,dot(norm,delta)-.014-.0005*distanceZ)*inversesqrt(max(.000001,r2));
+          occ+=weight*(1.-smoothstep(.04,1.84,r2));
           spoke=mat2(-.73737,.67549,-.67549,-.73737)*spoke;
         }
         color*=1.-min(.47,occ*(2.15/float(AO_SAMPLES))*strength)*(1.-smoothstep(42.,86.,distanceZ));
@@ -99,7 +123,6 @@ const shader={
         #endif
         #if REFLECT_STEPS > 0
         // 仅在雨夜街面做屏幕空间追踪；出屏或遮挡不确定时退回原有预过滤环境反射。
-        vec3 wp=(eyeToWorld*vec4(p,1.)).xyz;
         if(wet>.5 && worldN.y>.94 && wp.y<.195 && wp.y>-.11 && distanceZ<49.){
           // Reuse the street material's linear roughness mask at its exact top-face UV.
           vec2 st=vec2(wp.x,-wp.z)*streetUV.x+streetUV.y;
@@ -180,6 +203,17 @@ export class LightField extends ShaderPass {
   }
   configure(q,world) {
     this.ready=!!world && q.ao>0;
+    const volume=q.surface==='pbr'&&world?.lightVolume;
+    if(!!this.material.defines.LIGHT_VOLUME!==!!volume){
+      if(volume)this.material.defines.LIGHT_VOLUME=1;else delete this.material.defines.LIGHT_VOLUME;
+      this.material.needsUpdate=true;
+    }
+    this.uniforms.skyGrid.value=volume?.texture||null;
+    if(volume){
+      this.uniforms.gridScale.value.copy(volume.scale);
+      this.uniforms.groundTint.value.copy(world.hemi.groundColor);
+      this.uniforms.skyTint.value.copy(world.hemi.color);
+    }
     const taps=world?.def.id==='neon'?q.reflections:0;
     const steps=q.contactSteps||0;
     if(!this.ready) this.enabled=false;

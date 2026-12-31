@@ -1,149 +1,172 @@
 import {store} from './storage.js';
-// 局域网联机：连接、房间、消息总线
-// 协议（与 server.mjs 对应）：
-//   C→S {t:'name'|'rooms'|'create'|'join'|'leave'|'cfg'|'playing'|'start'|'bc'|'dm'}
-//   S→C {t:'ok'|'rooms'|'err'|'lobby'|'host'|'start'|'bc'}   bc: 广播/定向中继的消息体在 m 里
+
+const protocol=2;
+const controls=new Set(['build','rooms','err','lobby','start','left','closed','roomClosed','host','ok']);
+const issue=(code,message)=>Object.assign(new Error(message),{code});
+const clean=value=>String(value??'').normalize('NFKC').trim().replace(/[\u200b-\u200d\ufeff]/g,'');
+
+// Invitations are data, not navigation. Only contact the address after an explicit click.
+export function splitInvite(value){
+  const [address,id,...rest]=clean(value).split('#');
+  if(id!==undefined && (rest.length || !address.trim() || !/^[a-f0-9]{6}$/i.test(id.trim())))
+    throw issue('INVITE','邀请格式为 主机:端口#六位房间号');
+  return {address:address.trim(),id:id?.trim().toLowerCase()};
+}
 export class Net {
-  constructor(game) {
-    this.game = game;
-    this.state = 'off';        // off / connecting / on
-    this.cid = 0;
-    this.name = store.getItem('mf_netname') || '';
-    this.address = store.getItem('mf_netaddress') || ''; // 空值表示当前页面所在服务器
-    this.room = null;          // {id, name, players:[{c,n,h}], playing, cfg}
-    this.error = null;
-    this.handlers = new Map(); // kind -> Set<fn>
+  constructor(game){
+    this.game=game;
+    this.name=store.getItem('mf_netname')||'';
+    this.lastAddress=store.getItem('mf_netaddress')||'';
+    this.address='';this.handlers=new Map();this.reset();
   }
-
-  on(kind, fn) {
-    if (!this.handlers.has(kind)) this.handlers.set(kind, new Set());
-    this.handlers.get(kind).add(fn);
-    return () => this.handlers.get(kind)?.delete(fn);
+  on(k,fn){
+    if(!this.handlers.has(k))this.handlers.set(k,new Set());
+    this.handlers.get(k).add(fn);return ()=>this.handlers.get(k)?.delete(fn);
   }
-  emit(kind, msg) {
-    const set = this.handlers.get(kind);
-    if (set) for (const fn of [...set]) { try { fn(msg); } catch (e) { console.error(e); } }
+  emit(k,m){for(const fn of [...(this.handlers.get(k)||[])])try{fn(m);}catch(e){console.error(e);}}
+  reset(){
+    clearInterval(this.watchdog);this.watchdog=null;
+    this.state='off';this.ws=null;this.pend=null;this.cid=0;this.build=null;this.leaving=0;
+    this.clearRoom();
   }
-
-  // 远程输入域名或 host:port 后，客户端改连该主机的 WebSocket。
-  setAddress(value) {
-    const raw = this.normalizeAddress(value);
-    const old = this.ws || this.pend?.ws;
-    this.isHost=false;this.build=null;
-    if (old && old.readyState < 2) { if (old===this.ws) old.onclose = null; try { old.close(); } catch { } }
-    this.state = 'off'; this.ws = null; this.room = null; this.cid = 0; this.pend = null;
-    this.address = raw;
-    if(!raw)store.removeItem('mf_netaddress');
+  clearRoom(){this.room=null;this.isHost=false;this.entering=null;this.starting=false;this.matchKey=null;}
+  dispose(){
+    const {ws,pend}=this;this.reset();
+    pend?.cancel();ws?.close();
   }
-  normalizeAddress(value) {
-    let raw=String(value??'').trim().replace(/：/g,':').replace(/\s*:\s*(?=\d+\/?$)/,':');
-    if(/^(?:tcp|ws):\/\//i.test(raw)&&location.protocol==='https:')throw new Error('普通 TCP 请从本地启动版加入，HTTPS 页面需要 wss://');
-    if(/:(?:\/(?!\/)|$)/.test(raw)||/[?#@\\]/.test(raw))throw new Error('请检查主机地址及端口，不要包含参数或账号');
-    if (!raw) return '';
-    if (/^\d+$/.test(raw)) {
-      if (+raw<1 || +raw>65535) throw new Error('端口需要在 1–65535 之间');
-      if (!this.address) throw new Error('首次连接请填完整的域名或 IP 和端口，不能只填公网端口');
-      const base=new URL(this.socketURL());
-      raw=base.protocol+'//'+base.hostname+':'+raw;
+  normalizeAddress(value){
+    let raw=clean(value).replace(/\s*:\s*(?=\d+\s*(?:\/|$))/,':').replace(/\s+(?=\d+$)/,':').replace(/\s+\/$/,'/');
+    if(!raw)return '';
+    if(/^\d+$/.test(raw)){
+      if(+raw<1 || +raw>65535)throw issue('PORT_RANGE','端口需要在 1–65535 之间');
+      const saved=this.address||this.lastAddress;
+      if(!saved)throw issue('HOST_REQUIRED','首次连接需要域名或 IP，不能只填公网端口');
+      const base=new URL(this.socketURL(saved));raw=base.protocol+'//'+base.hostname+':'+raw;
     }
-    // Pasted web links describe an address, not the FRP transport. Only wss:// opts into TLS on HTTP.
-    raw=raw.replace(/^(?:https?|tcp):\/\//i,'');
-    const explicit=/^(?:wss?):\/\//i.test(raw);
-    if (!explicit) raw=(location.protocol==='https:'?'wss://':'ws://')+raw;
-    let u;
-    try { u=new URL(raw); } catch { throw new Error('请输入域名或 IP 和有效端口'); }
-    if (!['http:','https:','ws:','wss:'].includes(u.protocol) || !u.host || u.port==='0' || u.username || u.password || !['/','/ws','/index.html'].includes(u.pathname) || u.search || u.hash)
-      throw new Error('请填写房主地址，例如 host:端口 或 http://host:端口，不要附带参数');
-    const scheme=['https:','wss:'].includes(u.protocol)?'wss://':'ws://';
-    if (location.protocol==='https:' && scheme==='ws://') throw new Error('HTTPS 页面需要 WSS；普通 FRP TCP 请从本机启动版连接');
-    return explicit?scheme+u.host:u.host;
+    if(/[?#@\\\s]/.test(raw))throw issue('FORMAT','不要包含账号、空格或网址参数');
+    const scheme=raw.match(/^([a-z]+):\/\//i)?.[1].toLowerCase();
+    if(scheme && !['ws','wss','tcp','http','https'].includes(scheme))throw issue('SCHEME','仅支持 TCP、WS、WSS 和网页地址');
+    const secure=scheme==='wss'||scheme==='https'||(!scheme&&location.protocol==='https:');
+    if(!secure && location.protocol==='https:')throw issue('MIXED_CONTENT','HTTPS 页面需要 WSS；普通 TCP 请从本机启动版连接');
+    const tail=raw.replace(/^[a-z]+:\/\//i,'');
+    const endpoint=tail.split('/')[0],hostPort=endpoint.replace(/^\[[^\]]+\]/,'ipv6');
+    const port=hostPort.split(':');
+    if(port.length>2)throw issue('FORMAT','只填一个游戏端口；IPv6 地址请使用 [地址]:端口');
+    if(port.length===2){
+      if(!/^\d+$/.test(port[1]))throw issue('PORT_FORMAT','端口必须是十进制整数，例如 25822');
+      if(+port[1]<1||+port[1]>65535)throw issue('PORT_RANGE',`端口 ${port[1].slice(0,10)} 超出 1–65535`);
+    }
+    if(!port[0] || /^\d+$/.test(port[0]))throw issue('HOST_REQUIRED','请填写房主域名或完整 IP 地址');
+    const prefix=secure?'wss://':'ws://';let u;
+    try{u=new URL(prefix+tail);}catch{throw issue('HOST','请检查域名、IP 与端口格式');}
+    if(!['/','/ws','/index.html'].includes(u.pathname))throw issue('PATH','游戏使用 /ws，请不要附带其他路径');
+    return secure||scheme==='ws'||scheme==='tcp'?prefix+u.host:u.host;
   }
-  socketURL() {
-    const endpoint=this.address||location.host;
+  socketURL(address=this.address){
+    const endpoint=address||location.host;
     return (/^wss?:\/\//i.test(endpoint)?endpoint:(location.protocol==='https:'?'wss://':'ws://')+endpoint)+'/ws';
   }
-  connect() {
-    if (this.state === 'on') return Promise.resolve();
-    if (this.pend && this.pend.ws && this.pend.ws.readyState < 2) return this.pend.p;
-    const url=this.socketURL();
-    const self = this;this.state='connecting';
-    let ws;
-    const p = new Promise((res, rej) => {
-      let timer;
-      try { ws = new WebSocket(url); } catch { self.state='off';rej(new Error('浏览器拒绝了此端口或协议，请检查地址及 HTTPS 限制'));return; }
-      let done = false,opened=false;
-      ws.onopen=()=>{opened=true;};
-      const fail = err => {
-        if (done) return;
-        done = true; clearTimeout(timer);
-        if (self.pend?.ws === ws) { self.pend = null; self.state = 'off'; }
-        try { ws.close(); } catch { }
-        rej(new Error(err));
-      };
-      // TCP/WS open alone is not a game lobby. Wait for the relay's welcome packet.
-      ws.onerror = () => fail((url.startsWith('wss:')?'加密连接失败，请确认目标有有效 TLS 证书和 /ws 转发':'TCP 连接失败，请确认填写的是公网游戏端口而非 FRP 控制端口')+' · '+url);
-      ws.onclose = () => {
-        if (!done) return fail(opened?'已连通但未收到游戏握手，检查两端版本与转发目标':'未建立连接，请检查主机游戏端口和隧道');
-        if (self.ws !== ws) return;
-        self.state = 'off'; self.ws = null; self.room = null; self.cid = 0;
-        self.emit('closed', {});
-      };
-      ws.onmessage = e => {
-        let m; try { m = JSON.parse(e.data); } catch { return; }
-        if (!done) {
-          if (self.pend?.ws!==ws) return fail('连接已取消');
-          if (m?.t!=='ok'||!Number.isInteger(m.c)) return fail('目标不是兼容的游戏服务器');
-          done=true;clearTimeout(timer);self.pend=null;self.ws=ws;self.state='on';self.error=null;
-          if(self.address)store.setItem('mf_netaddress',self.address);
-          self.send({t:'name',n:self.name});res();
-        }
-        if (self.ws!==ws) return;
-        self.recv(m);
-      };
-      timer=setTimeout(() => fail('未收到游戏服务器响应，请检查 FRP 转发端口与协议'), 12000);
-    });
-    if (ws) this.pend = { ws, p };
+  setAddress(value){
+    const address=this.normalizeAddress(value);
+    if(this.room)throw issue('IN_ROOM','请先退出当前房间');
+    if(address!==this.address)this.shareAddress='';
+    if(address!==this.address || this.pend){this.dispose();this.address=address;}
+  }
+  connect(){
+    if(this.ws?.readyState===1)return Promise.resolve();
+    if(this.pend)return this.pend.p;
+    // A previous close event must not reset the replacement connection.
+    if(this.ws)this.dispose();
+    const url=this.socketURL(),start=performance.now(),tls=url.startsWith('wss:');
+    this.state='connecting';let ws;
+    try{ws=new WebSocket(url);}catch(e){
+      this.reset();return Promise.reject(issue('BROWSER',`浏览器拒绝该地址或端口 · ${e.name} · ${url}`));
+    }
+    let resolve,reject,opened=false;
+    const p=new Promise((ok,no)=>{resolve=ok;reject=no;});
+    const fail=(code,why,closeCode)=>{
+      if(this.pend?.ws!==ws)return;
+      clearTimeout(timer);this.reset();ws.close();
+      const elapsed=Math.round(performance.now()-start);
+      reject(issue(code,`${why} · ${opened?'游戏握手':'WebSocket'} · ${url} · ${elapsed} ms${closeCode?' · WS '+closeCode:''}`));
+    };
+    const timer=setTimeout(()=>fail('TIMEOUT','连接超时，请核对实际游戏端口和转发目标'),10000);
+    this.pend={ws,p,cancel:()=>{clearTimeout(timer);ws.close();reject(issue('CANCELLED','已取消'));}};
+    ws.onopen=()=>{opened=true;};
+    // Browsers hide DNS, TLS and HTTP failure details. Never infer one from close code 1006.
+    ws.onerror=()=>{};
+    ws.onclose=e=>{
+      if(this.pend?.ws===ws)return fail(opened?'NO_WELCOME':'CONNECT',opened?'已连接，但未收到游戏握手':tls?
+        '加密连接未建立，核对域名、证书链和 /ws 转发':'连接未建立，检查防火墙、公网游戏端口和 TCP 映射；自动 HTTPS 入口请用 wss://',e.code);
+      if(this.ws!==ws)return;
+      const room=this.room;this.reset();this.emit('closed',{room,code:e.code,url});
+    };
+    ws.onmessage=e=>{
+      if(this.pend?.ws!==ws && this.ws!==ws)return;
+      this.lastSeen=performance.now();
+      let m;try{m=JSON.parse(e.data);}catch{return fail('WELCOME','目标未返回游戏数据');}
+      if(this.pend?.ws===ws){
+        if(m?.t!=='ok'||!Number.isInteger(m.c))return fail('WELCOME','目标不是游戏服务器');
+        if(m.protocol!==protocol)return fail('VERSION','联机协议不兼容，请双方更新并启动同一新版服务');
+        clearTimeout(timer);this.pend=null;this.ws=ws;this.state='on';this.cid=m.c;this.build=m.b;
+        this.watchdog=setInterval(()=>{
+          if(this.ws!==ws||performance.now()-this.lastSeen<20000)return;
+          const room=this.room;this.reset();ws.close(4001,'heartbeat timeout');
+          this.emit('closed',{room,code:4001,url});
+        },5000);
+        if(this.address){this.lastAddress=this.address;store.setItem('mf_netaddress',this.address);}
+        this.send({t:'name',n:this.name,protocol});if(m.b)this.emit('build',m.b);resolve();return;
+      }
+      if(m)this.recv(m);
+    };
     return p;
   }
-  send(obj) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(obj)); }
-  setName(n) {
-    this.name = String(n).slice(0, 10);
-    store.setItem('mf_netname', this.name);
-    this.send({ t: 'name', n: this.name });
-    if (this.room) this.room.players.forEach(p => { if (p.c === this.cid) p.n = this.name; });
+  send(obj){if(this.ws?.readyState!==1)return false;this.ws.send(JSON.stringify(obj));return true;}
+  setName(n){this.name=String(n).trim().slice(0,10)||'指挥官';store.setItem('mf_netname',this.name);this.send({t:'name',n:this.name,protocol});}
+  refresh(){this.send({t:'rooms'});}
+  enter(m){
+    if(this.room||this.entering)return;
+    if(!this.send({...m,protocol}))return this.emit('err','尚未连接，请重新连接');
+    this.entering=m;
   }
-  refresh() { this.send({ t: 'rooms' }); }
-  create(name, cfg) { this.send({ t: 'create', name, cfg }); }
-  join(id) { this.send({ t: 'join', id }); }
-  leave() { this.room = null; this.send({ t: 'leave' }); }
-  setCfg(cfg) { this.send({ t: 'cfg', cfg }); }
-  start(cfg) { this.send({ t: 'start', cfg }); }
-  setPlaying(v) { this.send({ t: 'playing', v }); }
-  // 游戏内广播 / 定向
-  bc(m) { this.send({ t: 'bc', m }); }
-  dm(cid, m) { this.send({ t: 'dm', cid, m }); }
-
-  recv(m) {
-    switch (m.t) {
-      case 'ok': this.cid = m.c; if (m.b) this.emit('build', m.b); this.build = m.b || null; break;
-      case 'build': this.build = m.b; this.emit('build', m.b); break;
-      case 'rooms': this.emit('rooms', m.list); break;
-      case 'err': this.emit('err', m.msg); break;
-      case 'lobby': {
-        this.room = { id: m.id, name: m.name, players: m.players, playing: m.playing, cfg: m.cfg };
-        this.isHost = !!m.players.find(p => p.c === this.cid)?.h;
-        this.emit('lobby', this.room);
-        break;
+  create(name,cfg){this.enter({t:'create',name,cfg});}
+  join(id){this.enter({t:'join',id});}
+  leave(){
+    if((this.room||this.entering)&&this.send({t:'leave'}))this.leaving++;
+    this.clearRoom();
+  }
+  setCfg(cfg){if(this.isHost)this.send({t:'cfg',cfg});}
+  start(cfg){if(this.isHost&&!this.starting)this.starting=this.send({t:'start',cfg});}
+  setPlaying(v){if(this.isHost)this.send({t:'playing',v});}
+  bc(m){if(this.room)this.send({t:'bc',m});}
+  dm(cid,m){if(this.room)this.send({t:'dm',cid,m});}
+  recv(m){
+    // A quick leave → create can overlap an old lobby update on the same socket.
+    // The relay acknowledges leave in FIFO order, before handling the next entry.
+    if(m.t==='left'){if(this.leaving)this.leaving--;return;}
+    if(this.leaving && m.t!=='rooms' && m.t!=='build')return;
+    switch(m.t){
+      case 'pulse':break;
+      case 'build':this.build=m.b;this.emit('build',m.b);break;
+      case 'rooms':if(!this.room && Array.isArray(m.list))this.emit('rooms',m.list);break;
+      case 'err':this.entering=null;this.starting=false;this.emit('err',m.msg);break;
+      case 'lobby':{
+        if(!this.room&&!this.entering || (this.room||this.entering)?.id && (this.room||this.entering).id!==m.id)return;
+        if(!/^[a-f0-9]{6}$/.test(m.id)||!Array.isArray(m.players))return;
+        const me=m.players.find(p=>p.c===this.cid);
+        if(!me||m.players.filter(p=>p.h).length!==1)return;
+        this.entering=null;this.isHost=!!me.h;
+        this.room={id:m.id,name:m.name,players:m.players,playing:m.playing,cfg:m.cfg};
+        this.emit('lobby',this.room);break;
       }
-      case 'host': this.isHost = true; if (this.room) this.emit('lobby', this.room); break;
-      case 'start': this.emit('start', m.cfg); break;
-      case 'bc': this.emit(m.m?.e, { ...m.m, s: m.c }); break;
-      case 'closed': break;
+      case 'roomClosed':{
+        if(!this.room || this.room.id!==m.id)return;
+        this.clearRoom();this.emit('roomClosed',m);break;
+      }
+      case 'start':
+        if(!this.room || this.room.id!==m.id || m.cfg?.hostCid!==this.room.players.find(p=>p.h)?.c)return;
+        this.matchKey={};this.starting=false;this.emit('start',m.cfg);break;
+      case 'bc':if(this.room && typeof m.m?.e==='string'&&!controls.has(m.m.e))this.emit(m.m.e,{...m.m,s:m.c});break;
     }
-  }
-
-  dispose() {
-    try { this.ws && this.ws.close(); } catch { }
-    this.state = 'off'; this.ws = null; this.room = null;
   }
 }

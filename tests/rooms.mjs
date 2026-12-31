@@ -32,10 +32,10 @@ let browser,relay;try {
    await page.evaluate(()=>game.menu.showNetLobby());
    await page.locator(`#lanList [data-port="${port}"]`).click({timeout:8500});
    await page.waitForFunction(p=>game.net.ws?.url===`ws://127.0.0.1:${p}/ws`&&game.net.cid>0,port,{timeout:7000});
-   await page.evaluate(()=>game.menu.showNetLobby());
-   await page.fill('#netAddress','https://'+endpoint+'/');await page.click('#netConnect');
-   await page.waitForFunction(()=>game.net.cid>0||document.querySelector('#netAddrMsg')?.textContent.includes('失败'));
-   assert.equal(await page.evaluate(()=>game.net.ws?.url||document.querySelector('#netAddrMsg')?.textContent),'ws://'+endpoint+'/ws');
+   await page.fill('#netRoomAddress','127.0.0.1:６５５３６');await page.click('#netRoomConnect');
+   assert.match(await page.locator('#netRoomAddrMsg').textContent(),/PORT_RANGE/);
+   await page.fill('#netRoomAddress','http://'+endpoint+'/');await page.click('#netRoomConnect');
+   await page.waitForFunction(addr=>game.net.ws?.url==='ws://'+addr+'/ws',endpoint);
    assert.equal(new URL(page.url()).port,String(local));
    await page.fill('#netRoomAddress','');await page.click('#netRoomConnect');
    await page.waitForFunction(()=>game.net.cid>0&&!game.net.address);
@@ -46,9 +46,27 @@ let browser,relay;try {
   await page.waitForFunction(()=>game.net.cid>0);return page;
  }
  const host=await make('Alpha'),guest=await make('Bravo');
- const id=await host.evaluate(async map=>{const room=new Promise(resolve=>game.net.on('lobby',r=>resolve(r.id)));game.net.create('Private check',{mode:'ffa',map,timeLimit:789,ai:1,diff:1});return room;},process.env.MF_ROOM_MAP||'yard');
- await guest.locator(`.netroom[data-id="${id}"] button`).click({timeout:10000});await host.waitForFunction(()=>game.net.room?.players.length===2);
- await host.evaluate(async()=>{const {buildNetCfg}=await import('./js/netmatch.js');const cfg=buildNetCfg(game.net.room,game.net.room.cfg);game.net.start(cfg);await game.startGame('net',cfg);});
+ const create=()=>host.evaluate(async map=>{const room=new Promise(resolve=>{const off=game.net.on('lobby',r=>{off();resolve(r.id);});});game.net.create('Private check',{mode:'ffa',map,timeLimit:789,ai:1,diff:1});return room;},process.env.MF_ROOM_MAP||'yard');
+ const first=await create();
+ await guest.locator(`.netroom[data-id="${first}"] button`).click({timeout:10000});await host.waitForFunction(()=>game.net.room?.players.length===2);
+ // Wait for the guest to actually enter; its initial lobby must not satisfy the exit check.
+ await guest.waitForFunction(id=>game.net.room?.id===id&&!game.net.isHost&&game.menu.screen==='netRoom',first,{timeout:6000});
+ await host.evaluate(()=>game.net.leave());
+ await guest.waitForFunction(()=>!game.net.room&&!game.net.isHost&&game.menu.screen==='netLobby');
+ const id=await create();
+ await guest.fill('#netRoomAddress',endpoint+'#'+id);await guest.press('#netRoomAddress','Enter');
+ try{
+   await guest.waitForFunction(id=>game.net.room?.id===id&&!game.net.isHost,id,{timeout:6000});
+   await host.waitForFunction(id=>game.net.room?.id===id&&game.net.room.players.length===2&&game.net.isHost,id,{timeout:6000});
+ }catch(e){
+   for(const peer of [host,guest])console.error('room state',await peer.evaluate(()=>({
+     screen:game.menu.screen,room:game.net.room?.id,host:game.net.isHost,leaving:game.net.leaving,
+     joining:game.net.entering?.id,state:game.net.state,info:document.querySelector('#netRoomAddrMsg')?.textContent,
+   })));
+   console.error(errors);throw e;
+ }
+ await host.evaluate(async()=>{const {buildNetCfg}=await import('./js/netmatch.js');game.net.start(buildNetCfg(game.net.room,game.net.room.cfg));});
+ await host.waitForFunction(()=>game.state==='play');
  await guest.waitForFunction(()=>game.state==='play');
  const duo=[host,guest];
  if(process.env.MF_ROOM_MAP==='neon')for(const peer of duo){
@@ -122,20 +140,11 @@ let browser,relay;try {
    assert.deepEqual(await wallet(),after,'rejected support was charged');
    console.log(kind,'shared cap',limit,'wallets',after);
  }
- // Host browser leaves but the relay stays online: the survivor must simulate FFA bots.
+ // Closing the host browser during a round must not promote the surviving mirror.
  await guest.waitForFunction(()=>game.mode.players.has(game.mode.botCfg[0].c));
- const botId=await guest.evaluate(()=>game.mode.botCfg[0].c);
- await host.close();await guest.waitForFunction(()=>game.net.isHost&&game.net.room.players.length===1);
- const takeover=await guest.evaluate(id=>{
-   const m=game.mode,b=m.aiBots.find(a=>a.c===id)?.bot;
-   return [m.hostCid===game.net.cid,m.isHost,m.players.has(id),m.aiBots.length,!!b&&game.entities.includes(b)];
- },botId);
- assert.deepEqual(takeover,[true,true,false,1,true]);
- const active=await guest.evaluate(()=>{
-   const g=game,b=g.mode.aiBots[0].bot,update=b.update.bind(b);let ticks=0;
-   b.update=dt=>{ticks++;update(dt)};g.paused=false;g.menu.hide();
-   for(let i=0;i<6;i++){g._pendingFrameDt=.05;g.frame()}
-   return ticks;
- });assert.ok(active>=6);console.log('FFA host migration',takeover);
+ await host.close();
+ await guest.waitForFunction(()=>game.state==='menu'&&game.menu.screen==='netLobby'&&!game.net.room);
+ assert.deepEqual(await guest.evaluate(()=>[game.net.isHost,game.mode,game.bots.length,game.net.state]),[false,null,0,'on']);
+ console.log('Host left: lobby and live match dissolved');
  assert.deepEqual(errors,[]);
 } finally {await browser?.close();relay?.close();for(const s of children)s.kill();rmSync(tmp,{recursive:true,force:true,maxRetries:3});}

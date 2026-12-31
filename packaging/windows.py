@@ -1,5 +1,5 @@
 """Windows x64 per-user release. No downloads, no upload, no recursive runtime/node_modules copy.
-Usage: python windows.py --wix path/to/wix.dll --out <release-folder> --scratch <work-root>
+Usage: python windows.py --wix path/to/wix.dll --webview2 <SDK.nupkg> --out <release-folder> --scratch <work-root>
 Prepare an official runtime/node/{node.exe,LICENSE} first, or pass --node-dir.
 """
 import argparse, hashlib, json, os, re, shutil, subprocess, tempfile, uuid, zipfile
@@ -14,6 +14,26 @@ def check(condition, error):
 
 def sha(path):
     with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+
+def desktop_inputs(sdk,work):
+    # Microsoft.Web.WebView2 1.0.3650.58. Only redistribute the x64 loader, WinForms
+    # bindings and licence. The Evergreen runtime itself is serviced by Windows.
+    check(sha(sdk)=='911a472128c82ac8baa0c486c23342cc9dd6e7dc50d754e676726642ca065c60','Wrong WebView2 SDK')
+    files={};refs=[]
+    with zipfile.ZipFile(sdk) as z:
+        for name in ['Core','WinForms']:
+            dll=f'Microsoft.Web.WebView2.{name}.dll'
+            files[dll]=work/dll;files[dll].write_bytes(z.read('lib/net462/'+dll));refs.append('/reference:'+str(files[dll]))
+        loader='WebView2Loader.dll';files[loader]=work/loader
+        files[loader].write_bytes(z.read('runtimes/win-x64/native/'+loader))
+        for name in ['LICENSE.txt','NOTICE.txt']:
+            files['runtime/webview2/'+name]=work/name;(work/name).write_bytes(z.read(name))
+    csc=Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    exe=work/'ModernFrontline.exe'
+    subprocess.run([csc,'/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001','/out:'+str(exe),
+        '/win32manifest:'+str(ROOT/'packaging/Frontline.manifest'),*refs,ROOT/'packaging/Frontline.cs'],check=True)
+    files[exe.name]=exe
+    return files
 
 def inspect_msi(msi, stage, files, version, work):
     db=c_uint(); m=WinDLL('msi.dll'); U=c_uint; P=POINTER(U); S=c_wchar_p
@@ -65,7 +85,7 @@ def build(args):
     stem=f'Modern-Frontline-{version}-x64';outputs=[out/(stem+s) for s in ['.msi','-portable.zip']]
     for p in outputs:check(not p.exists(),f'Will not replace {p}')
     with tempfile.TemporaryDirectory(dir=args.scratch) as tmp:
-        work=Path(tmp);stage=work/'payload';stage.mkdir();inputs={}
+        work=Path(tmp).resolve();stage=work/'payload';stage.mkdir();inputs=desktop_inputs(args.webview2,work)
         for name in ['index.html','style.css','server.mjs','package.json','package-lock.json','README.md','README.en.md','LICENSE','START.txt','launch.cmd','launch.ps1','quiet.ps1']:
             inputs[name]=ROOT/name
         bank=json.loads((ROOT/'packaging/audio-sha256.json').read_text('utf8'))
@@ -101,7 +121,7 @@ def build(args):
                 k=item.as_posix()
                 if k not in dirs:dirs[k]=add(d,'Directory',Id=ident('D',k),Name=item.name)
                 d=dirs[k]
-            cid=ident('C',rel);fid='FLaunch' if rel=='launch.cmd' else ident('F',rel);files[fid]=rel
+            cid=ident('C',rel);fid='FLaunch' if rel=='ModernFrontline.exe' else ident('F',rel);files[fid]=rel
             component=add(d,'Component',Id=cid,Guid=guid(rel),Bitness='always64');add(feature,'ComponentRef',Id=cid)
             add(component,'File',Id=fid,Source=str(stage/rel),KeyPath='yes')
         links=add(menu,'Component',Id='Links',Guid=guid('menu'))
@@ -122,5 +142,5 @@ def build(args):
             check(sha(src)==sha(dst),dst);print(dst,dst.stat().st_size,sha(dst))
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    for k in ['wix','out','scratch']:parser.add_argument('--'+k,type=Path,required=True)
+    for k in ['wix','webview2','out','scratch']:parser.add_argument('--'+k,type=Path,required=True)
     parser.add_argument('--node-dir',type=Path,default=ROOT/'runtime/node');build(parser.parse_args())
