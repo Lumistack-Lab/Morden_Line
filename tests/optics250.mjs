@@ -68,5 +68,37 @@ try {
     }
     assert.equal(state.batch,phase==='lite');
   }
-  assert.deepEqual(errors,[]);
+  const check=await page.evaluate(()=>{
+    const g=game,pl=g.player,ws=pl.ws,steps=[];
+    g.input.buttons=0;g.settings.toggleAim=false;
+    for(const ads of [false,true,false,true,false])for(let i=0;i<10;i++){
+      g.update(.01,{...g.snapshotInput(),ads});g.updateOpticPass();
+      const f=ws.scopeBlend,sc=document.querySelector('#scope');
+      if(g.opticPass.enabled!==(f>0)||sc.classList.contains('hidden')!==(f===0)||f>0&&(Math.abs(Number(sc.style.opacity)-f)>1e-5||g.opticPass.mask.fade!==f))throw Error('scope transition '+[ws.adsT,f,g.opticPass.enabled,sc.style.opacity]);
+      steps.push(f);
+    }
+    g.input.wheel=1;g.update(.02,g.snapshotInput());g.input.wheel=1;g.update(.02,g.snapshotInput());
+    const start=pl.pos.clone(),v=start.clone().setY(0);v.z-=9;
+    const fx=g.effects;fx.smokeGrenade(v);const cloud=fx.smokeClouds.at(-1);
+    const images=[];
+    for(const inside of [false,true]){
+      if(inside){pl.pos.copy(v);pl.pos.y+=.1;}
+      for(let i=0;i<28;i++)g.update(.05,g.snapshotInput());
+      g._pendingFrameDt=.016;g.frame();images.push(g.canvas.toDataURL());
+    }
+    const blocked=fx.smokeBlocks(v.clone().addScalar(1).setZ(v.z-6),v.clone().addScalar(1).setZ(v.z+6));
+    pl.pos.copy(start);pl.pos.y+=6;pl.onGround=false;pl.vel.set(0,0,0);pl.hp=100;g.godMode=g.infiniteHealth=false;
+    for(let i=0;i<60&&!pl.onGround;i++)g.update(.02,g.snapshotInput());
+    const hp=pl.hp;
+    g.openTacMap();g.setTacMode('redeploy');document.querySelector('[data-drop=area]').click();
+    const cv=g.tacCv,r=cv.getBoundingClientRect();g.onTacClick({clientX:r.x+r.width/2,clientY:r.y+r.height/2});
+    return {partial:steps.filter(x=>x>0&&x<1).length,power:ws.zoomPower,blocked,hp,images,age:cloud.t,gl:g.renderer.getContext().getError(),area:g.dropArea,side:document.querySelector('#dropLevel').getBoundingClientRect().left>=r.right};
+  });
+  const {images,...report}=check;console.log(report);assert.deepEqual(errors,[]);
+  if(process.env.MF_ART_OUT){
+    for(const [i,img] of images.entries())writeFileSync(join(process.env.MF_ART_OUT,`smoke${i}.png`),Buffer.from(img.split(',')[1],'base64'));
+    await page.screenshot({path:join(process.env.MF_ART_OUT,'tactical.png')});
+  }
+  assert.ok(check.partial>=5&&check.power===8&&check.blocked&&check.hp<100&&check.hp>50&&check.gl===0&&check.side);
+  assert.ok(Math.hypot(check.area.x,check.area.z)<.1);
 }finally{await browser?.close();child.kill();rmSync(save,{recursive:true,force:true});}

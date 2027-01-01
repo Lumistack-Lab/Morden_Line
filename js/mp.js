@@ -9,6 +9,7 @@ import { MAPS } from './maps.js';
 import { KILLSTREAKS, BOT_NAMES, WEAPONS, ATTACHMENTS, attachmentAllowed, normalizeKit } from './data.js';
 import { fireHitscan, Projectile } from './combat.js';
 import { Comet } from './comet.js';
+import { chooseDrop } from './field.js';
 import { Phosphorus, dropPoint, zoneRadius } from './supportZones.js';
 import { mat } from './materials.js';
 import { rand, pick, fmtTime, spreadDir, DEG, clamp, rayAABB } from './util.js';
@@ -154,7 +155,11 @@ export class MPMatch {
   enemiesOf(team) { return this.game.entities.filter(e => e.alive && e.team !== team && e.pos && e.targetable !== false); }
   // 玩家复活点：战术地图里选定过部署点就用它（可固定），否则走常规出生点
   respawnPoint(team) {
-    const g = this.game, rd = g.redeployAt;
+    const g=this.game, strategy=g.dropStrategy;
+    const auto=strategy&&strategy!=='point';
+    const rd=auto?chooseDrop(g,strategy,g.dropArea,team):g.redeployAt;
+    if(auto&&!g.pinDeploy){g.dropStrategy='point';g.dropArea=null;}
+    if(auto&&!rd)g.hud.popup('没有合适的战术落点，改用安全出生点','#ffb35a');
     if (rd) {
       if(!g.pinDeploy) g.redeployAt = null;
       const w = g.world;
@@ -323,7 +328,7 @@ export class MPMatch {
       document.getElementById('respawnText').textContent=`[空格] 重新部署　·　[${game.bindLabel('map')}] 地图选点`;
       const el = document.getElementById('deathScreen');
       el.classList.remove('hidden');
-      document.getElementById('killerInfo').innerHTML = killer && killer !== victim ? `被 <b>${escName(killer.name)}</b> 使用 ${escName(weapon)} ${head ? '爆头' : ''}击杀` : '你自杀了';
+      document.getElementById('killerInfo').innerHTML = killer && killer !== victim ? `被 <b>${escName(killer.name)}</b> 使用 ${escName(weapon)} ${head ? '爆头' : ''}击杀` : info?.fallDamage ? '高处摔落阵亡' : '你自杀了';
       pl.stats.streak = 0;
       this.updateStreakHUD();
       if (document.pointerLockElement) document.exitPointerLock();
@@ -530,7 +535,7 @@ export class MPMatch {
         for (let i=0;i<n;i++) {
           const start=dropPoint(w,pos,i*Math.PI*2/n+offset,r);
           start.y+=1.3;
-          game.projectiles.push(new Projectile(game,'smoke',start,new THREE.Vector3(0,-1,0),owner,1,{netVis:remote}));
+          game.projectiles.push(new Projectile(game,'smoke',start,new THREE.Vector3(0,-1,0),owner,1,{netVis:remote,zoneSize:radius*.29}));
         }
       }
       return;
@@ -539,18 +544,20 @@ export class MPMatch {
     if (kind==='wp') this.active.push(new Phosphorus(this,pos,owner,remote));
   }
   spawnHeli(team, owner, airId) { this.active.push(new Heli(this.game, team, owner,{airId,ownerCid:this.myCid})); }
-  clusterStrike(pos, owner, ang) {
-    const game = this.game;
+  clusterStrike(pos, owner, ang, remote=false) {
+    const game = this.game, radius=zoneRadius('cluster',game.world);
     const dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
     game.audio.whoosh(pos);
     setTimeout(() => {
       if (game.mode !== this || this.over) return;
       for (let i = 0; i < 9; i++) {
-        const p = pos.clone().addScaledVector(dir, (i - 4) * 3.2).add(new THREE.Vector3(rand(-1.5, 1.5), 0, rand(-1.5, 1.5)));
-        const start = p.clone().addScaledVector(dir, -25); start.y = 45;
+        const p=pos.clone().addScaledVector(dir,(i-4)*radius*.16);
+        const offset=radius*.08*Math.sin(i*2.4);p.x-=dir.z*offset;p.z+=dir.x*offset;
+        p.y=game.world.groundHeight(p.x,p.z,150,.1);
+        const start=p.clone().addScaledVector(dir,-radius*.2);start.y+=45;
         const v = p.clone().sub(start); const T = 1.6;
         const vel = new THREE.Vector3(v.x / T, (v.y + 0.5 * 12 * T * T) / T, v.z / T);
-        setTimeout(() => { if (game.mode === this && !this.over) game.projectiles.push(new Projectile(game, 'bomb', start, vel, owner, 10)); }, i * 110);
+        setTimeout(() => { if (game.mode === this && !this.over) game.projectiles.push(new Projectile(game, 'bomb', start, vel, owner, 10,{netVis:remote,zoneSize:radius*.35})); }, i * 110);
       }
     }, 1400);
   }

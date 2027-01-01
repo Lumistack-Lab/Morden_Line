@@ -87,7 +87,8 @@ const shader={
     }
     #endif
     void main(){
-      vec3 color=texture2D(tDiffuse,vUv).rgb;
+      vec4 scene=texture2D(tDiffuse,vUv);
+      vec3 color=scene.rgb;
       vec3 p=positionAt(vUv);
       vec3 norm=cross(dFdx(p),dFdy(p));norm/=max(.0000001,length(norm));
       vec3 worldN=mat3(eyeToWorld)*norm;
@@ -192,7 +193,8 @@ const shader={
           #endif
         }
       }
-      gl_FragColor=vec4(color,1.);
+      // Depth belongs to the opaque object, not the cloud in front of it.
+      gl_FragColor=vec4(mix(scene.rgb,color,clamp(scene.a,0.,1.)),1.);
     }`
 };
 export class LightField extends ShaderPass {

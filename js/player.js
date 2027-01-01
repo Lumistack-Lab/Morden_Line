@@ -19,6 +19,9 @@ export const SLIDE_INTERVAL = 0;
 const TP_DISTANCE = 3.2, TP_SHOULDER = 0.55;
 const _tpPivot = new THREE.Vector3(), _tpBack = new THREE.Vector3();
 
+// 11 m/s impact tolerance; a normal jump or a controlled chute landing is safe.
+export const fallDamage=vy=>vy>=-11?0:Math.floor((vy*vy-121)/3.6);
+
 export class Player {
   constructor(game, opts) {
     this.game = game;
@@ -209,7 +212,7 @@ export class Player {
     // 头盔挡爆头、防弹衣挡躯干（爆炸与燃烧按躯干结算）
     if(this.game.mode?.cfg?.filming && info.explosive && info.attacker && info.attacker!==this && info.attacker.team!==this.team)dmg*=.5;
     if(this.game.infiniteHealth)this.hp=this.maxHp;
-    else this.hp -= dmg * this.dmgMul * armorFactor(info.head ? this.headMul : this.bodyMul,info.penetration);
+    else this.hp -= info.fallDamage ? dmg : dmg * this.dmgMul * armorFactor(info.head ? this.headMul : this.bodyMul,info.penetration);
     this.dmgT = 0;
     this.lastAttacker = info.attacker;
     if (info.attacker && info.attacker.pos) this.game.hud.damageFrom(info.attacker.pos);
@@ -483,9 +486,11 @@ export class Player {
     const g = world.groundHeight(this.pos.x, this.pos.z, this.pos.y - this.vel.y * dt, this.radius, 0.62);
     const wasGround = this.onGround;
     if (this.pos.y <= g) {
+      const damage=wasGround?0:fallDamage(this.vel.y);
       if (this.chute) this.stowChute();
       if (!wasGround && this.vel.y < -6) { this.landDip = Math.min(0.15, -this.vel.y * 0.012); game.audio.step(null, 'dirt', 0.35); }
       this.pos.y = g; this.vel.y = 0; this.onGround = true;
+      if(damage && this.takeDamage(damage,{weapon:'摔落伤害',fallDamage:true}))return;
     } else if (this.pos.y > g + 0.05) {
       if (wasGround && this.vel.y <= 0 && this.pos.y - g < 0.5) { this.pos.y = g; this.vel.y = 0; }
       else this.onGround = false;

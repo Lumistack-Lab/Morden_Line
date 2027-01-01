@@ -1,7 +1,8 @@
 import {teamKey,chosen} from './squads.js';
 import { canTeamPing } from './radarTeams.js';
 import {reset as repairWorld} from './panels.js';
-import {outfitKey} from './operators.js';
+import {outfitKey,baseTint} from './operators.js';
+import {visitorSurface} from './visitor.js';
 import {cabinState,observeCabin} from './skyLift.js';
 import {stationRange} from './stations.js';
 import {acoustics} from './devices.js';
@@ -73,7 +74,7 @@ export class NetMatch extends MPMatch {
     // 绑定消息
     this.comms = new Comms(this);
     this.unsub = [];
-    for (const k of ['p', 'supportAsk', 'supportReply', 'stationShot', 'notice', 'area', 'shot', 'nade', 'hit', 'kill', 'drop', 'spawn', 'uav', 'cluster', 'heli', 'helidown', 'sentry', 'tank','panel','repair', 'ping', 'end', 'err', 'lobby', 'closed'])
+    for (const k of ['p','lookAsk','look', 'supportAsk', 'supportReply', 'stationShot', 'notice', 'area', 'shot', 'nade', 'hit', 'kill', 'drop', 'spawn', 'uav', 'cluster', 'heli', 'helidown', 'sentry', 'tank','panel','repair', 'ping', 'end', 'err', 'lobby', 'closed'])
       this.unsub.push(this.net.on(k, m => this.handle(k, m)));
     // 房主生成自由混战 AI（真身），其余端等状态包建镜像
     if (this.isHost) this.takeBotControl();
@@ -162,8 +163,30 @@ export class NetMatch extends MPMatch {
     if (cid === this.myCid) return;
     let np = this.players.get(cid);
     if (!np) { np = this.ensureNP(cid); if (!np) return; }
+    const priorKey=np.outfitKey;
     np.applyState(m.d);
+    if(cid===m.s&&np.hitBot==null){
+      const rev=Number.isSafeInteger(m.d[25])&&m.d[25]>0?m.d[25]:0;
+      if(rev!==np.lookRev){
+        if(np.lookRev&&priorKey===m.d[24])np.setOutfit(m.d[24]);
+        np.lookRev=rev;np.lookReady=false;np.lookRetry=0;
+      }
+      if(rev&&!np.lookReady&&performance.now()>=np.lookRetry){
+        np.lookRetry=performance.now()+4000;this.net.dm(cid,{e:'lookAsk',rev});
+      }
+    }
     observeCabin(this.game.world,m.d[23]);
+  }
+  on_lookAsk({s,rev}){
+    const look=this.look;
+    if(!look?.surface||rev!==look.rev||!this.roster.some(r=>r.c===s))return;
+    const now=performance.now();if(now<(look.sent.get(s)||0))return;
+    look.sent.set(s,now+3000);this.net.dm(s,{e:'look',rev,data:look.surface});
+  }
+  on_look({s,rev,data}){
+    const np=this.players.get(s);
+    if(!np||np.hitBot!=null||!rev||np.lookRev!==rev||np.lookReady)return;
+    np.lookReady=true;np.setOutfit(np.outfitKey,data);
   }
   on_shot(m) {
     const cid = m.s===this.hostCid && this.botCfg.some(b=>b.c===m.botCid) ? m.botCid : m.s;
@@ -445,6 +468,16 @@ export class NetMatch extends MPMatch {
     const pl = this.game.player;
     if (!pl) return;
     const w = pl.ws && pl.ws.w;
+    const gear=pl.loadout?.gear,custom=globalThis.localOutfits?.flags?.[gear?.model];
+    const key=outfitKey(gear);
+    if(!custom)this.look=null;
+    else if(this.look?.key!==key){
+      const actor=pl.ensureAvatar();
+      if(actor){
+        this.lookSerial=(this.lookSerial||0)+1;
+        this.look={key,rev:this.lookSerial,surface:visitorSurface(actor,pl.avatarBlade),sent:new Map()};
+      }
+    }
     const d = [
       rp(pl.pos.x), rp(pl.pos.y), rp(pl.pos.z),
       +pl.yaw.toFixed(3), +pl.pitch.toFixed(3), +pl.crouchT.toFixed(2),
@@ -455,7 +488,9 @@ export class NetMatch extends MPMatch {
       !!pl.sliding,pl.maxHp,
       // Append-only: pre-1.2.17 clients keep the first 18 fields unchanged.
       pl.ws?.state||'',pl.ws?.stateDur?Math.round(pl.ws.stateT/pl.ws.stateDur*100):0,
-      Math.round((pl.ws?.adsT||0)*100),!!pl.sprinting,pl.onGround===false,cabinState(pl),outfitKey(pl.loadout?.gear),
+      Math.round((pl.ws?.adsT||0)*100),!!pl.sprinting,pl.onGround===false,cabinState(pl),
+      custom?outfitKey({...gear,model:'standard',tint:gear.tint||baseTint(gear.model)}):key,
+      this.look?.surface?this.look.rev:0,
 
     ];
     this.net.bc({ e: 'p', d });
@@ -505,26 +540,8 @@ export class NetMatch extends MPMatch {
     se.yaw = yaw || owner.yaw;
     this.active.push(se);
   }
-  // 空袭表现（远端）：全套特效但不结算伤害
   clusterVisual(pos, ang, fromCid) {
-    const game = this.game;
-    const dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
-    game.audio.whoosh(pos);
-    setTimeout(() => {
-      if (game.mode !== this || this.over) return;
-      for (let i = 0; i < 9; i++) {
-        const p = pos.clone().addScaledVector(dir, (i - 4) * 3.2).add(new THREE.Vector3((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3));
-        const start = p.clone().addScaledVector(dir, -25); start.y = 45;
-        const v = p.clone().sub(start); const T = 1.6;
-        const vel = new THREE.Vector3(v.x / T, (v.y + 0.5 * 12 * T * T) / T, v.z / T);
-        setTimeout(() => {
-          if (game.mode !== this || this.over) return;
-          const b = new Projectile(game, 'bomb', start, vel, { team: this.teamOf(fromCid) || 'B', isPlayer: false, alive: true }, 2, { netVis: true });
-          b.netVis = true;
-          game.projectiles.push(b);
-        }, i * 110);
-      }
-    }, 1400);
+    this.clusterStrike(pos,{team:this.teamOf(fromCid)||'B',isPlayer:false,alive:true},ang,true);
   }
   onKill(killer, victim, weapon, head, info) {
     const game = this.game, pl = game.player;
@@ -561,7 +578,7 @@ export class NetMatch extends MPMatch {
     document.getElementById('respawnText').textContent=`[空格] 重新部署　·　[${game.bindLabel('map')}] 地图选点`;
     const el = document.getElementById('deathScreen');
     el.classList.remove('hidden');
-    document.getElementById('killerInfo').innerHTML = killer && killer !== victim ? `被 <b>${escName(killer.name)}</b> 使用 ${escName(weapon)} ${head ? '爆头' : ''}击杀` : '你自杀了';
+    document.getElementById('killerInfo').innerHTML = killer && killer !== victim ? `被 <b>${escName(killer.name)}</b> 使用 ${escName(weapon)} ${head ? '爆头' : ''}击杀` : info?.fallDamage ? '高处摔落阵亡' : '你自杀了';
     pl.stats.streak = 0;
     this.updateStreakHUD();
     if (document.pointerLockElement) document.exitPointerLock();

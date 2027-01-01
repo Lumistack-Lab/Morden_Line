@@ -2,12 +2,27 @@
 // Generated during localization; add new UI strings here or regenerate from the source.
 export const EN = {
  "老城巷": "Old Lanes",
+ "部署策略": "Deployment",
+ "精确落点": "Exact point",
+ "指定区域": "Selected area",
+ "交火热点附近": "Near combat",
+ "偏远位置": "Remote location",
+ "落点层级": "Level",
+ "摔落伤害": "Fall damage",
+ "高处摔落阵亡": "Died from a fall",
+ "霓虹都市仅允许室外部署": "Outdoor deployment only in Neon City",
+ "没有合适的战术落点，改用安全出生点": "No suitable location. Using a safe spawn.",
+ "部署时靠近最近交火最密集处 · 无热点时使用安全出生点": "Spawn near the hottest firefight, or use a safe spawn if none is active",
+ "部署时远离交火 · 无热点时优先外围": "Avoid firefights, preferring the outskirts when quiet",
+ "点击地图圈定区域 · 部署时在圈内选择可用落点": "Click to select an area. A valid point is chosen at deployment.",
+ "已选区域 · 半径": "Selected area · radius",
+ "部署时复查落点": "Rechecked at spawn",
  "新幢": "New Blocks",
  "主城区": "Downtown",
  "该模式并不是目前主推内容，体验效果可能不佳": "This mode is not a current development priority. The experience may be less polished.",
  "/gamemode creative | spectator | survival　 /god on|off　 /health infinite|normal　 /fly on|off　 /weapon 型号 [1|2]　 /attach 槽位 配件ID|off　 /perk 技能ID　 /kit　 /ammo　 /summon enemy|ally|heli [数量]　 /points 或 /score 数值（+增加、-减少、无符号设定）": "/gamemode creative | spectator | survival　 /god on|off　 /health infinite|normal　 /fly on|off　 /weapon Model [1|2]　 /attach Slot accessoryID|off　 /perk SkillID　 /kit　 /ammo　 /summon enemy|ally|heli [count]　 /points or /score value (+increase, -decrease, no sign set)",
  "这里没有敌人，只有靶子。10 个固定靶与 3 条移动靶轨道分布在 12 至 37 米的距离上，命中靶心可以获得更高分数。靶子被击中后会向前倒下，并在短暂延迟后重新立起，可以反复练习。": "There are no enemies here, only targets. Ten static targets and three moving target lanes are spread across distances of 12 to 37 meters; hitting the bullseye earns higher points. Once hit, a target falls forward and repositions after a short delay, allowing repeated practice.",
- "「切换武器」始终支持鼠标滚轮，这里可额外绑一个键；冲刺和近战各带一个备用键（右 Shift / 鼠标侧键）。同一按键可绑定多个动作，冲突仅提示，不自动交换。": "「Switch weapon」always supports mouse wheel; you can additionally bind one more key; sprint and melee each have a spare key (right Shift / mouse side button). The same key can be bound to multiple actions; conflicts are only prompted, not auto-swapped.",
+ "滚轮仅用于变倍。用主副武器键换枪，也可单独绑定切换键；冲刺和近战各带一个备用键（右 Shift / 鼠标侧键）。同一按键可绑定多个动作，冲突仅提示，不自动交换。": "The wheel is for zoom only. Use the primary and secondary keys or bind a swap key; sprint and melee each have a spare key (right Shift / mouse side button). The same key can be bound to multiple actions; conflicts are only prompted, not auto-swapped.",
  "网页无法切换显卡驱动垂直同步；实际帧率也受浏览器和显示器刷新率限制。渲染分辨率比例会降低画面内部像素数，不会更改 Windows 桌面分辨率。": "The browser cannot switch GPU driver vertical sync; actual frame rate is also limited by the browser and monitor refresh rate. Rendering resolution scale reduces internal pixel count and does not change the Windows desktop resolution.",
  "AI 只在自由混战里参战（由房主的机器运算，状态实时同步）· 得分目标：团队死斗 50 杀 · 自由混战 25 杀 · 占领 200 分": "AI participates only in free-for-all (computed by the host machine, real-time synchronized)· Score goals: Team Deathmatch 50 kills · Free For All 25 kills · Capture 200 points",
  "本机存档 · %LOCALAPPDATA% / Modern-Frontline / Saves / player.json": "Local save · %LOCALAPPDATA% / Modern-Frontline / Saves / player.json",
@@ -19,9 +34,9 @@ export const EN = {
  "基础反应 250 ms · 瞄准 210 ms · 转向上限 245°/秒，会使用战略支援。": "Basic reaction time 250 ms · Aiming 210 ms · Max rotation speed 245°/s, uses strategic support.",
  "基础反应 520 ms · 瞄准 440 ms · 转向上限 130°/秒，巡查与搜索。": "Basic reaction time 520 ms · Aiming 440 ms · Max rotation speed 130°/s, patrol and search.",
  "请检查房主的游戏服务器、TCP 转发端口和协议。可在上方改地址，留空回到当前网页服务器。": "Please check the host's game server, TCP forwarding port and protocol. You may change the address above; leave it blank to return to the current web server.",
- "中心选点约覆盖半图，20 秒入场，30 秒冲击。全图震感与耳鸣，首发 5000 积分，之后每次加 1250。": "Center point covers roughly half the map, 20 seconds to enter, 30 seconds to assault. Whole-map tremor and ringing ears, 5000 points initially, +1250 per use.",
+ "打击半径按开放区域面积缩放，20 秒入场，30 秒冲击。全图震感与耳鸣，首发 5000 积分，之后每次加 1250。": "Strike radius scales with active area. Arrives at 20 seconds, impacts at 30. Whole-map tremor and ringing ears, 5000 points initially, +1250 per use.",
  "基础反应 660 ms · 瞄准 560 ms · 转向上限 105°/秒，适合练习。": "Basic reaction time 660 ms · Aiming 560 ms · Max rotation speed 105°/s, suitable for practice.",
- "可变倍镜开镜后：近战键（默认 V）循环倍率，滚轮上推放大、下拉缩小。B 切换独立副镜。": "Variable zoom scope: after opening, melee key (default V) cycles magnification levels; scroll up to enlarge, down to shrink. B switches an independent secondary scope.",
+ "可变倍镜：腰持和开镜均可用滚轮双向循环倍率，开镜时也可按近战键（默认 V）。B 切换独立副镜。": "Cycle zoom in both directions with the wheel, hip or aimed. Melee (V) also cycles while aimed. B switches secondary sights.",
  "加入：在此输入房主的局域网地址或 FRP 公网地址。无需换网页，使用本机配装和存档。": "Join: Enter here the host's LAN address or FRP public address. No need to switch webpage; use local equipment and saves.",
  "请填写房主地址，例如 host:端口 或 http://host:端口，不要附带参数": "Please fill in the host address, e.g., host:port or http://host:port, without parameters",
  "今夜藏身于边境村落深处的一座武装大院中。他掌握着一批失踪的便携式防空导弹的下落。": "Tonight hide deep within a fortified compound in a border village. He knows where a batch of missing portable anti-aircraft missiles are.",
@@ -45,7 +60,7 @@ export const EN = {
  "战术地图选定一片区域，持续 10 秒；离开范围就能避开后续伤害": "Select area on tactical map; lasts 10 sec; leave range to avoid follow-up damage.",
  "敌方 AI 90 血、降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI 90 health, two-tier down · Enemy explosions halved · Flash brief flash",
  "frp-rib.com:25822（留空使用当前网页服务器）": "frp-rib.com:25822 (leave blank to use current web server)",
- "现代战线 · MODERN FRONTLINE 2.5.0": "Modern Frontline 2.5.0",
+ "现代战线 · MODERN FRONTLINE 2.5.1": "Modern Frontline 2.5.1",
  "输入邀请或游戏地址 · TCP 用 域名:端口，加密入口用 wss://": "Invitation or game address · host:port for TCP, wss:// for TLS",
  "连接 / 加入": "Connect / Join",
  "返回本机": "Local server",
@@ -223,7 +238,7 @@ export const EN = {
  "带夜视仪支架、配重包与通讯天线": "With night vision mount, weight package, and comms antenna",
  "只保护躯干要害，没有背包与护肩": "Only protects torso vital areas; no backpack or shoulder armor",
  "左键点击地图：放置全局可见标记": "Left-click map: place globally visible marker",
- "现代战线 v2.5.0 ·": "Modern Frontline v2.5.0 ·",
+ "现代战线 v2.5.1 ·": "Modern Frontline v2.5.1 ·",
  "还没有房间 · 在右侧创建一个": "No rooms yet · Create one on the right",
  "前线收到。保持警戒，准备行动。": "Front line received. Stay vigilant and prepare for action.",
  "确定要重置所有配装与经验值吗？": "Are you sure you want to reset all loadouts and experience values?",
@@ -2243,10 +2258,10 @@ export const EN_PATTERNS = [
  },
  {
   "parts": [
-   "现代战线 v2.5.0 · ",
+   "现代战线 v2.5.1 · ",
    " 单机指令"
   ],
-  "en": "Modern Frontline v2.5.0 · {0} Sandbox Commands"
+  "en": "Modern Frontline v2.5.1 · {0} Sandbox Commands"
  },
  {
   "parts": [

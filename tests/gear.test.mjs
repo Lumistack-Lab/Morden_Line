@@ -20,12 +20,14 @@ test('reload signatures vary by feed; insertion is not the same event as cycling
  const ws={w,state:'reload',stateT:1.8,stateDur:2,game:{audio:{reload(){}}},reloadStage:0};
  motion.advanceReload(ws,{});assert.equal(w.mag,8);assert.equal(w.reserve,0);assert.equal(ws.state,'reload');ws.stateT=2.1;motion.advanceReload(ws,{});assert.equal(w.mag,8);assert.equal(ws.state,'idle');
 });
-test('aim and zoom are independent, variable zoom clamps the wheel',()=>{
+test('aim and zoom are independent, variable zoom wraps in either direction',()=>{
  const ws=Object.assign(Object.create(WeaponSystem.prototype),{slots:[{id:'awp',stats:{zoom:6},info:{optic:'sniper'}}],cur:0,game:{settings:{},audio:{click(){}}},cycleT:1,state:'idle'});
- assert.ok(ws.aimInput({ads:true}));assert.equal(ws.zoomPower,3.2);assert.ok(!ws.adjustZoom(1));
+ assert.ok(ws.aimInput({ads:true}));assert.equal(ws.zoomPower,3.2);assert.ok(ws.adjustZoom(-1));assert.equal(ws.zoomPower,8);ws.adjustZoom(1);assert.equal(ws.zoomPower,3.2);
  ws.adsT=1;assert.ok(ws.adjustZoom(0));assert.equal(ws.zoomPower,8);ws.adjustZoom(-1);assert.equal(ws.zoomPower,3.2);
  ws.w.att={optic:'OPT-09'};ws.w.stats={zoom:10,altZoom:2.5,altOptic:'sniper'};
- ws.adjustZoom(-1);assert.ok(ws.zoomPower<10&&ws.zoomPower>2.5);for(let i=0;i<20;i++)ws.adjustZoom(-1);assert.equal(ws.zoomPower,2.5);
+ delete ws.w.focusZoom;
+ for(const power of [8,6,4,3,2.5,10]){ws.adjustZoom(-1);assert.equal(ws.zoomPower,power);}
+ for(const power of [2.5,3,4,6,8,10]){ws.adjustZoom(1);assert.equal(ws.zoomPower,power);}
  ws.w.id='m4';assert.ok(ws.aimInput({ads:true}));assert.ok(!ws.aimInput({}));ws.game.settings.toggleAim=true;assert.ok(ws.aimInput({adsPressed:true}));assert.ok(ws.aimInput({}));assert.ok(!ws.aimInput({adsPressed:true}));
 });
 

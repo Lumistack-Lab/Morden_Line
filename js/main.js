@@ -6,7 +6,7 @@ import {armCapture,recordFrame} from './record.js';
 import {store} from './storage.js';
 import {filteredKit} from './workbench.js';
 import { resetOrders,consolePanel,fly } from './orders.js';
-import {frameInput,deploy,canNight,unrestricted} from './field.js';
+import {frameInput,deploy,canNight,unrestricted,mapFrame} from './field.js';
 import { LightField } from './lightField.js';
 import { ZoneDial, drawContact } from './zoneDial.js';
 import { Wheel, pingInfo, insertPing, sightDirection, pingDuration, visiblePings } from './wheel.js';
@@ -24,7 +24,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { qualityOf, pixelRatio } from './quality.js';
 import { initTextures, mat, tuneMaterials } from './materials.js';
-import { setTextureSize, smokeNoiseTex } from './textures.js';
+import { setTextureSize } from './textures.js';
 import { setFlashTexture } from './soldier.js';
 import { World } from './world.js';
 import { MAPS } from './maps.js';
@@ -63,23 +63,11 @@ const _lensV = new THREE.Vector3(), _deathTgt = new THREE.Vector3(), _deathUp = 
 // 调色与输出合并为一个全屏通道：线性调色后直接做 ACES 色调映射与 sRGB 转换，
 // 省去中间缓冲往返；四档统一走同一调色与输出转换，保证观感一致。
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, smokeTex: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, roll: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, smokeCover:{value:0},gradeOn: { value: 1 }, lensMask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) }, lensFeather: { value: 0.02 }, lensFade: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, nvg: { value: 0 }, thermal: { value: 0 }, hurt: { value: 0 }, vig: { value: 0.35 }, shock: { value: 0 }, roll: { value: 0 }, wp: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, gradeOn: { value: 1 }, lensMask: { value: new THREE.Vector4(0.5, 0.5, 0.25, 0.25) }, lensFeather: { value: 0.02 }, lensFade: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse, smokeTex; uniform float smokeCover,time, nvg, thermal, hurt, vig, shock, roll, wp, gradeOn, lensFeather, lensFade; uniform vec2 res; uniform vec4 lensMask; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, nvg, thermal, hurt, vig, shock, roll, wp, gradeOn, lensFeather, lensFade; uniform vec2 res; uniform vec4 lensMask; varying vec2 vUv;
     #include <tonemapping_pars_fragment>
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
-    vec3 smokeVeil(vec2 uv){
-      vec2 p=vec2(uv.x*res.x/max(res.y,1.0),uv.y);
-      // 大雾质感：低频、缓慢、低对比的乳白雾幕，避免清晰翻卷或颗粒纹理。
-      float n=texture2D(smokeTex,p*.55+vec2(time*.007,time*.004)).r*.65
-             +texture2D(smokeTex,p*1.1+vec2(-time*.010,time*.006)).g*.35;
-      float lum=clamp(.55+.24*(n-.5),0.,1.);
-      vec3 col=mix(vec3(.64,.66,.68),vec3(.79,.805,.82),lum);
-      // 轻微的四周压暗，让视野像被湿润的浓雾包裹。
-      vec2 edge=(uv-.5)*vec2(1.0,res.y/max(res.x,1.0));
-      col*=1.0-.12*smoothstep(.18,.72,length(edge));
-      return col;
-    }
     void main(){
       // 热成像只作用于瞄具镜口内：先求镜口遮罩，镜外的烟幕仍然照常遮挡。
       float lensMix = 0.0;
@@ -87,7 +75,6 @@ const GradeShader = {
         vec2 q = (vUv - lensMask.xy) / max(lensMask.zw, vec2(1e-5));
         lensMix = (1.0 - smoothstep(1.0 - lensFeather, 1.0, length(q))) * lensFade;
       }
-      if(smokeCover>.999 && lensMix<.001){gl_FragColor=vec4(smokeVeil(vUv),1.);return;}
       if (gradeOn < 0.5) {
         vec3 c = texture2D(tDiffuse, vUv).rgb;
         c = ACESFilmicToneMapping(c);
@@ -139,7 +126,6 @@ const GradeShader = {
       // No film grain in normal vision. NVG and thermal retain sensor noise.
       c = ACESFilmicToneMapping(max(c, 0.0));
       // 热像镜口内穿透烟雾；镜口外保留烟幕遮挡。
-      if(smokeCover>.0001)c=mix(c,smokeVeil(vUv),smokeCover*clamp(1.0-lensMix,0.0,1.0));
       gl_FragColor = sRGBTransferOETF(vec4(c, 1.0));
     }`,
 };
@@ -221,7 +207,7 @@ class OpticPass extends Pass {
             zoom = col;
           }
           float shade=(1.-smoothstep(1.,1.32,r))*(.12+.34*smoothstep(0.,.7,-d.y));
-          gl_FragColor=vec4(zoom,max(m,shade));
+          gl_FragColor=vec4(zoom,max(m,shade*fade));
         }`,
     });
     this.fsQuad = new FullScreenQuad(this.material);
@@ -328,7 +314,7 @@ class ViewModelPass extends Pass {
     try {
       renderer.autoClear=false;
       renderer.setRenderTarget(readBuffer);
-      if(!optic.enabled){
+      if(!optic.enabled || (!optic.mask.shape && optic.mask.fade<1)){
         glass=this.glass.prepare(renderer,readBuffer,this.camera,this.game.player?.ws,this.game.camera);
         if(glass){original=glass.material;glass.material=this.glass.material;}
       }
@@ -570,7 +556,6 @@ class Game {
     this.vmPass.game = this;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.35, 0.5, 0.92);
     this.grade = new ShaderPass(GradeShader);
-    this.grade.uniforms.smokeTex.value = smokeNoiseTex();
     this.grade.material.toneMapped = false; // 着色器内自行执行 ACES 与 sRGB 输出转换
     this.fxaa = new ShaderPass(FXAAShader);
     this.lensPass = new ClearLensPass();
@@ -760,13 +745,14 @@ class Game {
     const blade=this.tapped('blade') || legacyBlade;
     const quick=!blade && this.tapped('melee');
     const s = {
-      zoomStep:focus?(I.wheel?-I.wheel:quick||this.tapped('changeOptic')?0:null):
-        ws?.adjustable&&ws.w?.info?.eyepiece&&!ws.w.stats?.backupSight&&this.tapped('changeOptic')?0:null,
+      zoomStep:ws?.adjustable&&I.wheel ? -I.wheel :
+        (focus && (quick||this.tapped('changeOptic')) ||
+         ws?.adjustable&&ws.w?.info?.eyepiece&&!ws.w.stats?.backupSight&&this.tapped('changeOptic')) ? 0 : null,
       fwd: this.down('fwd'), back: this.down('back'), left: this.down('left'), right: this.down('right'),
       shift: !!(I.keys.ShiftLeft||I.keys.ShiftRight), sprint: this.down('sprint'), deployPressed:!!I.pressed.deploy,jumpPressed: this.tapped('jump'), crouchPressed: this.tapped('crouch'),
       pronePressed: this.tapped('prone'), throwSlot: this.tapped('throwSlot'),
       fire: this.down('fire'), ads: this.down('ads'),
-      reloadPressed: this.tapped('reload'), swapPressed: !focus && I.wheel !== 0 || this.tapped('swap'),
+      reloadPressed: this.tapped('reload'), swapPressed: this.tapped('swap'),
       slot1:this.tapped('slot1'),slot2:this.tapped('slot2'),blade,
       meleePressed: !focus && quick,
       lethalPressed: this.tapped('lethal'), lethal: this.down('lethal'),
@@ -804,7 +790,7 @@ class Game {
     this.bots = []; this.entities = []; this.projectiles = []; this.pickups = []; this.noises = [];
     this.clearPings();
     this.fireRadar = new FireRadar();
-    this.redeployAt=null;this.pinDeploy=false;this.awpMark=0;
+    this.redeployAt=null;this.pinDeploy=false;this.dropStrategy='point';this.dropArea=null;this.deployLayer='roof';this.awpMark=0;
     this.world = null; this.player = null; this.mode = null;
     this.opticPass.world=null;this.lensPass.world=null;this.lightField.configure(this.quality,null);
     this.renderer.toneMappingExposure=1; this.vmScene.environment=null;
@@ -1059,16 +1045,23 @@ class Game {
     });
     const mc = document.getElementById('tacClose'); if (mc) mc.addEventListener('click', () => this.closeTacMap());
     this.deployLayer='roof';
+    el.querySelectorAll('[data-drop]').forEach(b=>b.onclick=()=>{
+      if(this.dropStrategy!==b.dataset.drop){this.redeployAt=null;this.dropArea=null;}
+      this.dropStrategy=b.dataset.drop;this.setTacMode('redeploy');
+      if(!this.player?.alive)document.getElementById('respawnText').textContent='[空格] '+b.textContent;
+    });
     el.querySelector('#pinDrop').onclick=()=>{
       this.pinDeploy=!this.pinDeploy;this.setTacMode('redeploy');
       this.tacHint(this.pinDeploy?'本局重复使用选定点，失效时临时随机部署':'已取消固定，当前标记仅用一次');
     };
     el.querySelector('#clearDrop').onclick=()=>{
-      this.pinDeploy=false;this.redeployAt=null;this.setTacMode('redeploy');this.tacHint('已恢复随机部署');
+      this.pinDeploy=false;this.redeployAt=null;this.dropArea=null;this.dropStrategy='point';this.setTacMode('redeploy');this.tacHint('已恢复随机部署');
       if(!this.player?.alive)document.getElementById('respawnText').textContent='[空格] 随机部署';
     };
     el.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>{
-      this.deployLayer=b.dataset.layer;this.setTacMode('redeploy');
+      this.deployLayer=b.dataset.layer;
+      if(this.redeployAt?.layer!==this.deployLayer)this.redeployAt=null;
+      this.setTacMode('redeploy');
     });
     const mb = document.getElementById('tacModeBtn'); if (mb) mb.addEventListener('click', () => this.setTacMode(this.tacMode === 'mark' ? 'redeploy' : 'mark'));
     el.addEventListener('contextmenu', e => e.preventDefault());
@@ -1088,7 +1081,8 @@ class Game {
     if (document.pointerLockElement) document.exitPointerLock();
     this.tacEl.classList.remove('hidden');
     this.pendingSupport = support;
-    this.zoneDial.reset(support,this.world.def.size);
+    const frame=mapFrame(this.world);
+    this.zoneDial.reset(support,frame.size,frame);
     this.tacEl.classList.toggle('targeting',!!support);
     this.tacNext=0;
     this.input.buttons=0; this.input.pressed={}; this.input.keys={};
@@ -1120,7 +1114,11 @@ class Game {
     this.tacMode = m;
     const layers=document.getElementById('dropLevel');layers.hidden=m!=='redeploy';
     const pin=layers.querySelector('#pinDrop');pin.textContent='固定部署：'+(this.pinDeploy?'开':'关');pin.setAttribute('aria-pressed',String(!!this.pinDeploy));
-    for(const b of layers.querySelectorAll('[data-layer]'))b.setAttribute('aria-pressed',String(b.dataset.layer===this.deployLayer));
+    for(const b of layers.querySelectorAll('[data-layer]')){
+      b.disabled=b.dataset.layer==='inside'&&!!this.world.cityStarts;
+      b.setAttribute('aria-pressed',String(b.dataset.layer===this.deployLayer));
+    }
+    for(const b of layers.querySelectorAll('[data-drop]'))b.setAttribute('aria-pressed',String(b.dataset.drop===this.dropStrategy));
     if (m === 'support') {
       document.getElementById('tacMode').textContent = this.pendingSupport.name;
       this.tacHint('按住左键 0.85 秒 · 提前松开取消 · Esc 退出'); return;
@@ -1130,8 +1128,9 @@ class Game {
     if (el) el.textContent = m === 'redeploy' ? '模式：部署点' : '模式：标记地点';
     if (btn) btn.textContent = m === 'redeploy' ? '切换：标记' : '切换：部署点';
     const dead = this.player && !this.player.alive;
+    const guidance={hot:'部署时靠近最近交火最密集处 · 无热点时使用安全出生点',remote:'部署时远离交火 · 无热点时优先外围',area:'点击地图圈定区域 · 部署时在圈内选择可用落点'};
     this.tacHint(m === 'redeploy'
-      ? (dead ? (unrestricted(this)?'点击部署点 · 不限敌距 · 空格确认部署':'点击选择部署点（距敌人至少 12 米）· 空格确认部署') : '左键点击地图：预设下次阵亡的部署点')
+      ? guidance[this.dropStrategy] || (dead ? (unrestricted(this)?'点击部署点 · 不限敌距 · 空格确认部署':'点击选择部署点（距敌人至少 12 米）· 空格确认部署') : '左键点击地图：预设下次阵亡的部署点')
       : canTeamPing(this.mode, this.player?.team) ? '左键：全局标记 · Shift + 左键：仅本队可见' : '左键点击地图：放置全局可见标记');
     this.drawTacMap();
   }
@@ -1142,10 +1141,16 @@ class Game {
     const v = (e.clientY - r.top - cv.clientTop) / cv.clientHeight;
     if (u < 0 || u > 1 || v < 0 || v > 1) return;
     const w = this.world;
-    const x = u * w.def.size - w.half, z = v * w.def.size - w.half;
+    const frame=mapFrame(w),x=frame.x+(u-.5)*frame.size,z=frame.z+(v-.5)*frame.size;
     if (this.pendingSupport) return;
     if(w.def.playableAt?.(x,z)===false){this.tacHint('超出战场边界');return;}
-    if (this.tacMode === 'redeploy') { this.pickRedeploy(x, z); return; }
+    if (this.tacMode === 'redeploy') {
+      if(this.dropStrategy==='area'){
+        const radius=Math.round(Math.min(36,Math.max(10,frame.size*.09)));
+        this.dropArea={x,z,radius};this.tacHint(`已选区域 · 半径 ${radius} m · 部署时复查落点`);this.drawTacMap();
+      }else if(this.dropStrategy==='point')this.pickRedeploy(x,z);
+      return;
+    }
     const y = w.groundHeight(x, z, 2, 0.3);   // 取地面层，不要标到屋顶上
     const pos = new THREE.Vector3(x, y + 0.6, z);
     const pl = this.player;
@@ -1172,11 +1177,15 @@ class Game {
   drawTacMap() {
     const ctx = this.tacCtx, cv = this.tacCv, w = this.world;
     if (!ctx || !cv || !w) return;
-    const S = cv.width, k = S / w.def.size, half = w.half;
-    const px = x => (x + half) * k, pz = z => (z + half) * k;
+    const frame=mapFrame(w),S=512,k=S/frame.size,left=frame.x-frame.size/2,top=frame.z-frame.size/2;
+    const px=x=>(x-left)*k,pz=z=>(z-top)*k;
+    ctx.setTransform(cv.width/S,0,0,cv.height/S,0,0);
     ctx.clearRect(0, 0, S, S);
     ctx.fillStyle = '#0d110c'; ctx.fillRect(0, 0, S, S);
-    if (w.topDown) ctx.drawImage(w.topDown, 0, 0, S, S);
+    if(w.topDown){
+      ctx.imageSmoothingQuality='high';
+      ctx.drawImage(w.topDown,(left+w.half)*w.topK,(top+w.half)*w.topK,frame.size*w.topK,frame.size*w.topK,0,0,S,S);
+    }
     ctx.fillStyle='rgba(4,22,30,.28)';ctx.fillRect(0,0,S,S);
     ctx.save();ctx.lineWidth=1;ctx.font='10px Consolas,monospace';ctx.textAlign='center';
     for (let i=0;i<8;i++) {
@@ -1197,7 +1206,12 @@ class Game {
       for(const v of [l.a,l.b])ctx.fillRect(px(v.x)-2,pz(v.z)-2,4,4);
     }
     ctx.restore();
-    drawHotspots(ctx, this.fireRadar.sample(this.time), k, -half, -half);
+    drawHotspots(ctx,this.fireRadar.sample(this.time),k,left,top);
+    if(this.dropArea){
+      const {x,z,radius}=this.dropArea;
+      ctx.save();ctx.strokeStyle='#82ffcb';ctx.fillStyle='#56efad32';ctx.lineWidth=2;ctx.setLineDash([5,3]);
+      ctx.beginPath();ctx.arc(px(x),pz(z),radius*k,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();
+    }
     const pl = this.player;
     const label = (x, z, text, color) => {
       if (!text) return;
@@ -1243,7 +1257,7 @@ class Game {
       ctx.fillStyle = '#d4f24a'; ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 6); ctx.lineTo(0, 2); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill();
       ctx.restore();
     }
-    this.zoneDial.draw(ctx,now);
+    this.zoneDial.draw(ctx,now,S);
   }
   alertGroup(g, pos) { if (this.mode && this.mode.alertGroup) this.mode.alertGroup(g, pos); }
   addBot(bot) { this.bots.push(bot); this.entities.push(bot); return bot; }
@@ -1306,9 +1320,9 @@ class Game {
     if (!this.scene || this.state !== 'play' || this.editingKit || this.playMode === 'spectator') return;
     if (!pl?.alive || this.paused || this.menu?.overlayOpen || !this.vmPass?.enabled) return;
     const ws = pl.ws, w = ws?.w;
-    if (!w || ws.adsT <= 0.85 || pl.thirdPerson || pl.mounted) return;
+    if (!w || pl.thirdPerson || pl.mounted) return;
     const highLens = ws.usesOpticLens && !!this.scopeState;
-    const reflexLens = ws.usesReflexLens && !this.scopeState;
+    const reflexLens = ws.usesReflexLens && !this.scopeState && ws.adsT>.52;
     if (!highLens && !reflexLens) return;
     const W = window.innerWidth, H = window.innerHeight;
     let cx, cy, hx, hy;
@@ -1365,7 +1379,7 @@ class Game {
     pass.polar = !!(w.stats?.polar && this.world?.storm && !this.world.clearView);
     pass.thermal = this.scopeState === 'thermal';
     pass.mask.cx = cx; pass.mask.cy = cy;
-    pass.mask.hx = hx; pass.mask.hy = hy; pass.mask.fade = 1;
+    pass.mask.hx = hx; pass.mask.hy = hy; pass.mask.fade = highLens ? ws.scopeBlend : THREE.MathUtils.smoothstep(ws.adsT,.52,.95);
     pass.mask.feather = Math.max(0.004, Math.min(0.12, 1.5 / Math.max(1, Math.min(hx * W, hy * H))));
     // 按瞄具类型差异化筒壁纵深、出瞳与视差；仅高倍镜圆形镜口（shape=0）启用，红点/全息不变。
     if (highLens && pass.mask.shape === 0) {
@@ -1382,7 +1396,7 @@ class Game {
     if (gu) {
       gu.lensMask.value.set(cx, cy, hx, hy);
       gu.lensFeather.value = pass.mask.feather;
-      gu.lensFade.value = 1;
+      gu.lensFade.value = pass.mask.fade;
       gu.thermal.value = pass.thermal ? 1 : 0;
     }
     pass.uniforms.sampleScale.value=reflexLens&&!pass.polar ? Math.tan(zc.fov*Math.PI/360)/Math.tan(this.camera.fov*Math.PI/360) : 1;
@@ -1473,7 +1487,6 @@ class Game {
   renderScene(dt) {
     viewActors(this);
     const fx=this.grade.uniforms;
-    fx.smokeCover.value=this.state==='play'&&!this.editingKit?this.effects.coverAt(this.camera.position):0;
     fx.gradeOn.value=1;
     this.composer.render(dt);
   }

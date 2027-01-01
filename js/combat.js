@@ -272,6 +272,7 @@ export class Projectile {
     this.game = game; this.type = type; this.pos = pos.clone(); this.vel = vel.clone(); this.owner = owner;
     this.fuse = fuse; this.alive = true; this.stuck = false; this.age = 0; this.bounces = 0;
     this.netVis = !!opts.netVis;
+    this.zoneSize=opts.zoneSize;
     if(type==='rocket') {
       this.payload=payload(opts.launcher,opts.kit);
       this.mark=opts.mark;this.follow=opts.follow;
@@ -354,7 +355,7 @@ export class Projectile {
         if(action==='stick')g.audio.click(900,.05,.3,this.pos);
         if(action==='smoke'){
           // 烟雾弹喷烟：CS2 的 can 采样 + 14 秒 smoke_emit 嘶声；未载入时退回原来的合成气流声
-          this.smoking=true;this.fuse=16;g.effects.smokeGrenade(this.pos);if(!g.audio.smokePop?.(this.pos))g.audio.click(600,.6,.3,this.pos);break;
+          this.smoking=true;this.fuse=16;g.effects.smokeGrenade(this.pos,14,this.zoneSize);if(!g.audio.smokePop?.(this.pos))g.audio.click(600,.6,.3,this.pos);break;
         }
       }
       this.mesh.position.copy(this.pos);
@@ -427,7 +428,7 @@ export class Projectile {
         scale:s.blastRadius/5,structure:s.penetration*(s.ammo==='antiArmor'?1.3:1),netVis:this.netVis,
       });
     }
-    else if (this.type === 'bomb') explode(g, this.pos, 8, 180, this.owner, wn, { scale: 1.3, netVis: this.netVis });
+    else if (this.type === 'bomb') explode(g, this.pos, this.zoneSize??8, 180, this.owner, wn, { scale: 1.3, netVis: this.netVis });
     else if (this.type === 'flash') flashAt(g, this.pos, this.owner);
     else if (this.type === 'molotov') {
       const owner = this.owner;

@@ -1,6 +1,6 @@
 {
   "name": "morden-line",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "private": true,
   "type": "module",
   "main": "server.mjs",
@@ -21,7 +21,7 @@
   ],
   "author": "",
   "license": "MIT",
-  "description": "Modern Frontline 2.5.0: a procedural Three.js FPS for Windows and the web, with live room discovery and dual-view optics.",
+  "description": "Modern Frontline 2.5.1: a procedural Three.js FPS for Windows and the web, with live room discovery and dual-view optics.",
   "dependencies": {
     "three": "^0.169.0"
   },

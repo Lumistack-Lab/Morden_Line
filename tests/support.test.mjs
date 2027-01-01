@@ -100,7 +100,7 @@ test('WP requires selecting a zone; bursts, tint, initial damage and ticks stay 
   assert.equal(mode.spent,0);
   assert.equal(enemy.hits.length,0);
   const r=game.request.radius;
-  assert.ok(r>=15 && r<=35);
+  assert.equal(r,9);
   const other=target(game,v(p.x+r+1,p.z));
   assert.ok(mode.useStreak(i,p));
   assert.equal(enemy.hits.length,1);
@@ -198,12 +198,12 @@ function observeComet(game) {
   return fx;
 }
 
-test('comet preview covers half the map and resolves once at 30s through cover, including the rim', () => {
+test('comet preview scales with playable area and resolves once at 30s through cover, including the rim', () => {
   for (const {size,id} of Object.values(MAPS)) {
     const {mode,game,pl,index}=match({size}),fx=observeComet(game),i=index('comet');
     mode.useStreak(i);
     const r=game.request.radius;
-    assert.ok(Math.abs(Math.PI*r*r/(size*size)-.5)<.02,id);
+    assert.equal(r,Math.round(.13*size),id);
     const near=target(game,v(2)),rim=target(game,v(r-.01,0,9)),outside=target(game,v(r+.01)),ally=target(game,v(0,1),'A');
     const prop={x:r-.1,z:0,alive:true,r:1},tank={x:1,z:0,h:5,r:2,alive:true};
     Object.assign(game.world,{props:[prop],tanks:[tank]});
@@ -297,7 +297,7 @@ test('wave reaches even the far corner while visible; mushroom cap expands to th
   }
 });
 
-test('veil spans a wider disc on both peers, with smoke only after the actual grenades land', () => {
+test('veil scales grenade placement and plume radius on both peers, with smoke only after the actual grenades land', () => {
   const a=match({cid:1}), b=match({cid:2});
   const project=({game})=>{
     game.world=new World(game,{size:120});
@@ -310,7 +310,7 @@ test('veil spans a wider disc on both peers, with smoke only after the actual gr
   const i=a.index('veil');
   a.mode.useStreak(i);
   const radius=a.game.request.radius;
-  assert.ok(radius>=22);
+  assert.equal(radius,9);
   a.mode.useStreak(i,v());
   b.mode.handle('area',{...a.packets[0],s:1});
   const grenades=a.game.projectiles, visuals=b.game.projectiles;
@@ -322,11 +322,12 @@ test('veil spans a wider disc on both peers, with smoke only after the actual gr
   assert.equal(ca.length,grenades.length);
   assert.deepEqual(ca,cb);
   const spread=ca.map(p=>Math.hypot(p.x,p.z));
-  assert.ok(Math.max(...spread)>15 && Math.max(...spread)<=radius);
+  assert.ok(Math.abs(Math.max(...spread)-radius*.73)<.05);
+  assert.ok([...grenades,...visuals].every(g=>g.zoneSize===radius*.29));
   assert.ok(spread.includes(0));
   for(let i=0;i<36;i++) {
-    const a=i*Math.PI/18,p=v(18*Math.cos(a),18*Math.sin(a));
-    assert.ok(ca.some(c=>c.distanceTo(p)<5.5));
+    const a=i*Math.PI/18,p=v(radius*.8*Math.cos(a),radius*.8*Math.sin(a));
+    assert.ok(ca.some(c=>c.distanceTo(p)<grenades[0].zoneSize));
   }
 });
 test('all eight support prices rise from 1.1.4 and the first comet costs exactly 5000 points',()=>{

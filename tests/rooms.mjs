@@ -110,6 +110,20 @@ let browser,relay;try {
  await host.evaluate(()=>{game.player.ws.switchTo(0);game.mode.sendState()});
  await guest.waitForFunction(id=>game.mode.players.get(id)?.model.gun.visible && !game.mode.players.get(id)?.bladeId,serial,{timeout:6000});
  console.log('remote draw and stow matched');
+ // A synthetic host-only outfit. No local asset or player profile is required.
+ const bytes=await host.evaluate(async()=>{
+   const {operators}=await import('./js/operators.js');operators.push(['fixture','Demo','', '#40e070']);
+   globalThis.localOutfits={flags:{fixture:{}},dress(p,c){p.costume=c;},settleSuit(){}};
+   const p=game.player;p.loadout.gear={model:'fixture',tint:'#40e070'};game.mode.sendState();
+   return game.mode.look?.surface?.length;
+ });
+ assert.ok(bytes>100&&bytes<=60000,`visitor length ${bytes}`);
+ await guest.waitForFunction(id=>{
+   const p=game.mode.players.get(id);return p?.lookReady&&p.model.neck.children.some(o=>o.material?.vertexColors&&o.geometry.attributes.color);
+ },serial,{timeout:8000});
+ await host.evaluate(()=>{game.player.loadout.gear={model:'guard',tint:'#467755'};game.mode.sendState();});
+ await guest.waitForFunction(id=>{const p=game.mode.players.get(id);return !p.lookRev&&p.model.costume?.id==='guard';},serial,{timeout:6000});
+ console.log('visitor surface and public outfit restored',bytes);
  // Compete for the final slot over the real relay. Neither side can double-spend.
  for(const page of duo)await page.evaluate(()=>{
    game.player.stats.score=50000;

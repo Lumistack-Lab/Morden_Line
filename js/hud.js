@@ -278,6 +278,7 @@ export class HUD {
         delete C.scope_glass; delete C.scope_steady;
       }
     } else if (!C.scopeHidden) { sc.classList.add('hidden'); C.scopeHidden = true; }
+    _cStyle(C, 'scope_op', sc, 'opacity', scoped&&ws.usesOpticLens ? ws.scopeBlend : 1);
     const awp=ws.factoryScope&&scoped==='sniper';
     if(awp)_cText(C,'awpPow',this._awpPower,`极夜  /  ${ws.zoomPower.toFixed(1)}×`);
     _cClass(C, 'scope_glass', sc, 'heavyGlass', !!awp);

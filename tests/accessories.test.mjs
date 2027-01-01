@@ -33,7 +33,7 @@ test('改装倍率与夜视夹镜可反复切换，原配 AWP 的双段模式不
     ws.adsT=1;
     if(z!==z2){assert.ok(!ws.toggleOptic());assert.ok(ws.adjustZoom(0));}else assert.ok(ws.toggleOptic());
     assert.equal(ws.viewOptic,mode);assert.equal(ws.zoomPower,z2);
-    if(z!==z2){for(let i=0;i<16;i++)ws.adjustZoom(1);}else assert.ok(ws.toggleOptic());
+    if(z!==z2){ws.adjustZoom(-1);assert.equal(ws.zoomPower,z);ws.adjustZoom(1);assert.equal(ws.zoomPower,z2);ws.adjustZoom(-1);}else assert.ok(ws.toggleOptic());
     assert.equal(ws.zoomPower,z);
   }
   assert.equal(sanitizeBinds({reload:'KeyB'}).changeOptic,'');

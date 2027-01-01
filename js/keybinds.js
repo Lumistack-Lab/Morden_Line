@@ -1,5 +1,5 @@
 // 键位绑定：动作表、默认值、友好键名、校验
-// code 一律使用 KeyboardEvent.code / 鼠标用 Mouse0..Mouse4（与 input 记录保持一致）
+// code 一律使用 KeyboardEvent.code / 鼠标用 Mouse0..Mouse4（与 input 记录保持一致；滚轮保留给变倍）
 
 export const BIND_ACTIONS = [
   // 移动
@@ -24,7 +24,7 @@ export const BIND_ACTIONS = [
   // 武器与道具
   { id: 'slot1', name: '主武器', group: '武器与道具', def: 'Digit1' },
   { id: 'slot2', name: '副武器', group: '武器与道具', def: 'Digit2' },
-  { id: 'swap', name: '切换武器', group: '武器与道具', def: '', note: '滚轮' },
+  { id: 'swap', name: '切换武器', group: '武器与道具', def: '' },
   { id: 'blade', name: '装备近战刀', group: '武器与道具', def: 'Digit3' },
   { id: 'throwSlot', name: '切换投掷物', group: '武器与道具', def: 'Digit7' },
   { id: 'support', name: '战略轮盘', group: '武器与道具', def: 'KeyG' },
@@ -74,7 +74,7 @@ export function keyName(code) {
   return code;
 }
 
-// 动作当前展示名（未绑定时用动作自带的说明，例如切换武器显示「滚轮」）
+// 动作当前展示名（未绑定时用动作自带的说明）
 export function bindLabel(actionId, binds) {
   const code = binds && binds[actionId];
   if (code) return keyName(code);

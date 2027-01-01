@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {mapFrame} from '../js/field.js';
 import {Menu} from '../js/menu.js';
 import {consolePanel} from '../js/orders.js';
 import {DEFAULT_BINDS,BIND_EXTRA} from '../js/keybinds.js';
@@ -18,7 +19,7 @@ function setup(t,binds={}) {
     createElement:element,getElementById:element,addEventListener:noop};
   globalThis.document=document;
   t.after(()=>{delete globalThis.document;});
-  const Game=runInNewContext(`(${gameClass})`,{window,document,BIND_EXTRA,consolePanel});
+  const Game=runInNewContext(`(${gameClass})`,{window,document,BIND_EXTRA,consolePanel,mapFrame});
   const g=Object.assign(Object.create(Game.prototype),{canvas,state:'play',paused:false,
     settings:{binds:{...DEFAULT_BINDS,...binds}},input:{keys:{},pressed:{},buttons:0},
     player:{alive:true,ws:{w:{id:'m4'},cancelThrow:noop}},profile:{classes:[]},mode:{canChangeClass:true},

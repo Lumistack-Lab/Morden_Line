@@ -58,6 +58,9 @@ export class WeaponSystem {
   // 仅高倍瞄具用镜内放大通道；红点/全息/侧置备用机瞄保持原版实模 ADS。
   get usesOpticLens(){return !this.bladeEquipped && !this.sideAim && ['sniper','acog','thermal'].includes(this.viewOptic);}
   // 红点/全息保留实模与 3D 镜片：只按镜片投影区域放大镜内画面，镜外维持原始视野。
+  get scopeBlend(){
+    return this.usesOpticLens ? THREE.MathUtils.smoothstep(this.adsT,.46,.98) : 0;
+  }
   get usesReflexLens(){return !this.bladeEquipped && !this.sideAim && !this.w?.alt && ['reddot','holo'].includes(this.viewOptic) && this.zoomPower>1.001;}
   get usesLensZoom(){return this.usesOpticLens || this.usesReflexLens;}
   get adjustable(){
@@ -69,8 +72,9 @@ export class WeaponSystem {
     const w=this.w,lo=this.factoryScope?3.2:w.stats.altZoom,hi=this.factoryScope?8:w.stats.zoom;
     const stages=this.factoryScope||w.att?.optic==='OPT-06'?[lo,hi]:[lo,...[2,3,4,6,8,10,12,15,16,20,24,28].filter(x=>x>lo&&x<hi),hi];
     const i=stages.indexOf(this.zoomPower);
-    const next=stages[step===0?(i+1)%stages.length:clamp(i+Math.trunc(step),0,stages.length-1)];
-    if(next===this.zoomPower)return true; // show the current limit without switching weapons
+    const n=stages.length;
+    const next=stages[((Math.max(0,i)+(Math.trunc(step)||1))%n+n)%n];
+    if(next===this.zoomPower)return true; // a full revolution in one frame
     if(this.factoryScope){this.scopeStage=next===8?2:1;w.focusZoom=next;}
     else {w.focusZoom=next;w.alt=next===lo;}
     this.game.audio.click(950+next*35,.035,.11);return true;
@@ -707,7 +711,7 @@ export class WeaponSystem {
     // 红点/全息/折叠副镜保持原版表现。
     const third = !!(pl.thirdPerson && !pl.mounted);
     const scoped = !third && !sideAim && (['sniper','acog','thermal'].includes(optic) || w.alt) && this.adsT > 0.85;
-    const lensAds = scoped && this.usesOpticLens;
+    const lensAds = !third && this.scopeBlend>=1;
     const ironAds = !third && !this.bladeEquipped && !sideAim && optic === 'iron' && this.adsT > 0.5;
     const legacyReflex = scoped && !this.usesOpticLens && optic !== 'iron';
     const nadeOut = this.state === 'cook' || (this.state === 'throw' && this.grenade);
@@ -757,7 +761,8 @@ export class WeaponSystem {
       // 手腕只跟随一点点，避免整条前臂像根棍子一样乱转
       this.nadeHand.rotation.set(rx * 0.12, 0, rz * 0.15);
     }
-    game.scopeState = scoped && !sideAim && optic !== 'iron' ? (w.alt && optic === 'reddot' ? 'reflex' : optic) : null;
+    const showScope = this.usesOpticLens ? !third && this.scopeBlend>0 : scoped;
+    game.scopeState = showScope && !sideAim && optic !== 'iron' ? (w.alt && optic === 'reddot' ? 'reflex' : optic) : null;
     const cone = this.currentSpread();
     const fovHalf = Math.max(0.01, (game.scopeFov ?? game.camera.fov) * DEG * 0.5);
     const gapPx = Math.min(innerHeight * 0.18, innerHeight * 0.5 * Math.tan(cone * DEG * 0.5) / Math.tan(fovHalf));

@@ -1,4 +1,5 @@
 import {unpackOutfit,outfitKey} from './operators.js';
+import {fitVisitor} from './visitor.js';
 import {releaseSuit} from './costume.js';
 import { buildBlade,finish } from './blade.js';
 // 远端玩家的本地实体：复制士兵模型 + 状态插值 + 命中上报（伤害由受害者本地结算）
@@ -67,10 +68,11 @@ export class NetPlayer {
     this.hasState = true;
     this.tposT = this.game.time;
   }
-  setOutfit(key){
+  setOutfit(key,surface=null){
     const gear=unpackOutfit(key);if(!gear)return;
     const old=this.model;
     const next=createSoldierModel(this.style,this.weaponId,{},'none',gear);
+    if(surface&&!fitVisitor(next,surface)){releaseSuit(next);return;}
     applyFlashTex(next);next.root.position.copy(old.root.position);next.root.quaternion.copy(old.root.quaternion);
     next.root.visible=old.root.visible;if(this.tag)next.root.add(this.tag);
     if(this.blade)next.torso.add(this.blade);

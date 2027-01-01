@@ -27,7 +27,8 @@ export class ZoneDial {
     window.addEventListener('blur', () => this.cancel());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.cancel(); });
   }
-  reset(zone=null, size=1) {
+  reset(zone=null, size=1,center={x:0,z:0}) {
+    this.center=center;
     this.cancel(); this.zone=zone; this.size=size; this.pointer=null; this.progress=0;
   }
   cancel() {
@@ -60,11 +61,11 @@ export class ZoneDial {
     if (this.progress<1) return;
     const {x,y}=this.pointer;
     this.cancel();
-    this.confirm((x-.5)*this.size,(y-.5)*this.size,this.zone);
+    this.confirm(this.center.x+(x-.5)*this.size,this.center.z+(y-.5)*this.size,this.zone);
   }
-  draw(ctx,now) {
+  draw(ctx,now,S=this.cv.width) {
     if (!this.zone) return;
-    const S=this.cv.width, p=this.pointer || {x:.5,y:.5};
+    const p=this.pointer || {x:.5,y:.5};
     const x=p.x*S,y=p.y*S, R=this.zone.radius*S/this.size;
     const valid=!this.pointer || this.valid();
     const hue=valid ? (this.hold?'#d4f24a':'#81f4ed') : '#ff765f';

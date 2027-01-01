@@ -1,12 +1,13 @@
 // Tactical map, local simulation and network playback all use the same map units.
 import * as THREE from 'three';
 
-const fixed = {cluster:23, sentry:45, veil:23};
+const footprint = {comet:.13, cluster:.082, wp:.055, veil:.076};
 export function zoneRadius(id,world) {
-  // πr² = half the square map's area, before clipping to the playable boundary.
-  if (id==='comet') return Math.round(world.half*Math.sqrt(2/Math.PI));
-  if (id==='wp') return Math.min(24, Math.round(world.half*.44));
-  return fixed[id];
+  if(id==='sentry')return 45;
+  if(!Object.hasOwn(footprint,id))return;
+  const rects=world.regions?.map(key=>world.def.layout.regions[key]);
+  const area=rects?.reduce((sum,r)=>sum+(r.x1-r.x0)*(r.z1-r.z0),0) || (2*world.half)**2;
+  return Math.max(5,Math.round(Math.sqrt(area)*footprint[id]));
 }
 
 // A deterministic fan around the selected centre, projected onto the first roof or floor.

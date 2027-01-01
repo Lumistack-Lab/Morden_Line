@@ -412,7 +412,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('lethal')}致命装备 ${kbd1('tactical')}战术装备 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}投掷物 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v2.5.0 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v2.5.1 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r,'[data-replays]',()=>replayMenu(this));
     this.on(r,'[data-last-clip]',()=>this.game.lastClip?.save());
@@ -1073,7 +1073,7 @@ export class Menu {
             <div class="set-row"><span>瞄准方式</span><div class="seg" data-t="toggleAim"><div data-v="0" class="${S.toggleAim?'':'sel'}">长按瞄准</div><div data-v="1" class="${S.toggleAim?'sel':''}">切换瞄准</div></div></div>
           </section>
           <section data-panel="controls">
-            <div class="qualityNote">可变倍镜开镜后：近战键（默认 V）循环倍率，滚轮上推放大、下拉缩小。B 切换独立副镜。</div>
+            <div class="qualityNote">可变倍镜：腰持和开镜均可用滚轮双向循环倍率，开镜时也可按近战键（默认 V）。B 切换独立副镜。</div>
             ${rng('sens', '鼠标灵敏度', 0.2, 3, 0.05, fmts.sens)}
             ${rng('adsSens', '开镜灵敏度倍率', 0.3, 1.5, 0.05, fmts.adsSens)}
             ${tog('invertY', '反转 Y 轴')}
@@ -1247,7 +1247,7 @@ export class Menu {
     const r = this.render(`
       <div class="bindpage">
         <div class="hdr" style="margin-bottom:14px">自定义键位<small>点击键位即可修改 · Esc 取消 · 右键解绑</small></div>
-        <div class="bind-note">「切换武器」始终支持鼠标滚轮，这里可额外绑一个键；冲刺和近战各带一个备用键（右 Shift / 鼠标侧键）。同一按键可绑定多个动作，冲突仅提示，不自动交换。</div>
+        <div class="bind-note">滚轮仅用于变倍。用主副武器键换枪，也可单独绑定切换键；冲刺和近战各带一个备用键（右 Shift / 鼠标侧键）。同一按键可绑定多个动作，冲突仅提示，不自动交换。</div>
         <div class="bind-grid">${groups}</div>
         <div id="kbConflicts" role="status" aria-live="polite" hidden style="flex:none;max-height:16vh;overflow:auto;white-space:pre-line;font-size:13px;line-height:1.55;color:#ffc478;padding:8px 12px;margin-top:8px;border-left:3px solid #efa753;background:#efa75312"></div>
         <div class="bind-actions">

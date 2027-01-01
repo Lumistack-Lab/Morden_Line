@@ -1,4 +1,12 @@
-# Morden Line · Modern Frontline 2.5.0
+# Morden Line · Modern Frontline 2.5.1
+
+**2.5.1 · Optics, smoke and tactical deployment**
+
+- The eyepiece, magnified view and reticle transition together. In combat the wheel cycles variable zoom in either direction, even from the hip. Use **1 / 2** to switch weapons.
+- Smoke expands through connected space. Lighting, path length and age affect visibility instead of a white screen overlay. Thermal scopes still see through smoke.
+- Multiplayer synchronizes outfits and colours. Peers can render a simplified in-match mesh without installing custom scripts. Update all clients together.
+- Missile, cluster, phosphorus and smoke barrage radii scale with active play area. Open **M** and use the deployment sidebar to select a hotspot, remote location, area or precise point. Pin a strategy to reuse it. Invalid choices fall back to a safe spawn.
+- Landing above 11 m/s can cause fall damage regardless of armour. Deploy your parachute early.
 
 **2.5.0 · Desktop, rooms and optics**
 
@@ -126,7 +134,7 @@ Rebind or unbind keys in **Settings → Custom Keybinds**. In the shooting range
 | Crouch / Slide | Caps Lock |
 | Prone / Stand up | Z |
 | Fire / Aim | Left mouse / Right mouse |
-| Reload / Switch weapon | R / Mouse wheel |
+| Reload / Primary and secondary / Cycle zoom | R / 1, 2 / Mouse wheel |
 | Optic mode / Weapon light / Exclusive kit | B / L / T |
 | Melee / Equip knife / Cycle throwable | V or Side button 1 / 3 / 7 |
 | Lethal / Tactical equipment | E / Q |

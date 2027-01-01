@@ -1636,8 +1636,8 @@ export class World {
   groundHeight(x, z, feetY, radius, step = 0.45) {
     let g = 0;
     const bx = this.boxes, r = radius * 0.7;
-    const low=feetY-2;
-    let cand = this._gatherBoxes(x - r, z - r, x + r, z + r,this.def.id==='neon'?low:-Infinity,feetY+step);
+    const low=feetY-2,city=this.def?.id==='neon';
+    let cand = this._gatherBoxes(x - r, z - r, x + r, z + r,city?low:-Infinity,feetY+step);
     if (cand) {
       for (let i = 0; i < this._candCount; i++) {
         const b = bx[cand[i]];
@@ -1646,7 +1646,7 @@ export class World {
         if (b.frame && !intersects(b.frame,x,z,r)) continue;
         g = b.y1;
       }
-      if(g<low&&this.def.id==='neon'&&step<4){
+      if(g<low&&city&&step<4){
         // Looking down a shaft or off a roof: search the entire column.
         cand=this._gatherBoxes(x-r,z-r,x+r,z+r);
         for(let i=0;i<this._candCount;i++){
@@ -1949,15 +1949,20 @@ export class World {
 
   // ---------- 小地图 ----------
   buildTopDown() {
-    const N = 512, cv = document.createElement('canvas'); cv.width = cv.height = N;
+    const N = this.def.layout?3072:1536, cv = document.createElement('canvas'); cv.width = cv.height = N;
     const ctx = cv.getContext('2d');
-    ctx.fillStyle = 'rgba(30,34,30,0.9)'; ctx.fillRect(0, 0, N, N);
+    ctx.fillStyle='#1e343e';ctx.fillRect(0,0,N,N);
     const k = N / this.def.size;
-    const sorted = [...this.boxes].filter(b => b.y1 > 0.3 && b.y1 < 40 && (b.x1 - b.x0) < this.def.size).sort((a, b) => a.y1 - b.y1);
-    for (const b of sorted) {
-      const v = Math.min(200, 70 + b.y1 * 12);
-      ctx.fillStyle = `rgb(${v},${v},${v * 0.95})`;
-      ctx.fillRect((b.x0 + this.half) * k, (b.z0 + this.half) * k, (b.x1 - b.x0) * k, (b.z1 - b.z0) * k);
+    const sorted=this.boxes.filter(b=>!b.disabled&&b.y1>.3&&b.y1<150&&b.x1-b.x0<this.def.size).sort((a,b)=>a.y1-b.y1);
+    for(const b of sorted){
+      const x=(b.x0+this.half)*k,y=(b.z0+this.half)*k,dx=(b.x1-b.x0)*k,dz=(b.z1-b.z0)*k;
+      const h=Math.min(1,Math.log2(1+b.y1)/6),d=(.22+h*1.6)*k;
+      if(Math.min(dx,dz)>k){ctx.fillStyle='#0e202a';ctx.fillRect(x+d,y+d,dx,dz);}
+      ctx.fillStyle=`rgb(${57+99*h},${80+96*h},${90+89*h})`;ctx.fillRect(x,y,dx,dz);
+      if(Math.min(dx,dz)>1.2*k){
+        ctx.strokeStyle='#afdbdf90';ctx.lineWidth=Math.max(1,.125*k);ctx.strokeRect(x,y,dx,dz);
+        ctx.fillStyle='#deffff5c';ctx.fillRect(x,y,dx,.18*k);
+      }
     }
     if(this.districtAt){
       // Tint the same ground regions used by the district lookup, once per build.

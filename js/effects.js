@@ -3,6 +3,7 @@ import { qualityOf } from './quality.js';
 import { Debris } from './artDebris.js';
 // 视觉特效：粒子、曳光弹、弹孔、爆炸、天气
 import * as THREE from 'three';
+import {ignite,plumeDepth} from './plume.js';
 import { particleTex, smokeNoiseTex } from './textures.js';
 import { rand } from './util.js';
 
@@ -260,47 +261,8 @@ export class Effects {
     this.flashLight(pos, 0xffffff, 80, 0.25, 20);
     for (let i = 0; i < 6; i++) this.smoke.emit({ x: pos.x, y: pos.y + 0.2, z: pos.z, vx: rand(-1, 1), vy: rand(0.2, 1), vz: rand(-1, 1), drag: 1, life: 2, s0: 0.3, s1: 1.8, c0: [0.8, 0.8, 0.8], a0: 0.35 });
   }
-  smokeGrenade(pos, dur = 14) {
-    // 体积烟雾壳：单层球壳 + 可平铺噪声，片元内两次采样，软边衰减，避免逐像素实时噪声高开销。
-    this.cloudGeo??=new THREE.SphereGeometry(1,24,16);
-    this.cloudMat??=new THREE.ShaderMaterial({
-      uniforms:{
-        map:{value:this.texSmokeNoise}, uTime:{value:0},
-        color:{value:new THREE.Color(0x9ba1a7)},
-        fogColor:{value:new THREE.Color()}, fogDensity:{value:0},
-      },
-      vertexShader:`varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vFog;
-        uniform float fogDensity;
-        void main(){
-          vUv=uv;
-          vec4 mv=modelViewMatrix*vec4(position,1.0);
-          vN=normalize(normalMatrix*normal);
-          vV=normalize(-mv.xyz);
-          float d=length(mv.xyz);
-          vFog=1.0-exp(-fogDensity*fogDensity*d*d);
-          gl_Position=projectionMatrix*mv;
-        }`,
-      fragmentShader:`uniform sampler2D map; uniform float uTime,fogDensity; uniform vec3 color,fogColor;
-        varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vFog;
-        void main(){
-          vec3 a=texture2D(map,vUv*vec2(2.0,1.2)+vec2(uTime*.012,uTime*.007)).rgb;
-          vec3 b=texture2D(map,vUv*vec2(4.0,2.2)+vec2(-uTime*.019,uTime*.011)).rgb;
-          float n=a.r*.60+b.g*.40;
-          // 更低的密度阈值与基础厚度，让烟壳从外面看是连贯的浓烟墙，而不是半透明薄雾。
-          float density=smoothstep(.08,.58,n*.76+a.b*.24);
-          float facing=abs(dot(normalize(vN),normalize(vV)));
-          float edge=smoothstep(0.0,.30,facing);
-          float alpha=clamp((.28+density)*edge,0.0,1.0)*.97;
-          if(alpha<.012) discard;
-          vec3 col=color*(.66+.54*n)+vec3(.045)*a.b;
-          col=mix(col,fogColor,vFog);
-          gl_FragColor=vec4(col,alpha);
-        }`,
-      transparent:true, depthWrite:false, side:THREE.FrontSide,
-    });
-    const core=new THREE.Mesh(this.cloudGeo,this.cloudMat);
-    core.position.copy(pos);core.position.y+=1;core.visible=false;this.scene.add(core);
-    this.smokeClouds.push({ core, pos: pos.clone(), r: 0, maxR: 5.5, t: 0, dur });
+  smokeGrenade(pos, dur = 14, radius=5.5) {
+    this.smokeClouds.push(ignite(this,pos,dur,radius));
   }
   addFireSource(pos, r = 0.5, dur = Infinity, dmg = null) {
     const f = { pos: pos.clone(), r, t: 0, dur, dmg, acc: 0 };
@@ -409,18 +371,8 @@ export class Effects {
     for (let i = this.smokeClouds.length - 1; i >= 0; i--) {
       const c = this.smokeClouds[i];
       c.t += dt;
-      // 消散阶段缩短到 0.6 秒，避免烟团缓慢缩回。
-      const shrink = 0.6;
-      c.r = Math.min(c.maxR, c.t * 9) * (c.t > c.dur - shrink ? Math.max(0, (c.dur - c.t) / shrink) : 1);
-      if (c.t > c.dur) { c.core.removeFromParent();this.smokeClouds.splice(i, 1); continue; }
-      c.core.visible=c.r>.01;c.core.scale.set(c.r,c.r*.68,c.r);
-      c.core.rotation.y+=dt*.05;
-      // 单层体积烟壳即整团烟雾，不再叠加外层烟团粒子。
-    }
-    if (this.smokeClouds.length && this.cloudMat) {
-      const u = this.cloudMat.uniforms;
-      u.uTime.value += dt;
-      if (this.scene.fog) { u.fogColor.value.copy(this.scene.fog.color); u.fogDensity.value = this.scene.fog.density; }
+      if(c.t>=c.dur){c.dispose();this.smokeClouds.splice(i,1);continue;}
+      c.core.material.uniforms.age.value=c.t;
     }
     // 弹壳
     const sm = this._shellMesh;
@@ -469,27 +421,9 @@ export class Effects {
     }
   }
   // 烟雾遮挡
-  coverAt(p){
-    let opacity=0;
-    for(const c of this.smokeClouds){
-      const d=Math.hypot(p.x-c.pos.x,(p.y-c.pos.y-1)/.68,p.z-c.pos.z);
-      // 烟内只保留轻烟薄幕：约 45% 的场景仍然可见，不再近乎全盲；
-      // 外层烟壳负责视觉上的整团浓烟，烟幕外缘平滑衰减到 0。
-      opacity=Math.max(opacity,Math.min(.55,c.r/.55,1+(c.r-d)/.42));
-    }
-    return opacity;
-  }
   smokeBlocks(a, b) {
-    for (const c of this.smokeClouds) {
-      if (c.r < 1) continue;
-      // 线段到点距离
-      const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
-      const apx = c.pos.x - a.x, apy = c.pos.y + 1 - a.y, apz = c.pos.z - a.z;
-      const L2 = abx * abx + aby * aby + abz * abz;
-      const t = Math.max(0,Math.min(1,(apx*abx+apy*aby/(.68*.68)+apz*abz)/Math.max(.000001,L2+aby*aby*(1/(.68*.68)-1))));
-      const dx = a.x + abx * t - c.pos.x, dy = a.y + aby * t - c.pos.y - 1, dz = a.z + abz * t - c.pos.z;
-      if (dx * dx + dy * dy / (.68*.68) + dz * dz < c.r * c.r) return true;
-    }
+    let depth=0;
+    for(const c of this.smokeClouds)if((depth+=plumeDepth(c,a,b))>1.45)return true;
     return false;
   }
   clear() {
@@ -500,7 +434,7 @@ export class Effects {
     this.decals.length = 0;
     this.shells.length = 0;
     if (this._shellMesh) { this._shellMesh.count = 0; this._shellMesh.visible = false; }
-    for(const c of this.smokeClouds)c.core.removeFromParent();
+    for(const c of this.smokeClouds)c.dispose();
     this.fires.length = 0; this.smokeClouds.length = 0;
     this.setWeather(null);
   }
