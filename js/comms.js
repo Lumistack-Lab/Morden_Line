@@ -15,9 +15,7 @@ export class Comms {
     this.channel.onclick = () => { this.team = !this.team; this.refresh(); this.field.focus(); };
     this.mic.onclick = () => { if (this.stream || this.waiting) this.stop(); else this.enable(); this.field.focus(); };
     this.key = e => this.onKey(e);
-    this.blur = () => this.stop();
     window.addEventListener('keydown',this.key,true);
-    window.addEventListener('blur',this.blur);
     this.unsub = [this.net.on('chat',m => this.receive(m,false)),this.net.on('voice',m => this.receive(m,true)),this.net.on('closed',()=>this.dispose())];
     this.refresh();
   }
@@ -72,7 +70,7 @@ export class Comms {
     if (now < (this.rates.get(k)||0)) return;
     this.rates.set(k,now+(voice?30:250));
     if (!voice) { if (typeof m.text === 'string') this.line(`[${m.team?'队内':'全局'}] ${r.n}：${m.text.slice(0,160)}`); return; }
-    if (typeof m.pcm !== 'string' || m.pcm.length > 8192 || this.g.paused) return;
+    if (typeof m.pcm !== 'string' || m.pcm.length > 8192) return;
     const ctx = this.audio(); if (ctx.state !== 'running') return;
     let data; try { data = atob(m.pcm); } catch { return; }
     if (data.length !== 4096) return;
@@ -97,7 +95,7 @@ export class Comms {
       this.source = ctx.createMediaStreamSource(stream);
       const node = this.node = ctx.createScriptProcessor(2048,1,1);
       node.onaudioprocess = ev => {
-        if (!this.stream || this.g.paused || this.g.ending || !this.net.ws || this.net.ws.bufferedAmount > 64000) return;
+        if (!this.stream || !this.net.ws || this.net.ws.bufferedAmount > 64000) return;
         const x = ev.inputBuffer.getChannelData(0); let raw = '';
         for (let i=0;i<x.length;i++) { const q = Math.max(-1,Math.min(1,x[i]))*32767|0; raw += String.fromCharCode(q&255,(q>>8)&255); }
         this.send({e:'voice',pcm:btoa(raw)});
@@ -113,7 +111,7 @@ export class Comms {
   }
   dispose() {
     if (this.done) return; this.done = true; this.stop(); this.close(false);
-    for (const u of this.unsub) u(); window.removeEventListener('keydown',this.key,true); window.removeEventListener('blur',this.blur);
+    for (const u of this.unsub) u(); window.removeEventListener('keydown',this.key,true);
     this.ctx?.close().catch(()=>{}); this.root.remove();
   }
 }

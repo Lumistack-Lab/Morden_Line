@@ -723,7 +723,7 @@ class Game {
   }
   pause(v) {
     if (this.state !== 'play') return;
-    if (v) { this.wheel.cancel(); this.mode?.comms?.stop(); }
+    if (v) { this.wheel.cancel(); }
     this.paused = v;
     this.input.buttons=this.input.wheel=this.input.mdx=this.input.mdy=0;
     this.input.keys={};this.input.pressed={};
