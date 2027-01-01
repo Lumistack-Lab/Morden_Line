@@ -96,7 +96,11 @@ export class Menu {
     this.camTarget = { pos: new THREE.Vector3(-0.3, 1.45, 4.2), look: new THREE.Vector3(0.6, 1.15, 0) };
     this.camLook = this.camTarget.look.clone();
     this.gunRotY = -Math.PI / 2; this.gunRotX = 0; this.gunSpin = true;
-    this.lobby = { filming:0, mode: 'tdm', map: 'dune', diff: 1, allies: 5, enemies: 6, time: 10 };
+    const p=game.settings.localMatchPreset;
+    const num=(key,fallback,min)=>Number.isInteger(p?.[key])?Math.max(min,Math.min(2147483647,p[key])):fallback;
+    this.lobby = { filming:p?.filming===1?1:0, mode:['tdm','dom','ffa'].includes(p?.mode)?p.mode:'tdm',
+      map:MP_MAPS.some(m=>m.id===p?.map)?p.map:'dune', areas:areas.some(([id])=>id===p?.areas)?p.areas:7,
+      diff:AI_LEVELS.some(([id])=>id===p?.diff)?p.diff:1, allies:num('allies',5,0), enemies:num('enemies',6,0), time:num('time',10,1) };
     this.campDiff = 1;
     this.selClass = Math.min(Math.max(0, game.profile.selClass || 0), Math.max(0, (game.profile.classes?.length || 1) - 1));
     this.buildScene();
@@ -526,7 +530,11 @@ export class Menu {
           </div>
         </div>
       </div>`, 'solid', 'lobby');
-    capturePicker(this,r,'mp');areaEvents(r,L);
+    const savePreset=()=>{
+      this.game.settings.localMatchPreset={...L};
+      this.game.saveSettings();
+    };
+    capturePicker(this,r,'mp');areaEvents(r,L,savePreset);
     const upd = () => {
       r.querySelector('.modeNotice').hidden = L.mode !== 'dom';
       r.querySelector('#limitTxt').textContent = '\u4ec5\u5728\u5bf9\u5c40\u65f6\u95f4\u7ed3\u675f\u65f6\u7ed3\u7b97\u80dc\u8d1f';
@@ -535,9 +543,9 @@ export class Menu {
       if (allies) allies.disabled = L.mode === 'ffa';
     };
     upd();
-    this.on(r, '.mode', el => { L.mode = el.dataset.m; r.querySelectorAll('.mode').forEach(d => d.classList.toggle('sel', d === el)); upd(); });
-    this.on(r, '.mapc', el => { L.map = el.dataset.map; r.querySelectorAll('.mapc').forEach(d => d.classList.toggle('sel', d === el)); });
-    r.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => { L[sg.dataset.k] = +d.dataset.v; if(sg.dataset.k==='diff') r.querySelector('.ai-help').textContent=aiHelp(L.diff); sg.querySelectorAll('div').forEach(x => x.classList.toggle('sel', x === d)); })));
+    this.on(r, '.mode', el => { L.mode = el.dataset.m; r.querySelectorAll('.mode').forEach(d => d.classList.toggle('sel', d === el)); upd(); savePreset(); });
+    this.on(r, '.mapc', el => { L.map = el.dataset.map; r.querySelectorAll('.mapc').forEach(d => d.classList.toggle('sel', d === el)); savePreset(); });
+    r.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => { L[sg.dataset.k] = +d.dataset.v; if(sg.dataset.k==='diff') r.querySelector('.ai-help').textContent=aiHelp(L.diff); sg.querySelectorAll('div').forEach(x => x.classList.toggle('sel', x === d)); savePreset(); })));
     r.querySelectorAll('.lobby-num').forEach(inp => {
       // Preserve the user's edit while typing; normalize after leaving the field.
       inp.addEventListener('change', () => {
@@ -552,7 +560,7 @@ export class Menu {
         }
         L[key] = Math.max(+inp.min, Math.min(+inp.max, n));
         inp.value = String(L[key]);
-        upd();
+        upd(); savePreset();
       });
     });
     this.on(r, '[data-a=loadout]', () => this.showLoadouts('lobby'));
