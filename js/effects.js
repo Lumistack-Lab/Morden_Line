@@ -159,9 +159,9 @@ export class Effects {
     this.game.tape?.event(0,pos,dir);
     for (let i = 0; i < 5; i++) {
       const s = rand(2, 5) * 0.4;
-      this.add.emit({ x: pos.x + dir.x * i * 0.04, y: pos.y + dir.y * i * 0.04, z: pos.z + dir.z * i * 0.04, vx: dir.x * s, vy: dir.y * (0.75 + i * 0.1), vz: dir.z * s, life: 0.06, s0: 0.2 * big, s1: 0.4 * big, c0: [3.6, 2.35, 1.1], a0: 0.92 });
+      this.add.emit({ x: pos.x + dir.x * i * 0.04, y: pos.y + dir.y * i * 0.04, z: pos.z + dir.z * i * 0.04, vx: dir.x * s, vy: dir.y * (0.75 + i * 0.1), vz: dir.z * s, life: 0.08, s0: 0.24 * big, s1: 0.55 * big, c0: [4.2, 2.8, 1.3], a0: 1 });
     }
-    this.smoke.emit({ x: pos.x, y: pos.y, z: pos.z, vx: dir.x * 1.5 + rand(-0.2, 0.2), vy: 0.4, vz: dir.z * 1.5, life: 0.8, s0: 0.1, s1: 0.68, c0: [0.7, 0.7, 0.7], a0: 0.15 * big, drag: 2 });
+    this.smoke.emit({ x: pos.x, y: pos.y, z: pos.z, vx: dir.x * 1.5 + rand(-0.2, 0.2), vy: 0.4, vz: dir.z * 1.5, life: 0.8, s0: 0.1, s1: 0.68, c0: [0.78, 0.78, 0.78], a0: 0.2 * big, drag: 2 });
     if (light) this.flashLight(pos, 0xffb060, 4 * big, 0.06, 9);
   }
 
