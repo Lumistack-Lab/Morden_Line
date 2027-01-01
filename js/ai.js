@@ -782,7 +782,7 @@ export class Bot {
     const count=Math.min(this.stats.mag-this.mag,this.reserve);if(!count)return;
     this.poseDuration=this.reloadT=this.stats.reload*(this.stats.shellReload?count:1);
     this.mag+=count;this.reserve-=count;
-    this.game.audio.reload('out', this.weaponId);
+    this.game.audio.reload('out', this.weaponId, this.pos);
   }
 
   tryFire(dt, target, dist) {

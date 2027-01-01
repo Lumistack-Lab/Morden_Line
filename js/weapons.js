@@ -255,7 +255,12 @@ export class WeaponSystem {
   // Exact critically damped response to the accumulated shot impulse. Sample before
   // camera/trace; the shot itself never teleports the reticle on its firing frame.
   trackRecoil(dt){
-    const rate=this.w?.stats?.type==='sniper'?31:39, decay=Math.exp(-rate*dt);
+    if(this.w?.stats?.type==='sniper'){
+      this.viewRise=this.rp;this.viewYaw=this.recoilYaw||0;
+      this.vmKick=damp(this.vmKick,0,14,dt);this.vmRot=damp(this.vmRot,0,10,dt);
+      return;
+    }
+    const rate=39, decay=Math.exp(-rate*dt);
     for(const [key,v,target] of [['viewRise','riseVelocity',this.rp],['viewYaw','yawVelocity',this.recoilYaw||0]]){
       const x=(this[key]||0)-target, speed=this[v]||0, c=speed+rate*x;
       this[key]=target+(x+c*dt)*decay;
@@ -454,16 +459,24 @@ export class WeaponSystem {
     if (!st.suppressed) pl.revealT = 1.5;
     // 后坐力
     const adsMul = (w.braced?.74:1)*lerp(1, 0.75, this.adsT) * (pl.crouchT > 0.5 ? 0.85 : 1);
-    const kick = st.recoilV * 1.45 * DEG * adsMul;
+    const sniper=st.type==='sniper';
+    const kick = st.recoilV * (sniper?1.9:1.45) * DEG * adsMul;
     const side = (Math.random() - 0.4) * st.recoilH * 1.35 * DEG * adsMul;
     // Recover independently of mouse pitch/yaw. The cap follows the current absolute angle:
     // pulling down opens headroom, looking overhead spends it. Per-shot kick is unchanged.
     const recoilCap = recoilCeiling(pl.pitch, pl.punchV);
     this.rp=Math.min(recoilCap,this.rp+kick);
     this.recoilYaw=clamp((this.recoilYaw||0)-side,-.095,.095);
-    // Visual-only weapon kick adds punch without changing camera recoil.
-    this.kickDrive=Math.min(.14,(this.kickDrive||0)+(.047+st.recoilV*.033)*adsMul);
-    this.vmRoll=clamp((this.vmRoll||0)+side*.42,-.035,.035);
+    if(sniper){
+      this.viewRise=this.rp;this.viewYaw=this.recoilYaw;
+      this.vmKick=Math.min(.24,this.vmKick+.06+st.recoilV*.045);
+      this.vmRot=Math.min(.36,this.vmRot+.06+st.recoilV*.065);
+      this.vmRoll=clamp((this.vmRoll||0)+(Math.random()-.5)*.05,-.1,.1);
+      pl.punch(st.recoilV*.012);
+    }else{
+      this.kickDrive=Math.min(.14,(this.kickDrive||0)+(.047+st.recoilV*.033)*adsMul);
+      this.vmRoll=clamp((this.vmRoll||0)+side*.42,-.035,.035);
+    }
   }
   muzzleWorld(out) {
     const w = this.w;

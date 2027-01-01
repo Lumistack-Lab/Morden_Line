@@ -1212,7 +1212,7 @@ class Game {
       for(const v of [l.a,l.b])ctx.fillRect(px(v.x)-2,pz(v.z)-2,4,4);
     }
     ctx.restore();
-    drawHotspots(ctx,this.fireRadar.waves(this.time),k,left,top);
+    drawHotspots(ctx,this.fireRadar.waves(this.time),k,left,top,this.fireRadar.sample(this.time));
     if(this.dropArea){
       const {x,z,radius}=this.dropArea;
       ctx.save();ctx.strokeStyle='#82ffcb';ctx.fillStyle='#56efad32';ctx.lineWidth=2;ctx.setLineDash([5,3]);

@@ -561,7 +561,7 @@ export class HUD {
         (cx1 - cx0) / mpp * scale, (cy1 - cy0) / mpp * scale);
     }
     ctx.globalAlpha = 1;
-    drawHotspots(ctx, game.fireRadar?.waves(game.time), scale, pl.pos.x, pl.pos.z);
+    drawHotspots(ctx, game.fireRadar?.waves(game.time), scale, pl.pos.x, pl.pos.z, game.fireRadar?.sample(game.time));
     ctx.save(); ctx.rotate(heading);
     ctx.fillStyle = 'rgba(225,245,160,.1)';
     ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-S*.45,-S*.72); ctx.lineTo(S*.45,-S*.72); ctx.closePath(); ctx.fill();

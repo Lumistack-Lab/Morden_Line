@@ -480,18 +480,21 @@ export class Audio {
       for(let i=0;i<(brush?5:3);i++)burst(i*(brush?.057:.026),1800+Math.random()*3400,brush?780:2600,brush?.22:.115,brush?.91:.61);
     }else if(surface==='wood')burst(.016,295,151,.22,1.9,4);
   }
-  reload(stage, id) {
+  reload(stage, id, pos = null) {
+    if(pos && this.spatial(pos).dist>18)return;
+    const scale=pos ? .38 : 1;
     const bank = id && RELOAD_BANK[id];
     if (bank) {
       const list = bank[stage];
       if (list && list.length) {
-        const vol = bank.gain ?? 0.8;
+        const vol = (bank.gain ?? 0.8)*scale;
         const ok = stage === 'shell'
-          ? this.pickFx(list, vol, null, { key: id + ':shell', rateVar: 0.03, rev: 0.08 })
-          : this.seqFx(list, vol, null, { rev: 0.08 });
+          ? this.pickFx(list, vol, pos, { key: id + ':shell', rateVar: 0.03, rev: 0.08 })
+          : this.seqFx(list, vol, pos, { rev: 0.08 });
         if (ok) return;
       }
     }
+    if(pos){this.click(1250,.045,.25*scale,pos);return;}
     if (stage === 'out') { this.click(1800, 0.05, 0.35); this.click(900, 0.08, 0.25); }
     else if (stage === 'in') { this.click(1200, 0.06, 0.45); setTimeout(() => this.click(2600, 0.03, 0.35), 40); }
     else if (stage === 'bolt') { this.click(2200, 0.05, 0.4); setTimeout(() => this.click(1500, 0.06, 0.4), 90); }
