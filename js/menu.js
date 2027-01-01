@@ -962,7 +962,7 @@ export class Menu {
     };
     apply.onclick=()=>{
       let v;try{v=read();}catch{area.oninput();return;}
-      if(c.model)v.model=c.model;if(c.tint)v.tint=c.tint;
+      if(v.model===undefined&&c.model)v.model=c.model;if(v.tint===undefined&&c.tint)v.tint=c.tint;
       g.profile.classes[ci]=v;g.saveProfile();this._pickerClose();this.showLoadouts();
     };
     area.focus();
@@ -1112,7 +1112,8 @@ export class Menu {
             ${tog('damageNumbers', '伤害数字')}
             <div class="save-settings">
               <div><div class="qualityNote">${store.status}</div><div class="qualityNote" data-save-note role="status"></div></div>
-              <div class="save-actions"><button class="btn ghost small" data-a="exportsave">导出存档</button><button class="btn ghost small" data-a="resetp">重置存档</button></div>
+              <div class="save-actions"><button class="btn ghost small" data-a="importsave">导入存档</button><button class="btn ghost small" data-a="exportsave">导出存档</button><button class="btn ghost small" data-a="resetp">重置存档</button></div>
+              <input type="file" accept=".json,application/json" data-save-file hidden>
             </div>
           </section>
           <section data-panel="reticle">
@@ -1245,7 +1246,9 @@ export class Menu {
       this.showSettings(from,this.settingsCategory);
     }));
     this.on(r, '[data-a=keybinds]', () => this.showKeybinds(from));
-    this.on(r, '[data-a=exportsave]', () => {
+    const saveNote=r.querySelector('[data-save-note]'),saveFile=r.querySelector('[data-save-file]');
+    this.on(r, '[data-a=exportsave]', async () => {
+      this.game.saveProfile();this.game.saveSettings();await store.flush();
       const payload=store.exportData();
       const stamp=new Date().toISOString().replace(/[:.]/g,'-');
       const name=`modern-frontline-save-${stamp}.json`;
@@ -1253,9 +1256,19 @@ export class Menu {
       const a=document.createElement('a');a.href=url;a.download=name;
       document.body.append(a);a.click();a.remove();
       setTimeout(()=>URL.revokeObjectURL(url),60000);
-      const note=r.querySelector('[data-save-note]');
-      if(note)note.textContent=`已导出存档文件：${name}`;
+      if(saveNote)saveNote.textContent=`已导出存档文件：${name}`;
     });
+    this.on(r, '[data-a=importsave]', () => { saveFile.value='';saveFile.click(); });
+    saveFile.onchange=async()=>{
+      const file=saveFile.files?.[0];if(!file)return;
+      try{
+        if(file.size>524288)throw Error('large');
+        store.importData(await file.text());
+        if(await store.flush()){location.reload();return;}
+        if(saveNote)saveNote.textContent='导入失败：本机存档未同步。';
+      }catch{if(saveNote)saveNote.textContent='导入失败：文件无效、版本不兼容或超过 512 KB。';}
+      saveFile.value='';
+    };
     this.on(r, '[data-a=resetp]', async () => { if (confirm('确定要重置所有配装与经验值吗？')) { store.removeItem('mf_profile'); if(await store.flush())location.reload(); } });
   }
 

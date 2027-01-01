@@ -12,6 +12,24 @@ function warn(message='浏览器未允许保存或存储已满，本次更改仅
   document.body?.append(notice);setTimeout(()=>notice.remove(),9000);
 }
 const keys=['mf_profile','mf_settings','mf_netname','mf_netaddress','mf_range_best'];
+function parseSave(text){
+  let value;
+  try{value=JSON.parse(text);}catch{throw Error('bad save');}
+  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('bad save');
+  const raw=value.data&&typeof value.data==='object'&&!Array.isArray(value.data)?value.data:value;
+  const data={};
+  for(const [key,val] of Object.entries(raw)){
+    if(!keys.includes(key))continue;
+    if(typeof val!=='string')throw Error('bad value');
+    if(key==='mf_profile'||key==='mf_settings'){
+      const obj=JSON.parse(val);
+      if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('bad data');
+    }
+    data[key]=val;
+  }
+  if(!Object.keys(data).length)throw Error('empty save');
+  return data;
+}
 let disk=null,revision=0,pending=Promise.resolve(),dirty=false,failed=false;
 async function request(payload){
   const r=await fetch('/local/save',{method:'POST',headers:{'X-MF-Save':'1'},mode:'same-origin',cache:'no-store',
@@ -79,6 +97,11 @@ export const store={
       if(value!==null)data[key]=String(value);
     }
     return {version:1,revision,exportedAt:new Date().toISOString(),data};
+  },
+  importData(text){
+    const data=parseSave(text);
+    for(const key of keys)this.setItem(key,Object.hasOwn(data,key)?data[key]:null);
+    return Object.keys(data);
   },
   get status(){return failed?'本机存档未同步':disk?'本机存档 · %LOCALAPPDATA% / Modern-Frontline / Saves / player.json':'浏览器存档 · 使用 Windows 启动器可启用本机文件';},
   getItem(key){

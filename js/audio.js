@@ -123,7 +123,7 @@ export class Audio {
     if (!AC) { this.enabled = false; return; }
     const c = this.ctx = new AC({latencyHint:'interactive'});
     this.master = c.createGain(); this.master.gain.value = this.volume;
-    this.comp = c.createDynamicsCompressor(); this.comp.threshold.value = -14; this.comp.ratio.value = 6;
+    this.comp = c.createDynamicsCompressor(); this.comp.threshold.value = -10; this.comp.ratio.value = 4; this.comp.knee.value = 12; this.comp.attack.value = 0.0015; this.comp.release.value = 0.12;
     this.master.connect(this.comp); this.comp.connect(c.destination);
     // 混响
     this.reverb = c.createConvolver();
@@ -306,22 +306,29 @@ export class Audio {
     return true;
   }
 
-  // 第一人称开火时的近场冲击：只加重贴近镜头的低频与瞬态，不改变传播/远处听感。
+  // 第一人称开火时的近场冲击：只加重贴近镜头的低频、胸腔中频与瞬态，不改变传播/远处听感。
   localShotPunch(type, amount = 1) {
     if (!this.ctx || !this.enabled) return;
     const c = this.ctx, t = c.currentTime;
     const heavy = /awp|sniper|shotgun|rifle_heavy|lmg/.test(type || '');
+    // 低频顶肩：更低的落点与稍长的衰减，让枪声有“身体”而不只是响。
     const os = c.createOscillator(), og = c.createGain();
     os.type = 'sine';
-    os.frequency.setValueAtTime((heavy ? 58 : 82) * 2.1, t);
-    os.frequency.exponentialRampToValueAtTime((heavy ? 58 : 82) * 0.55, t + 0.085);
-    const vol = (heavy ? 0.42 : 0.3) * amount;
-    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(vol, t + 0.004); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-    os.connect(og); og.connect(this.master); os.start(t); os.stop(t + 0.16);
+    os.frequency.setValueAtTime((heavy ? 64 : 86) * 2.3, t);
+    os.frequency.exponentialRampToValueAtTime(heavy ? 44 : 56, t + 0.095);
+    const vol = (heavy ? 0.62 : 0.46) * amount;
+    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(vol, t + 0.002); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    os.connect(og); og.connect(this.master); os.start(t); os.stop(t + 0.2);
+    // 胸腔中频：短促带通噪声，补齐低频与高频之间的空洞。
+    const ms = this.noiseSrc(), mf = c.createBiquadFilter(), mg = c.createGain();
+    mf.type = 'bandpass'; mf.frequency.setValueAtTime(heavy ? 330 : 480, t); mf.frequency.exponentialRampToValueAtTime(heavy ? 150 : 230, t + 0.07); mf.Q.value = 0.7;
+    mg.gain.setValueAtTime(0.0001, t); mg.gain.exponentialRampToValueAtTime((heavy ? 0.3 : 0.22) * amount, t + 0.003); mg.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    ms.connect(mf); mf.connect(mg); mg.connect(this.master); ms.start(t); ms.stop(t + 0.1);
+    // 高频裂口：非常短的瞬态，负责“脆”。
     const n = this.noiseSrc(), hp = c.createBiquadFilter(), ng = c.createGain();
-    hp.type = 'highpass'; hp.frequency.value = 2600;
-    ng.gain.setValueAtTime(0.12 * amount, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
-    n.connect(hp); hp.connect(ng); ng.connect(this.master); n.start(t); n.stop(t + 0.04);
+    hp.type = 'highpass'; hp.frequency.value = 2900;
+    ng.gain.setValueAtTime(0.19 * amount, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
+    n.connect(hp); hp.connect(ng); ng.connect(this.master); n.start(t); n.stop(t + 0.05);
   }
   shot(type, pos, suppressed = false, id, reach = Infinity) {
     if (!this.ctx || !this.enabled) return;
@@ -360,14 +367,21 @@ export class Audio {
     const ng = c.createGain(); ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(1.0, t + 0.002); ng.gain.exponentialRampToValueAtTime(0.001, t + P.dec * (suppressed ? 0.5 : 1));
     n.connect(bp); bp.connect(ng); ng.connect(o);
     n.start(t); n.stop(t + P.dec + 0.05);
+    // 高频裂口：合成枪声单独听时也需要一个立得住的瞬态。
+    {
+      const cr = this.noiseSrc(), ch = c.createBiquadFilter(), cg = c.createGain();
+      ch.type = 'highpass'; ch.frequency.value = 3200;
+      cg.gain.setValueAtTime(0.34 * (1 - far * 0.7), t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
+      cr.connect(ch); ch.connect(cg); cg.connect(o); cr.start(t); cr.stop(t + 0.035);
+    }
     // 低频冲击
     if (!suppressed || sp.dist < 5) {
       const os = c.createOscillator(); os.type = 'sine';
-      os.frequency.setValueAtTime(P.thump * 2.2, t); os.frequency.exponentialRampToValueAtTime(P.thump * 0.5, t + 0.12);
-      const og = c.createGain(); og.gain.setValueAtTime(P.tv * (1 - far * 0.5), t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-      os.connect(og); og.connect(o); os.start(t); os.stop(t + 0.2);
+      os.frequency.setValueAtTime(P.thump * 2.5, t); os.frequency.exponentialRampToValueAtTime(P.thump * 0.48, t + 0.12);
+      const og = c.createGain(); og.gain.setValueAtTime(P.tv * 1.35 * (1 - far * 0.5), t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      os.connect(og); og.connect(o); os.start(t); os.stop(t + 0.24);
     }
-    if (!pos && !suppressed) this.localShotPunch(type, 0.4);
+    if (!pos && !suppressed) this.localShotPunch(type, 0.8);
     if(type==='awp' && !suppressed){
       // Short high crack, hollow body and progressively darker reflections.
       for(const [delay,hz,decay,level] of [[0,3540,.041,.82],[.012,370,.27,.78],[.082,1560,.17,.25],[.172,840,.35,.18],[.31,485,.68,.13]]){

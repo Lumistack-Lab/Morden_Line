@@ -646,14 +646,22 @@ export class Player {
     }
     const sideRoll = ws.sideAim ? -.79 * ws.adsT : 0;
     const rollTarget = lerp(ws.sprintT*Math.sin(ws.bobPhase)*.01,-.06,this.slideBlend||0) + sideRoll - peek*.21;
-    cam.rotation.z += (rollTarget - cam.rotation.z) * (1 - Math.exp(-9 * dt));
+    this.rollStance = damp(this.rollStance||0, rollTarget, 9, dt);
+    // 开火瞬时侧倾：独立于姿态缓动直接叠加，保留脆快的枪口冲击感。
+    cam.rotation.z = this.rollStance + (ws.camRoll || 0);
+    // 后推：只沿视线反向平移镜头几厘米，不改准星指向。
+    const push = ws.camPush || 0;
+    if (push) {
+      const cp = Math.cos(camPitch), fx = -Math.sin(camYaw) * cp, fy = Math.sin(camPitch), fz = -Math.cos(camYaw) * cp;
+      cam.position.x -= fx * push; cam.position.y -= fy * push; cam.position.z -= fz * push;
+    }
     // 第三人称开镜不放大主镜头 FOV（否则视野会被镜倍率拉近）；仅第一人称沿用镜倍率。
     const tp = this.thirdPerson && !this.mounted;
     const zoom = tp ? 1 : lerp(1, ws.zoomPower, ws.adsT * ws.adsT);
     const base = this.game.settings.fov;
     const f = 2 * Math.atan(Math.tan(base * DEG / 2) / zoom) / DEG;
     this.sprintFov = damp(this.sprintFov, this.sprinting ? 4 : 0, 8, dt);
-    const aimFov = f + this.sprintFov * (1 - ws.adsT);
+    const aimFov = f + this.sprintFov * (1 - ws.adsT) - (ws.fovKick || 0);
     this.aimFov = aimFov;
     // 第一人称光学瞄具只在镜片区域内放大；主场景维持原 FOV，镜外仍显示枪身与导轨。
     const lensView = !this.thirdPerson && !this.mounted && ws.usesLensZoom;
