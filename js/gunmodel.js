@@ -307,10 +307,12 @@ function buildGunInner(weaponId, view, camo, opts) {
   // ---------- 长枪 ----------
   const is95=weaponId==='qbz95'||weaponId==='qbb95';
   // Bevelled side profiles in the Z/Y plane. Keep indexed buffers for distant material batches.
-  function shell(name,outline,width,material,parent=root){
-    const key=name+':'+width+':'+outline.join(';')+':'+low;
+  function shell(name,outline,width,material,parent=root,holes=[]){
+    const holeKey=holes.length?':'+holes.map(h=>h.join(';')).join('|'):'';
+    const key=name+':'+width+':'+outline.join(';')+holeKey+':'+low;
     if(!geoCache.has(key)){
       const shape=new THREE.Shape(outline.map(([z,y])=>new THREE.Vector2(-z,y)));
+      if(holes.length)shape.holes=holes.map(h=>new THREE.Path(h.map(([z,y])=>new THREE.Vector2(-z,y))));
       const geo=new THREE.ExtrudeGeometry(shape,{depth:width,bevelEnabled:!low,bevelThickness:.002,bevelSize:.002,bevelSegments:2});
       geo.translate(0,0,-width/2);geo.rotateY(Math.PI/2);
       geo.setIndex(Array.from({length:geo.attributes.position.count},(_,i)=>i));geoCache.set(key,geo);
@@ -498,8 +500,21 @@ function buildGunInner(weaponId, view, camo, opts) {
     const parent=boltGroup||root;
     const by=boltGroup ? .035-boltGroup.position.y : .035;
     const bz=boltGroup ? -boltGroup.position.z : 0;
-    add(cgeo(.009,.009,.058,10),steel,.044,by,bz,0,Math.PI/2,0,parent);
-    add(new THREE.SphereGeometry(.016,10,7),steel,.074,by,bz,0,0,0,parent);
+    if (weaponId==='awp') {
+      // AWP 下弯栓柄与黑色椭圆栓球，保留在枪身右侧（正 X）随拉栓后移。
+      const hzz = bz - 0.042;
+      add(cgeo(.0078,.0078,.028,10),steel,.036,by+.001,hzz,0,Math.PI/2,0,parent);
+      const a=new THREE.Vector3(.046,by+.001,hzz), b=new THREE.Vector3(.066,by-.016,hzz+.012);
+      const dir=b.clone().sub(a), len=dir.length();
+      const arm=add(cgeo(.0062,.0062,len,10),steel,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,0,0,0,parent);
+      arm.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir.normalize());
+      add(cgeo(.0088,.0088,.006,12),dark,b.x-.004,b.y+.002,b.z-.004,0,Math.PI/2,0,parent);
+      const knob=add(new THREE.SphereGeometry(.0155,12,9),mat('rubber'),b.x+.002,b.y-.004,b.z+.003,0,0,0,parent);
+      knob.scale.set(1,.86,1.22);
+    } else {
+      add(cgeo(.009,.009,.058,10),steel,.044,by,bz,0,Math.PI/2,0,parent);
+      add(new THREE.SphereGeometry(.016,10,7),steel,.074,by,bz,0,0,0,parent);
+    }
   }
   if (!low) {
     const cuts=def.type==='smg'?5:def.type==='lmg'?10:7;
@@ -520,15 +535,30 @@ function buildGunInner(weaponId, view, camo, opts) {
   }
   // 枪管
   const bz0 = hz1, bz1 = hz1 - barrel;
-  add(cgeo(0.0095, 0.0095, barrel + 0.05, SEG), mat('gunMetal'), 0, 0.035, (bz0 + bz1) / 2 + 0.025);
   let muzzleZ = bz1;
-  if (!low) {
-    // 枪管螺母 + 导气箍 + 前段加粗枪管
-    add(cgeo(0.0135, 0.0135, 0.018, SEG), metal, 0, 0.035, bz0 - 0.008);
-    if (barrel > 0.18) {
-      add(bgeo(0.026, 0.026, 0.026), metal, 0, 0.052, bz0 - barrel * 0.36);
-      add(cgeo(0.0042, 0.0042, hand * 0.16, 8), steel, 0, 0.066, bz0 - barrel * 0.22);
-      add(cgeo(0.0115, 0.0115, barrel * 0.3, SEG), metal, 0, 0.035, bz1 + barrel * 0.2);
+  if (weaponId === 'awp') {
+    // AWP 自由浮动重枪管：机匣前轴承座、粗枪管段、前段阶梯收细；没有导气管。
+    add(cgeo(0.0185, 0.0185, 0.056, SEG), metal, 0, 0.035, bz0 - 0.016);
+    add(cgeo(0.0138, 0.0142, barrel * 0.46 + 0.035, SEG), metal, 0, 0.035, bz0 - (barrel * 0.46) / 2 - 0.012);
+    add(cgeo(0.0118, 0.0108, barrel * 0.58 + 0.03, SEG), metal, 0, 0.035, bz0 - barrel * 0.46 - (barrel * 0.58) / 2 + 0.022);
+    if (!low) {
+      // 枪管根部环形台阶与纵向铣槽
+      det(cgeo(0.0146, 0.0146, 0.012, SEG), dark, 0, 0.035, bz0 - barrel * 0.46 + 0.004);
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3;
+        det(bgeo(0.0022, 0.0022, barrel * 0.34), dark, Math.cos(a) * 0.0132, 0.035 + Math.sin(a) * 0.0132, bz0 - barrel * 0.25);
+      }
+    }
+  } else {
+    add(cgeo(0.0095, 0.0095, barrel + 0.05, SEG), mat('gunMetal'), 0, 0.035, (bz0 + bz1) / 2 + 0.025);
+    if (!low) {
+      // 枪管螺母 + 导气箍 + 前段加粗枪管
+      add(cgeo(0.0135, 0.0135, 0.018, SEG), metal, 0, 0.035, bz0 - 0.008);
+      if (barrel > 0.18) {
+        add(bgeo(0.026, 0.026, 0.026), metal, 0, 0.052, bz0 - barrel * 0.36);
+        add(cgeo(0.0042, 0.0042, hand * 0.16, 8), steel, 0, 0.066, bz0 - barrel * 0.22);
+        add(cgeo(0.0115, 0.0115, barrel * 0.3, SEG), metal, 0, 0.035, bz1 + barrel * 0.2);
+      }
     }
   }
   if (M.mag === 'tube') add(cgeo(0.015, 0.015, hand + barrel * 0.7), metal, 0, 0.005, hz0 - (hand + barrel * 0.7) / 2);
@@ -568,6 +598,17 @@ function buildGunInner(weaponId, view, camo, opts) {
     for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) det(bgeo(0.004, 0.01, 0.012), dark, sx * 0.0125, 0.035, muzzleZ - 0.022 - i * 0.02);
     det(cgeo(0.0125, 0.0125, 0.002, SEG), dark, 0, 0.035, muzzleZ - 0.079);
     muzzleZ -= 0.08;
+  } else if (weaponId === 'awp') {
+    // AWP 原装双室制退器：粗端帽、两侧泄气口和前端内凹膛口。
+    add(cgeo(0.0155, 0.0168, 0.072, SEG), dark, 0, 0.035, muzzleZ - 0.036);
+    add(cgeo(0.0188, 0.0188, 0.02, SEG), metal, 0, 0.035, muzzleZ - 0.012);
+    add(cgeo(0.0182, 0.0182, 0.01, SEG), metal, 0, 0.035, muzzleZ - 0.063);
+    for (const sx of [-1, 1]) for (let i = 0; i < 2; i++)
+      det(bgeo(0.004, 0.009, 0.016), dark, sx * 0.0162, 0.035, muzzleZ - 0.032 - i * 0.024);
+    if (!low) for (let i = 0; i < 2; i++)
+      det(cgeo(0.0173, 0.0173, 0.003, SEG, true), steel, 0, 0.035, muzzleZ - 0.021 - i * 0.024);
+    add(new THREE.CircleGeometry(0.0105, 16), mat('lensDark'), 0, 0.035, muzzleZ - 0.0725, 0, Math.PI, 0);
+    muzzleZ -= 0.072;
   } else {
     add(cgeo(0.013, 0.013, 0.04, SEG), metal, 0, 0.035, muzzleZ - 0.02);
     det(cgeo(0.0125, 0.0125, 0.003, SEG), steel, 0, 0.035, muzzleZ - 0.038);
@@ -692,6 +733,7 @@ function buildGunInner(weaponId, view, camo, opts) {
     const r = v => +(v * K).toFixed(4);
     const so = low ? 16 : machined ? 64 : 32;
     const rubber = mat('rubber');
+    const scopeM = factory ? dark : metal;
     const baseY = railY + opticLift;
     // 一体式双镜环底座：底部咬住导轨，上方托住镜筒，带横向锁紧螺母
     add(bgeo(0.03, 0.014, 0.15), metal, 0, baseY + 0.012, oz);
@@ -704,10 +746,10 @@ function buildGunInner(weaponId, view, camo, opts) {
       det(cgeo(0.0055, 0.0055, 0.006, 6), steel, -0.017, baseY + 0.018, zz, 0, 0, Math.PI / 2);
     }
     // 主镜筒
-    add(cgeo(r(0.0158), r(0.0158), 0.23, so), metal, 0, sy, oz);
+    add(cgeo(r(0.0158), r(0.0158), 0.23, so), scopeM, 0, sy, oz);
     // 物镜：收腰过渡 → 喇叭形物镜罩 → 遮光筒，前端收一圈细倒角
-    add(cgeo(r(0.0215), r(0.0158), 0.022, so), metal, 0, sy, oz - 0.125);
-    add(cgeo(r(0.0292), r(0.0215), 0.06, so), metal, 0, sy, oz - 0.165);
+    add(cgeo(r(0.0215), r(0.0158), 0.022, so), scopeM, 0, sy, oz - 0.125);
+    add(cgeo(r(0.0292), r(0.0215), 0.06, so), scopeM, 0, sy, oz - 0.165);
     add(cgeo(r(0.03), r(0.03), 0.026, so), dark, 0, sy, oz - 0.207);
     det(cgeo(r(0.0306), r(0.0306), 0.0028, so, true), metal, 0, sy, oz - 0.197);
     det(cgeo(r(0.0306), r(0.0306), 0.0028, so, true), steel, 0, sy, oz - 0.2135);
@@ -725,7 +767,7 @@ function buildGunInner(weaponId, view, camo, opts) {
           Math.sin(a)*r(.0233),sy+Math.cos(a)*r(.0233),oz+.161-len/2,0,0,-a);
       }
     } else for (let i = 0; i < 4; i++) det(cgeo(r(0.0201), r(0.0201), 0.0024, so, true), steel, 0, sy, oz + 0.094 + i * 0.007);
-    add(cgeo(r(0.0232), r(0.0164), 0.044, so), metal, 0, sy, oz + 0.142);
+    add(cgeo(r(0.0232), r(0.0164), 0.044, so), scopeM, 0, sy, oz + 0.142);
     add(cgeo(r(0.0246), r(0.0246), 0.022, so, true), rubber, 0, sy, oz + 0.176);
     det(cgeo(r(0.0252), r(0.0252), 0.003, so, true), dark, 0, sy, oz + 0.169);
     det(cgeo(r(0.0252), r(0.0252), 0.003, so, true), dark, 0, sy, oz + 0.182);
@@ -739,16 +781,16 @@ function buildGunInner(weaponId, view, camo, opts) {
     }
     // 顶部高低旋钮、右侧风偏旋钮、左侧视差旋钮：底座 + 滚花旋帽 + 顶盖
     const tubeTop = sy + r(0.0158), tubeSide = r(0.0158);
-    add(cgeo(r(0.0138), r(0.0138), 0.006, 16), metal, 0, tubeTop + 0.0005, oz, Math.PI / 2, 0, 0);
+    add(cgeo(r(0.0138), r(0.0138), 0.006, 16), scopeM, 0, tubeTop + 0.0005, oz, Math.PI / 2, 0, 0);
     add(cgeo(r(0.011), r(0.011), 0.018, 16), dark, 0, tubeTop + 0.0105, oz, Math.PI / 2, 0, 0);
     det(cgeo(r(0.0118), r(0.0118), 0.0024, 16, true), steel, 0, tubeTop + 0.005, oz, Math.PI / 2, 0, 0);
     det(cgeo(r(0.0118), r(0.0118), 0.0024, 16, true), steel, 0, tubeTop + 0.015, oz, Math.PI / 2, 0, 0);
     add(cgeo(r(0.0078), r(0.0078), 0.003, 14), steel, 0, tubeTop + 0.021, oz, Math.PI / 2, 0, 0);
-    add(cgeo(r(0.0122), r(0.0122), 0.005, 16), metal, tubeSide + 0.0005, sy, oz, 0, Math.PI / 2, 0);
+    add(cgeo(r(0.0122), r(0.0122), 0.005, 16), scopeM, tubeSide + 0.0005, sy, oz, 0, Math.PI / 2, 0);
     add(cgeo(r(0.0102), r(0.0102), 0.015, 16), dark, tubeSide + 0.009, sy, oz, 0, Math.PI / 2, 0);
     det(cgeo(r(0.0109), r(0.0109), 0.0022, 16, true), steel, tubeSide + 0.0105, sy, oz, 0, Math.PI / 2, 0);
     add(cgeo(r(0.0072), r(0.0072), 0.0026, 14), steel, tubeSide + 0.0178, sy, oz, 0, Math.PI / 2, 0);
-    add(cgeo(r(0.0104), r(0.0104), 0.004, 16), metal, -tubeSide - 0.0005, sy, oz + 0.012, 0, Math.PI / 2, 0);
+    add(cgeo(r(0.0104), r(0.0104), 0.004, 16), scopeM, -tubeSide - 0.0005, sy, oz + 0.012, 0, Math.PI / 2, 0);
     add(cgeo(r(0.0084), r(0.0084), 0.011, 16), dark, -tubeSide - 0.007, sy, oz + 0.012, 0, Math.PI / 2, 0);
     add(cgeo(r(0.0058), r(0.0058), 0.0024, 14), steel, -tubeSide - 0.0138, sy, oz + 0.012, 0, Math.PI / 2, 0);
     info.sight.set(0, sy, oz + 0.2);
@@ -771,9 +813,12 @@ function buildGunInner(weaponId, view, camo, opts) {
   } else if(weaponId==='mp7'){
     shell('grip-well',[[.001,.012],[.056,.012],[.064,-.09],[.06,-.102],[.012,-.102],[.008,-.064]],.037,gripM);
   } else if (M.grip === 'sniper') {
-    const gg = new THREE.Group(); gg.position.set(0, -0.035, bullpup ? -0.02 : 0.07); gg.rotation.x = 0.35; root.add(gg);
-    add(bgeo(0.03, 0.09, 0.045), gripM, 0, 0, 0, 0, 0, 0, gg);
-    if (!low) { for (let i = 0; i < 3; i++) add(bgeo(0.032, 0.006, 0.004), mat('rubber'), 0, -0.022 + i * 0.02, -0.024, 0, 0, 0, gg); add(bgeo(0.031, 0.008, 0.047), dark, 0, -0.046, 0, 0, 0, 0, gg); }
+    // AWP 的握把与拇指孔枪托一体成型，由枪托轮廓负责；其余栓狙保留独立握把。
+    if (!(weaponId === 'awp' && !att.stock)) {
+      const gg = new THREE.Group(); gg.position.set(0, -0.035, bullpup ? -0.02 : 0.07); gg.rotation.x = 0.35; root.add(gg);
+      add(bgeo(0.03, 0.09, 0.045), gripM, 0, 0, 0, 0, 0, 0, gg);
+      if (!low) { for (let i = 0; i < 3; i++) add(bgeo(0.032, 0.006, 0.004), mat('rubber'), 0, -0.022 + i * 0.02, -0.024, 0, 0, 0, gg); add(bgeo(0.031, 0.008, 0.047), dark, 0, -0.046, 0, 0, 0, 0, gg); }
+    }
   } else {
     const gz = bullpup ? -0.03 : 0.035, gr = bullpup ? 0.18 : 0.3;
     const gg = new THREE.Group(); gg.position.set(0, -0.04, gz); gg.rotation.x = gr; root.add(gg);
@@ -791,7 +836,7 @@ function buildGunInner(weaponId, view, camo, opts) {
       add(bgeo(0.004, 0.04, 0.012), furn, sx * 0.025, -0.032, guardZ - guardLen / 2);
     }
     add(bgeo(0.006, 0.006, guardLen), furn, 0, -0.052, guardZ);
-  } else add(bgeo(0.006, 0.006, 0.07), metal, 0, -0.032, bullpup ? -0.055 : -0.005); // 扳机护圈
+  } else if (!(weaponId === 'awp' && !att.stock)) add(bgeo(0.006, 0.006, 0.07), metal, 0, -0.032, bullpup ? -0.055 : -0.005); // 扳机护圈
   det(bgeo(0.006, 0.022, 0.008), steel, 0, -0.026, bullpup ? -0.045 : 0.005, 0.28); // 扳机
   // 弹匣
   const magG = new THREE.Group();
@@ -878,6 +923,19 @@ function buildGunInner(weaponId, view, camo, opts) {
         }
       }
       add(bgeo(0.031, 0.012, 0.072), dark, 0, -R * Math.sin(maxA), -R * (1 - Math.cos(maxA)), maxA, 0, 0, magG);
+    } else if (weaponId === 'awp') {
+      // AWP 方形弹匣：加宽匣体、底板、侧面观察窗与竖向压筋。
+      const L = 0.078 * ext;
+      add(bgeo(0.034, L, 0.092), mm, 0, -L / 2, 0, 0, 0, 0, magG);
+      add(bgeo(0.038, 0.009, 0.098), dark, 0, -L + 0.002, 0, 0, 0, 0, magG);
+      add(bgeo(0.037, 0.008, 0.095), dark, 0, -0.004, 0, 0, 0, 0, magG);
+      for (const sx of [-1, 1]) {
+        det(bgeo(0.0022, L * 0.56, 0.005), dark, sx * 0.0176, -L * 0.48, 0.033, 0, 0, 0, magG);
+        det(bgeo(0.0022, L * 0.56, 0.005), dark, sx * 0.0176, -L * 0.48, -0.033, 0, 0, 0, magG);
+        for (let i = 0; i < 2; i++)
+          det(bgeo(0.0022, 0.009, 0.018), steel, sx * 0.0178, -L * (0.30 + i * 0.28), 0.010, 0, 0, 0, magG);
+      }
+      if (att.mag === 'fast') add(bgeo(0.034, L, 0.092), mm, 0.038, -L / 2, 0, 0, 0, 0, magG);
     } else {
       const L = (M.mag === 'box10' ? 0.07 : 0.06) * ext;
       add(bgeo(0.03, L, 0.08), mm, 0, -L / 2, 0, 0, 0, 0, magG);
@@ -965,10 +1023,69 @@ function buildGunInner(weaponId, view, camo, opts) {
       skin([[.058,-.008,.064,.03],[.105,-.011,.064,.032],[.271,-.022,.064,.031],[.321,-.062,.062,.032],[.344,-.065,.061,.031]],.28,sm,'long-stock');
       skin([[.338,-.066,.06,.032],[.352,-.071,.063,.034],[.366,-.064,.058,.031]],.44,mat('rubber'),'pad');
     }else if(weaponId==='awp'&&!st){
-      // Thumbhole chassis: open only between the two structural bridges.
-      shell('cheek-spine',[[.059,.042],[.131,.054],[.164,.067],[.315,.067],[.365,.048],[.365,-.069],[.241,-.068],[.209,-.056],[.191,.009],[.173,.02],[.059,.013]],.05,sm);
-      shell('lower-spine',[[.054,-.061],[.112,-.056],[.202,-.045],[.252,-.044],[.254,-.072],[.11,-.083],[.05,-.077]],.036,sm);
-      skin([[.352,-.071,.053,.026],[.37,-.076,.054,.029],[.383,-.068,.048,.025]],.4,mat('rubber'),'butt');
+      // AICS 风格拇指孔枪托：整块橄榄绿轮廓 + 贯通拇指孔 + 可调贴腮 + 橡胶托底。
+      const rub=mat('rubber');
+      const awpOuter=[
+        [.048,.020],[.078,.036],[.110,.048],[.148,.070],[.322,.070],
+        [.346,.056],[.376,.050],[.382,.038],[.382,-.072],[.342,-.078],
+        [.258,-.076],[.188,-.078],[.122,-.084],[.094,-.094],[.064,-.094],
+        [.046,-.084],[.035,-.063],[.037,-.041],[.045,-.015],[.047,.002]
+      ];
+      const awpHole=[
+        [.112,-.008],[.132,.010],[.170,.013],[.208,.002],[.242,-.016],
+        [.258,-.038],[.248,-.055],[.216,-.062],[.172,-.058],[.134,-.044],[.112,-.026]
+      ];
+      shell('awp-stock',awpOuter,.05,sm,root,[awpHole]);
+      // 可调贴腮板与两侧定位螺钉
+      shell('awp-cheek',[[.150,.060],[.164,.084],[.308,.084],[.322,.062]],.044,sm);
+      for(const sx of [-1,1]){
+        for(const zz of [.172,.300]){
+          det(cgeo(.0075,.0075,.004,12),dark,sx*.0248,.052,zz,0,Math.PI/2,0);
+          det(cgeo(.0035,.0035,.005,8),steel,sx*.0258,.052,zz,0,Math.PI/2,0);
+        }
+        // 贴腮板侧面浅槽、握把防滑板、机匣固定销
+        det(bgeo(.002,.012,.12),dark,sx*.0223,.073,.235);
+        det(bgeo(.002,.026,.044),rub,sx*.0253,-.058,.074,0,0,-.06);
+        for(let i=0;i<3;i++)det(bgeo(.0025,.004,.036),dark,sx*.0262,-.066+i*.010,.074,0,0,-.06);
+        det(cgeo(.0045,.0045,.003,8),steel,sx*.0253,.014,.094,0,Math.PI/2,0);
+        det(cgeo(.0045,.0045,.003,8),steel,sx*.0253,-.022,.124,0,Math.PI/2,0);
+      }
+      // 橡胶托底板与防滑筋
+      shell('awp-pad',[[.374,.052],[.392,.046],[.400,.030],[.400,-.060],[.388,-.074],[.374,-.075]],.054,rub);
+      if(!low){
+        for(let i=0;i<4;i++)det(bgeo(.055,.003,.016),dark,0,.028-i*.024,.391);
+        det(bgeo(.052,.006,.004),steel,0,.054,.379);
+      }
+      // 一体式扳机护圈
+      shell('awp-guard',[[-.024,-.033],[-.031,-.055],[-.019,-.078],[.008,-.088],[.050,-.088],[.074,-.070],[.077,-.040],[.066,-.038],[.063,-.061],[.046,-.075],[.011,-.075],[-.010,-.067],[-.017,-.052],[-.013,-.035]],.026,metal);
+      // 后托背带环与两侧 QD 座
+      add(bgeo(.014,.008,.022),dark,0,-.080,.330);
+      add(new THREE.TorusGeometry(.010,.0022,6,14),steel,0,-.091,.330,0,Math.PI/2,0);
+      for(const sx of [-1,1])add(cgeo(.0075,.0075,.004,12),steel,sx*.0252,-.032,.300,0,0,Math.PI/2);
+      // 护木前背带环 + 内置哈里斯脚架（有下挂配件时让位）
+      if(!att.under){
+        add(bgeo(.020,.010,.030),metal,0,-.014,hz1+.070);
+        add(new THREE.TorusGeometry(.0075,.0018,6,12),steel,0,-.024,hz1+.070,0,Math.PI/2,0);
+        const bz=hz1+.085;
+        add(bgeo(.034,.020,.062),dark,0,-.012,bz);
+        add(cgeo(.011,.011,.058,10),metal,0,-.022,bz,0,0,Math.PI/2);
+        const rest=new THREE.Group();rest.position.set(0,-.022,bz);root.add(rest);info.rest=rest;
+        for(const s of [-1,1]){
+          const p0=new THREE.Vector3(s*.024,0,0),p1=new THREE.Vector3(s*.072,-.166,-.022);
+          const dir=p1.clone().sub(p0),len=dir.length();
+          const leg=add(cgeo(.0062,.0092,len,10),dark,(p0.x+p1.x)/2,(p0.y+p1.y)/2,(p0.z+p1.z)/2,0,0,0,rest);
+          leg.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir.clone().normalize());
+          add(bgeo(.018,.020,.024),steel,s*.028,-.023,-.003,0,0,0,rest);
+          if(!low){
+            add(cgeo(.0095,.0095,.014,8),steel,s*.066,-.150,-.020,0,0,0,rest);
+            add(bgeo(.028,.009,.032),rub,s*.074,-.172,-.023,0,0,s*.12,rest);
+          }else add(bgeo(.026,.008,.028),rub,s*.073,-.169,-.022,0,0,s*.12,rest);
+        }
+      } else {
+        add(bgeo(.020,.010,.030),metal,0,-.014,hz1+.045);
+        add(new THREE.TorusGeometry(.0075,.0018,6,12),steel,0,-.024,hz1+.045,0,Math.PI/2,0);
+      }
+      for(const sx of [-1,1])det(cgeo(.0055,.0055,.005,8),steel,sx*.026,-.003,hz1+.14,0,0,Math.PI/2);
     }else if(weaponId==='hk416'&&!st){
       add(cgeo(.017,.017,.21,SEG),metal,0,.03,.17);
       shell('416-stock',[[.158,.044],[.184,.058],[.315,.058],[.353,.046],[.342,-.052],[.31,-.049],[.259,-.021],[.187,-.009],[.158,.008]],.048,sm);
