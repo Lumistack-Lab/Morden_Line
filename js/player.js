@@ -8,7 +8,7 @@ import { catchLadder, nearLink, startRide, advanceRide } from './traversal.js';
 // 玩家控制器
 import * as THREE from 'three';
 import { WeaponSystem } from './weapons.js';
-import { clamp, damp, lerp, raySphere, rayAABB, DEG, MAX_VIEW_PITCH } from './util.js';
+import { clamp, damp, lerp, raySphere, rayAABB, DEG, MAX_VIEW_PITCH, injurySpeed } from './util.js';
 import { WEAPONS, LETHALS, TACTICALS, gearOf } from './data.js';
 import { createSoldierModel, animateSoldier, applyFlashTex } from './soldier.js';
 import { fallPacket, moveAxes, poseHeldBlade } from './bodyPose.js';
@@ -446,6 +446,7 @@ export class Player {
     else if (this.prone) speed = 1.1;
     else if (this.crouchT > 0.5) speed = 2.4 * (this.hasPerk('doubletime') ? 1.3 : 1);
     speed *= carryFactor(ws.bladeEquipped ? .45:ws.w?.stats.weight)*lerp(1,0.55,ws.adsT)*this.gearSpeed;
+ speed *= injurySpeed(this.hp, this.maxHp);
     const resistance=world.land?.resistance(this,dt)??1;
     speed*=resistance;
     if (this.stunT > 0) { this.stunT -= dt; speed *= 0.5; }

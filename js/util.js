@@ -3,6 +3,8 @@ import * as THREE from 'three';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
+// 生命低于阈值后按失血比例减速，随生命恢复线性恢复。
+export const injurySpeed = (hp, maxHp) => { const r = maxHp > 0 ? clamp(hp / maxHp, 0, 1) : 1; return r >= .5 ? 1 : lerp(.6, 1, r / .5); };
 export const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 export const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
 export const randInt = (a, b) => Math.floor(rand(a, b + 1));

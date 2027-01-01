@@ -10,7 +10,7 @@ import {carryFactor} from './field.js';
 import {armorFactor,acoustics,warmth} from './devices.js';
 import { computeStats, WEAPONS, gearOf } from './data.js';
 import { fireHitscan, Projectile, FUSES, traceBullet } from './combat.js';
-import { clamp, damp, rand, angleDiff, spreadDir, DEG, pick } from './util.js';
+import { clamp, damp, rand, angleDiff, spreadDir, DEG, pick, injurySpeed } from './util.js';
 
 // Delays and motor control only: no extra damage, vision or movement stats.
 const DIFF = [
@@ -558,7 +558,7 @@ export class Bot {
     if (this.static||holding) desired.set(0, 0, 0);
     // 限速
     const dl = Math.hypot(desired.x, desired.z);
-    const maxS=(wantCrouch ? 2.4*this.gearSpeed*carryFactor(this.stats.weight)*(this.targetVisible?.55:1) : speed)*(stunned?.5:1);
+    const maxS=(wantCrouch ? 2.4*this.gearSpeed*carryFactor(this.stats.weight)*(this.targetVisible?.55:1) : speed)*(stunned?.5:1)*injurySpeed(this.hp,this.maxHp);
     if (dl > maxS) desired.multiplyScalar(maxS / dl);
     // 分离
     if(!holding&&!this.mounted)for (const o of neighbours(game,this.pos)) {
