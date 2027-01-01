@@ -1274,6 +1274,8 @@ export const EN = {
  "长按瞄准": "Hold to Aim",
  "切换瞄准": "Toggle Aim",
  "重置存档": "Reset Save",
+ "导出存档": "Export Save",
+ "已导出存档文件": "Save exported",
  "准星长度": "Crosshair Length",
  "准星间距": "Crosshair Gap",
  "准星粗细": "Crosshair Thickness",

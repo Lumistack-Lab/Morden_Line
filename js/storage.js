@@ -70,6 +70,16 @@ export const store={
     }catch{saveFailed();}
   },
   async flush(){while(true){const p=pending;await p;if(p===pending)return !failed;}},
+  // Snapshot in the same shape as the local player.json so an exported file can
+  // also be dropped into Saves to restore progress.
+  exportData(){
+    const data={};
+    for(const key of keys){
+      const value=this.getItem(key);
+      if(value!==null)data[key]=String(value);
+    }
+    return {version:1,revision,exportedAt:new Date().toISOString(),data};
+  },
   get status(){return failed?'本机存档未同步':disk?'本机存档 · %LOCALAPPDATA% / Modern-Frontline / Saves / player.json':'浏览器存档 · 使用 Windows 启动器可启用本机文件';},
   getItem(key){
     if(disk&&keys.includes(key))return disk[key]??null;

@@ -652,6 +652,7 @@ html[lang="en"] .menu-sub { display: none; }
 .settings-body select {cursor:pointer;font-size:14px}
 .settings-body input[type=color] {width:56px;height:32px;padding:2px;cursor:pointer}
 .save-settings {margin-top:18px;flex-wrap:wrap}
+.save-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .reticle-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
 .reticle-grid .set-row {gap:6px;flex-wrap:wrap}
 .pixel-input {color:#9fb5c3;font-size:13px;white-space:nowrap}

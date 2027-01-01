@@ -1110,7 +1110,10 @@ export class Menu {
             ${rng('buttonScale', '界面按钮尺寸', 0.75, 1.25, 0.05, fmts.buttonScale)}
             ${tog('showFps', '显示帧数')}
             ${tog('damageNumbers', '伤害数字')}
-            <div class="save-settings"><div class="qualityNote">${store.status}</div><button class="btn ghost small" data-a="resetp">重置存档</button></div>
+            <div class="save-settings">
+              <div><div class="qualityNote">${store.status}</div><div class="qualityNote" data-save-note role="status"></div></div>
+              <div class="save-actions"><button class="btn ghost small" data-a="exportsave">导出存档</button><button class="btn ghost small" data-a="resetp">重置存档</button></div>
+            </div>
           </section>
           <section data-panel="reticle">
             <div class="sightDemo">
@@ -1242,6 +1245,17 @@ export class Menu {
       this.showSettings(from,this.settingsCategory);
     }));
     this.on(r, '[data-a=keybinds]', () => this.showKeybinds(from));
+    this.on(r, '[data-a=exportsave]', () => {
+      const payload=store.exportData();
+      const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+      const name=`modern-frontline-save-${stamp}.json`;
+      const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
+      const a=document.createElement('a');a.href=url;a.download=name;
+      document.body.append(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),60000);
+      const note=r.querySelector('[data-save-note]');
+      if(note)note.textContent=`已导出存档文件：${name}`;
+    });
     this.on(r, '[data-a=resetp]', async () => { if (confirm('确定要重置所有配装与经验值吗？')) { store.removeItem('mf_profile'); if(await store.flush())location.reload(); } });
   }
 
