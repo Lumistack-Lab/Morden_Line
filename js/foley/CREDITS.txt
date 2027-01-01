@@ -1,0 +1,22 @@
+Modern Frontline · Field recordings & foley / 环境录音与拟音来源
+These third-party sounds retain their own licences (not the code licence).
+
+water0–4.ogg: water/0–4 from Footsteps on different surfaces, assembled by congusbongus.
+https://opengameart.org/content/footsteps-on-different-surfaces
+Water Footsteps by EminYILDIRIM https://freesound.org/people/EminYILDIRIM/sounds/608663/
+footstep-concrete.wav by swuing https://freesound.org/people/swuing/sounds/38873/
+CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ · files renamed.
+
+brush0–5.ogg, leaf0–5.ogg: Foliage01–06 and FootstepGrass01–06 from Nature Sounds Pack by Antoine (antoinemax).
+https://opengameart.org/content/nature-sounds-pack
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ · mono, filtering, short fades and Vorbis conversion.
+
+mud0–5.ogg: 25 CC0 mud sfx by rubberduck (01, 05, 09, 12, 14, 21), renamed.
+https://opengameart.org/content/25-cc0-mud-sfx
+CC0 https://creativecommons.org/publicdomain/zero/1.0/
+
+falls.ogg: Stream Sounds by kurt, stream-waterfall_0.ogg (outdoor camping recording).
+https://opengameart.org/content/stream-sounds
+CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ · trimmed, mono, equal-power loop crossfade and re-encoded.
+
+Playback varies level, filter, speed and spatial position. No endorsement implied.

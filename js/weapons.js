@@ -431,7 +431,7 @@ export class WeaponSystem {
     game.audio.shot(st.sound, null, st.suppressed, w.id);
     if (st.fire === 'bolt') setTimeout(() => game.audio.reload('bolt',w.id), 250);
     if (st.fire === 'pump' && !w.firstFired) setTimeout(() => game.audio.reload('shell',w.id), 200);
-    game.makeNoise(pl.pos, acoustics(st), pl.team);
+    game.makeNoise(pl.pos, acoustics(st), pl.team, false, true);
     if (!st.suppressed) pl.revealT = 1.5;
     // 后坐力
     const adsMul = (w.braced?.74:1)*lerp(1, 0.75, this.adsT) * (pl.crouchT > 0.5 ? 0.85 : 1);

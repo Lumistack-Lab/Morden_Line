@@ -353,8 +353,8 @@ export class HUD {
     const forward = game.camera.getWorldDirection(_v);
     const deg = (Math.atan2(forward.x, -forward.z) * 180 / Math.PI + 360) % 360;
     _cStyle(C, 'compass', $('compassStrip'), 'left', Math.round(230 - deg * 4) + 'px');
-    const pings = visiblePings(game), spots = game.fireRadar?.sample(game.time) || [];
-    drawCompass(this.radarCompass, game.camera.position, deg, pings, spots);
+    const pings = visiblePings(game);
+    drawCompass(this.radarCompass, game.camera.position, deg, pings);
     // 字幕
     if (this.subT > 0) { this.subT -= dt; if (this.subT <= 0) $('subtitles').innerHTML = ''; }
     if (this.subT <= 0 && this.subQueue.length) {
@@ -381,7 +381,7 @@ export class HUD {
       }
     }
     _cText(C, 'enemyName', en, name);
-    this.drawMinimap(pings, spots, deg * Math.PI / 180);
+    this.drawMinimap(pings, deg * Math.PI / 180);
     this.updatePings(pings);
     this.updateMarkers(pings);
   }
@@ -497,7 +497,7 @@ export class HUD {
     for (const id in this.markerEls) if (!seen.has(id)) { this.markerEls[id].remove(); delete this.markerEls[id]; }
   }
 
-  drawMinimap(pings = visiblePings(this.game), spots = [], heading = -this.game.player.yaw) {
+  drawMinimap(pings = visiblePings(this.game), heading = -this.game.player.yaw) {
     const game = this.game, pl = game.player, world = game.world;
     const ctx = this.mm, S = ctx.canvas.width, R = clamp(world.def.size * .3, 90, 140);
     const scale = S / (R * 2);
@@ -520,7 +520,7 @@ export class HUD {
         (cx1 - cx0) / mpp * scale, (cy1 - cy0) / mpp * scale);
     }
     ctx.globalAlpha = 1;
-    drawHotspots(ctx, spots, scale, pl.pos.x, pl.pos.z, game.fireRadar?.waves(game.time));
+    drawHotspots(ctx, game.fireRadar?.waves(game.time), scale, pl.pos.x, pl.pos.z);
     ctx.save(); ctx.rotate(heading);
     ctx.fillStyle = 'rgba(225,245,160,.1)';
     ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-S*.45,-S*.72); ctx.lineTo(S*.45,-S*.72); ctx.closePath(); ctx.fill();
@@ -552,8 +552,7 @@ export class HUD {
       if (e.isAir) { dot(e.pos.x, e.pos.z, e.team === pl.team && !(mode && mode.ffa) ? '#4fb4ff' : '#ff3b30', 5); continue; }
       if (e.team === pl.team && !(mode && mode.ffa)) dot(e.pos.x, e.pos.z, '#4fb4ff', 3.5, true, e.yaw || 0);
       else {
-        const show = uav || (e.revealT > 0);
-        if (show) dot(e.pos.x, e.pos.z, '#ff3b30', 4);
+        if (uav) dot(e.pos.x, e.pos.z, '#ff3b30', 4);
       }
     }
     drawMapPings(ctx, pings, pl.pos, R, S/2);

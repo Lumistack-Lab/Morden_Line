@@ -63,7 +63,7 @@ export function facadeTier(w,q){
     }
   }
   for(const {batch,coarse,all} of w.facadeBatches||[]){
-    batch.visible=q.surface==='pbr';batch.count=q.id==='cinema'?all:coarse;
+    batch.visible=q.surface==='pbr';batch.count=all;
   }
 }
 

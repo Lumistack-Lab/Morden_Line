@@ -115,8 +115,8 @@ let browser,relay;try {
      return [game.net.cid,p.footToken];
    });
    await guest.waitForFunction(([cid,token])=>game.mode.players.get(cid)?.footToken===token,strike,{timeout:6000});
-   assert.equal(await guest.evaluate(()=>game.fireRadar.waves(game.time).filter(p=>p.kind==='ambient'&&Math.abs(p.x-13)<5&&Math.abs(p.z-118)<5).length),1);
-   console.log('shared terrain and wading pulse',layout[0]);
+   assert.equal(await guest.evaluate(()=>game.fireRadar.waves(game.time).filter(p=>Math.abs(p.x-13)<5&&Math.abs(p.z-118)<5).length),0);
+   console.log('shared terrain and audio-only wading',layout[0]);
  }
  const serial=await host.evaluate(()=>{game.player.ws.setBlade('k45');game.player.ws.drawBlade();game.mode.sendState();return game.net.cid;});
  await guest.waitForFunction(id=>game.mode.players.get(id)?.bladeId==='k45',serial,{timeout:6000});

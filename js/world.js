@@ -121,12 +121,12 @@ export class World {
   }
 
   // All scenery including dynamic props uses the current map's finishes.
-  surfaceMat(name) { return mat(this.def.id==='neon'&&!this.legacyStreet?citySurface(name):name); }
+  surfaceMat(name) { return this.palette?.[name] ?? mat(this.def.id==='neon'&&!this.legacyStreet?citySurface(name):name); }
   // ---------- 基础构建 ----------
   box(cx, y0, cz, w, h, d, matName = 'concrete', opt = {}) {
     if (!(w>0 && h>0 && d>0)) return null;
     const finish=this.def.id==='neon'&&!this.legacyStreet?citySurface(matName):matName;
-    const m = mat(finish);
+    const m = this.palette?.[finish] ?? mat(finish);
     const key=[cx,y0,cz,w,h,d,opt.rotY||0].join('/');
     if (opt.visible !== false && !this.staticBoxes.has(key)) {
       this.staticBoxes.add(key);
@@ -142,7 +142,7 @@ export class World {
       g.translate(cx, y0 + h / 2, cz);
       // Align the courses and formwork across adjacent cutouts instead of
       // restarting the entire pattern at every door, sill, stair or floor slab.
-      if (!opt.rotY && (opt.worldUV || /^(brick|plaster|concrete|tiles|sidewalk|city)/.test(matName))) {
+      if (!opt.rotY && (this.palette || opt.worldUV || /^(brick|plaster|concrete|tiles|sidewalk|city)/.test(matName))) {
         const scale=opt.texScale||m.userData.texScale||2;
         const {position:p,normal:n,uv}=g.attributes;
         for(let i=0;i<p.count;i++) {
@@ -161,7 +161,7 @@ export class World {
       }
     }
     if (opt.collide !== false) {
-      const b=oriented(this,cx,cz,opt.rotY||0,0,0,y0,y0+h,w,d,matName);
+      const b=oriented(this,cx,cz,opt.rotY||0,0,0,y0,y0+h,w,d,this.paletteTags?.[matName]??matName);
       b.pen=opt.pen;
       return b;
     }
@@ -210,7 +210,7 @@ export class World {
       }
       seg(cur,edge,y,h); cur=edge;
     }
-    trimOpenings(this,ops,horiz,sx,sz,len,h,t,y0,matName);
+    if(!this.palette)trimOpenings(this,ops,horiz,sx,sz,len,h,t,y0,matName);
   }
 
   // 可进入建筑 doors/windows: {n:[offset...], s:[], e:[], w:[]}, offset 以墙中心为0
@@ -1188,7 +1188,7 @@ export class World {
     this.shadowStep=2*size/ss;
     s.bias=-Math.min(.00032,.000055+.0016*this.shadowStep);
     s.normalBias=.007+(pbr?.69:1.02)*this.shadowStep;
-    s.radius=q.id==='cinema'?1.65:pbr?1.2:1;
+    s.radius=1.2;
     s.autoUpdate=q.interval===1; s.needsUpdate=true;
     this.shadowTick=0; this.shadowInterval=q.interval;
     this.lightBudget=Math.min(q.lights,this.game.settings.maxLights??q.lights);
@@ -1587,6 +1587,7 @@ export class World {
     // Range plates are moving entities; don't put them in the static ray grid,
     // which would intercept their own scored hits before RangeTarget.hitTest.
     if(this.rangePlates)for(const t of this.rangePlates)t.block(pos,vel,radius,height);
+    this.land?.current?.(pos,vel,radius);
     const bx = this.boxes;
     for (let iter = 0; iter < 2; iter++) {
       const beforeX=pos.x,beforeZ=pos.z;

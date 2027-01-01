@@ -139,6 +139,7 @@ export class Audio {
     this.brown = c.createBuffer(1, nl, c.sampleRate);
     const bd = this.brown.getChannelData(0); let last = 0;
     for (let i = 0; i < nl; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; bd[i] = last * 3.5; }
+    this.fieldReady=this.loadField();
     if (['localhost','127.0.0.1'].includes(location.hostname)) this._samplesLoading=this.loadSamples();
   }
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
@@ -168,6 +169,46 @@ export class Audio {
   }
   noiseSrc(buf) { const s = this.ctx.createBufferSource(); s.buffer = buf || this.noise; s.loop = true; s.loopStart = Math.random(); return s; }
 
+  async loadField(){
+    const files=['falls'];
+    for(const k of ['brush','leaf','water','mud'])for(let i=0;i<(k==='water'?5:6);i++)files.push(k+i);
+    const queue=files.values();
+    this.field={};this.strikes=new WeakMap();
+    const load=async()=>{
+      for(const key of queue){
+        try{
+          const r=await fetch(new URL('./foley/'+key+'.ogg',import.meta.url));
+          if(!r.ok)continue;
+          const clip=await this.ctx.decodeAudioData(await r.arrayBuffer());
+          const data=clip.getChannelData(0);let power=0,peak=0;
+          for(const v of data){power+=v*v;peak=Math.max(peak,Math.abs(v));}
+          const trim=Math.min(9,.104/Math.max(.001,Math.sqrt(power/data.length)),1.6/Math.max(.01,peak));
+          const group=key.replace(/\d+$/,'');
+          (this.field[group]??=[]).push({clip,trim,key});
+        }catch{ /* The non-sample mixer remains available if decoding fails. */ }
+      }
+    };
+    await Promise.all([load(),load(),load()]);
+    return Object.values(this.field).reduce((n,list)=>n+list.length,0);
+  }
+  fieldStep(actor,group,gain,s,depth,density,fast){
+    const bank=this.field?.[group];if(!bank?.length)return false;
+    const c=this.ctx,t=c.currentTime,old=this.strikes.get(actor);
+    if(old&&t-old.t<.065)return true;
+    let i=Math.floor(Math.random()*bank.length);
+    if(bank[i].key===old?.key)i=(i+1)%bank.length;
+    const {clip,trim,key}=bank[i];
+    if(old&&t<old.end){old.amp.gain.cancelScheduledValues(t);old.amp.gain.setTargetAtTime(0,t,.012);old.src.stop(t+.055);}
+    const src=c.createBufferSource(),filter=c.createBiquadFilter(),amp=c.createGain();src.buffer=clip;
+    const wet=group==='water',leaf=group==='brush';
+    src.playbackRate.value=(fast?1.07:1)*(wet?1-depth*.38:1)*(.955+.09*Math.random());
+    filter.type='lowpass';filter.Q.value=.45;filter.frequency.value=s.blocked?1100:wet?16000-11000*depth:15700;
+    const power=gain*trim*(wet?1+.65*depth:leaf?.92+.42*density:.95)*(.91+.16*Math.random());
+    const end=t+Math.min(clip.duration/src.playbackRate.value,fast?.35:.54);
+    amp.gain.value=power;amp.gain.setValueAtTime(power,end-.048);amp.gain.linearRampToValueAtTime(0,end);
+    src.connect(filter);filter.connect(amp);amp.connect(this.out(1,s.pan,.08));
+    this.strikes.set(actor,{src,amp,t,end,key});this.startClip(src,t);src.stop(end+.003);return true;
+  }
   async loadSamples() {
     try {
       const res=await fetch('/local/samples');
@@ -282,11 +323,13 @@ export class Audio {
     ng.gain.setValueAtTime(0.12 * amount, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
     n.connect(hp); hp.connect(ng); ng.connect(this.master); n.start(t); n.stop(t + 0.04);
   }
-  shot(type, pos, suppressed = false, id) {
+  shot(type, pos, suppressed = false, id, reach = Infinity) {
     if (!this.ctx || !this.enabled) return;
     const c = this.ctx, t = c.currentTime;
     const sp = this.spatial(pos);
     if (sp.gain < 0.01) return;
+    if(sp.dist>=reach)return;
+    sp.gain*=Math.min(1,(1-sp.dist/reach)*3);
     if(this.library!=='original'&&this.playSample(bankKey(type,id),sp,suppressed)){
       if(!pos&&!suppressed) this.localShotPunch(type);
       return;
@@ -402,13 +445,15 @@ export class Audio {
     if (kill) { this.tone(700, 0.13, 0.3, 'triangle'); setTimeout(() => this.tone(520, 0.15, 0.24, 'triangle'), 55); }
   }
   hurt() { this.click(400, 0.12, 0.5); this.tone(120, 0.2, 0.3, 'sine', null, 0.6); }
-  step(pos, surface = 'dirt', vol = 0.18, radius=11) {
+  step(pos, surface = 'dirt', vol = 0.18, radius=11, actor=this, depth=0, density=0, fast=false) {
     if(!this.ctx||!this.enabled)return;
     const c=this.ctx,L=this.listener;
     if(pos&&Math.hypot(pos.x-L.x,pos.y-L.y,pos.z-L.z)>=radius)return;
     const s=this.spatial(pos);
     const gain=vol*s.gain*(1-(s.dist/radius)**2)**2*(this.world?.land?.mask?.(L)??1);
     if(gain<.002)return;
+    const group=surface==='grass'?'leaf':surface;
+    if(this.fieldStep(actor,group,gain,s,depth,density,fast))return;
     const o=this.out(gain,s.pan,.09),t=c.currentTime,shift=.92+.16*Math.random();
     // One spatial calculation for the sole strike and all its secondary sounds.
     const burst=(delay,hz,end,seconds,power,q=.8)=>{
@@ -555,7 +600,9 @@ export class Audio {
     if(pan){g.connect(pan);pan.connect(this.master);}else g.connect(this.master);
     const srcs = [];
     const mk = (buf) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; return s; };
-    if(kind==='falls'){
+    if(kind==='falls'&&this.field?.falls?.length){
+      const src=mk(this.field.falls[0].clip);src.connect(g);src.start();srcs.push(src);
+    }else if(kind==='falls'){
       for(const [brown,hz,power] of [[true,650,1.25],[false,2200,.115]]){
         const src=mk(this.loopBuffer(brown)),f=c.createBiquadFilter(),amp=c.createGain();
         f.type=brown?'lowpass':'bandpass';f.frequency.value=hz;f.Q.value=.48;amp.gain.value=power;

@@ -299,9 +299,33 @@ function wornEdge(shader){
 }
 function fineTerrain(shader){macroVariation(shader);fineSurface(shader);}
 const plain=THREE.Material.prototype.onBeforeCompile;
-export function tuneMaterials(q,limit) {
-  const cinema=q.id==='cinema';
-  const vary=cinema?fineTerrain:q.id==='high'?macroVariation:plain;
+// Preserve texture identity: shared materials, cached meshes and cloned uniforms
+// must all see a live preset switch, including a return to full resolution.
+const masters=new WeakMap();
+function sampleMap(map,scale,aniso){
+  if(!map?.image?.width)return;
+  if(!masters.has(map))masters.set(map,map.image);
+  const src=masters.get(map),n=Math.round(src.width*scale);
+  if(n===map.image.width&&map.anisotropy===aniso)return;
+  if(n===src.width)map.image=src;
+  else if(src.getContext){
+    const cv=document.createElement('canvas');cv.width=cv.height=n;
+    const ctx=cv.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(src,0,0,n,n);map.image=cv;
+  }else if(src.data){
+    const data=new Uint8Array(n*n*4),w=src.width;
+    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+      const x0=Math.floor(i*w/n),x1=Math.floor((i+1)*w/n),y0=Math.floor(j*w/n),y1=Math.floor((j+1)*w/n);
+      for(let c=0;c<4;c++){
+        let sum=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)sum+=src.data[4*(y*w+x)+c];
+        data[4*(j*n+i)+c]=Math.round(sum/((x1-x0)*(y1-y0)));
+      }
+    }
+    map.image={data,width:n,height:n};
+  }
+  map.anisotropy=aniso;map.needsUpdate=true;
+}
+export function tuneMaterials(q,limit,palette={}) {
+  const vary=fineTerrain;
   for(const m of [MATS.windowLit,MATS.windowDark]){
     const fn=q.surface==='pbr'?interiorGlass:plain;
     if(m.onBeforeCompile!==fn){m.onBeforeCompile=fn;m.needsUpdate=true;}
@@ -309,22 +333,19 @@ export function tuneMaterials(q,limit) {
   for(const [key,m] of Object.entries(MATS)){
     if(!m.normalMap||!m.roughnessMap||!m.map||/^(sand|snow|dirt|grass|rock|rockSnow|asphalt|asphaltWet|brick|brickDark|concrete|concreteDark|plaster|plasterWhite|plasterBlue|plasterRed)$/.test(key))continue;
     const fn=q.surface==='pbr'&&['gunMetal','gunSteel','darkMetal'].includes(key)?wornEdge:
-      cinema&&!key.startsWith('container')?fineSurface:plain;
+      !key.startsWith('container')?fineSurface:plain;
     if(m.onBeforeCompile!==fn){m.onBeforeCompile=fn;m.needsUpdate=true;}
   }
   for(const key of ['sand','snow','dirt','grass','rock','rockSnow','asphalt','asphaltWet',
     'brick','brickDark','concrete','concreteDark','plaster','plasterWhite','plasterBlue','plasterRed']) {
     const m=MATS[key];
     const surface=key==='asphaltWet'&&q.surface==='pbr'?wetStreet:
-      cinema&&/^(brick|concrete|plaster)/.test(key)?relief:vary;
+      /^(brick|concrete|plaster)/.test(key)?relief:vary;
     if(m.onBeforeCompile!==surface) { m.onBeforeCompile=surface; m.needsUpdate=true; }
   }
   const aniso=Math.max(1,Math.min(q.aniso,limit));
-  for (const bank of [TEX,CAMO]) for (const t of Object.values(bank)) {
-    for (const map of [t.map,t.normalMap,t.roughnessMap]) {
-      if (map && map.anisotropy!==aniso) { map.anisotropy=aniso; map.needsUpdate=true; }
-    }
-  }
+  for(const bank of [TEX,CAMO,palette])for(const t of Object.values(bank))
+    for(const map of [t.map,t.normalMap,t.roughnessMap])sampleMap(map,q.texture/512,aniso);
   for (const m of [MATS.yellowPaint,MATS.redPaint,MATS.whitePaint]) {
     m.polygonOffset=true; m.polygonOffsetFactor=-1; m.polygonOffsetUnits=-1;
   }

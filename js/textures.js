@@ -5,7 +5,7 @@ import { TileNoise, mulberry32, clamp } from './util.js';
 let SIZE = 512;
 export function setTextureSize(s) { SIZE = s; }
 
-function build(gen, opts = {}) {
+export function build(gen, opts = {}) {
   const N = opts.size || SIZE;
   const H = new Float32Array(N * N);
   const C = new Uint8ClampedArray(N * N * 4);

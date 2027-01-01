@@ -5,7 +5,8 @@ import {computeStats, WEAPONS} from './data.js';
 export const canBrace=(player,blocked)=>!blocked && player.onGround && !player.sliding && !player.ride &&
   (player.prone || player.crouchT>.55) && Math.hypot(player.vel.x,player.vel.z)<.32;
 export const dotVisible=(s,night)=>!!(s.laser || (s.irLaser && night));
-export const acoustics=s=>Math.round((s.suppressed?26:70)*(s.noise??1));
+const report={pistol:32,smg:45,pistol_heavy:55,rifle:65,rifle_heavy:75,shotgun:81,lmg:84,sniper:90,awp:99};
+export const acoustics=s=>Math.max(3,Math.min(100,Math.round((report[s.sound]??65)*(s.suppressed?.46:1)*(s.noise??1))));
 export const warmth=s=>(s.heatGain??1)*(s.suppressed ? ((s.noise??1)>.6?.042:.077) : .019);
 export function armorFactor(factor,power=1) {
   return Math.max(.1,1-(1-factor)/THREE.MathUtils.clamp(power||1,.5,1.6));

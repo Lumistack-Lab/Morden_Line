@@ -142,7 +142,7 @@ export class Effects {
   }
 
   setBudget(q) {
-    this.weather?.budget?.(q.id);
+    this.weather?.budget?.('high');
     this.debris.budget(q.chips||0);
     this.flashPool=this.lights.slice(0,q.flashes);
     this.lights.forEach((s,i)=>{s.l.visible=i<q.flashes;});
@@ -295,7 +295,7 @@ export class Effects {
     if (this.weather) { this.scene.remove(this.weather.obj); this.weather.obj.geometry.dispose(); this.weather.obj.material.dispose(); this.weather = null; }
     if (!kind) return;
     const q=qualityOf(this.game.settings.quality);
-    if(kind==='rain'){this.weather=rain(this.scene,this.game.world,q.id);return;}
+    if(kind==='rain'){this.weather=rain(this.scene,this.game.world,'high');return;}
     const N=Math.ceil(Math.sqrt(q.snow/12400)*(kind==='snow'?4000:900)), R=30;
     {
       // 雪/尘在顶点着色器内循环，保留原 PointsMaterial 的采样、尺寸、色调与雾效

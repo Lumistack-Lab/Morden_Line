@@ -24,6 +24,8 @@ try {
   const start=await page.evaluate(async()=>{
     const g=game;g.renderer.setAnimationLoop(null);g.lock=()=>{};
     await g.startGame('mp',{mode:'dom',map:'midnight',allies:2,enemies:3,diff:2});
+    const decoded=await g.audio.fieldReady;
+    if(decoded!==24)throw Error('field samples decoded '+decoded);
     for(let i=0;i<45;i++)g.update(.04,g.snapshotInput());
     g.hud.announce('', '',0);
     return [g.bots.length,g.mode.flags.length,g.world.nav.count,g.world.land.trunks.length,g.world.land.brush.length,!!g.audio.loops.falls];
@@ -38,6 +40,11 @@ try {
       for(let i=0;i<310&&Math.hypot(b.x-p.pos.x,b.z-p.pos.z)>.16;i++)walk({fwd:true});
       if(p.pos.distanceTo(b)>.28)failures.push([a.toArray(),b.toArray(),p.pos.toArray()]);
     }
+    for(const [x,z,yaw,n,label] of [[-45,32,Math.PI/2,680,'bridge'],[-47,58,Math.PI/2,380,'deep'],[13,102,Math.PI,400,'bog'],[12,-75,0,250,'hall'],[-46,-26,Math.PI/2,211,'falls']]){
+      p.pos.set(x,w.groundHeight(x,z,45,.3),z);p.yaw=yaw;p.vel.set(0,0,0);p.onGround=true;let wet=0;
+      for(let i=0;i<n;i++){walk({fwd:true,sprint:true,jumpPressed:label==='deep'&&i%44===0});wet=Math.max(wet,p.waterDepth||0);}
+      if(label==='bridge'&&p.pos.x>-83||label==='deep'&&p.pos.x<-63||label==='bog'&&wet<.43||label==='hall'&&p.pos.z>-83||label==='falls'&&p.pos.x>-48)failures.push([label,p.pos.toArray(),wet]);
+    }
     p.pos.set(5,39,-38);p.yaw=Math.PI;p.onGround=true;p.vel.set(0,0,0);p.hp=100;
     let opened=false;
     for(let i=0;i<820;i++){
@@ -48,7 +55,7 @@ try {
     return {failures,opened,landed:p.onGround,hp:p.hp,at:p.pos.toArray()};
   });
   console.log('walk',JSON.stringify(result));
-  const shots=[['falls',5,-6,0,.38],['gate',-109,99,0,.17],['temple',-109,38,0,.32,19.2],['garden',-8,-51,-.12,.14,39],['hall',0,-84,0,.2,39],['forest',20,48,0,0],['marsh',13,126,0,-.06],['plaza',78,6,-.55,.04],['lite',10,31,-.3,0]];
+  const shots=[['falls',-46,-16,.75,.52],['gate',-110,55,0,.38],['temple',-110,-2,0,.43,19.2],['garden',0,-51,-.3,.21,39.09],['hall',12,-82,0,.2,39],['bridge',-42,32,1.57,.08],['library',-23,-101,.34,0,39],['gallery',12,-103,3.14,-.23,45],['stairs',-91.5,-4,0,.42,6],['forest',20,48,0,0],['marsh',13,126,0,-.06],['plaza',78,6,-.55,.04],['lite',10,31,-.3,0]];
   for(const shot of shots){
     const state=await page.evaluate(({shot,review})=>{
       const [id,x,z,yaw,pitch,alt]=shot,g=game,p=g.player,w=g.world;

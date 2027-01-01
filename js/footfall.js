@@ -1,6 +1,6 @@
 // Keep the simulation, network and Web Audio on the same cadence. The replicated
 // token changes only at a foot strike (not every interpolated position update).
-const surfaces=['dirt','concrete','sand','metal','wet','snow','wood','mud','water','leaf','brush','twig'];
+const surfaces=['dirt','concrete','sand','metal','wet','snow','wood','mud','water','leaf','brush','twig','grass'];
 export const gait={dirt:1,leaf:1.25,twig:1.9,brush:2.1,water:1.78,mud:1.26,wood:1.08};
 export function hearing(world,listener,p){
   const height=Math.max(0,Math.abs(listener.y-p.y)-2);
@@ -9,7 +9,10 @@ export function hearing(world,listener,p){
 }
 function emit(game,actor,surface,r,volume,p){
   const self=actor===game.player;
-  game.audio?.step?.(self?null:p,surface,volume,r);
+  const land=game.world?.land;
+  const depth=land?.waterAt(p)?.depth??0,density=land?.density(p.x,p.z)??0;
+  if(depth>.01)land.ripple?.(p,volume);
+  game.audio?.step?.(self?null:p,surface,volume,r,actor,Math.min(1,depth),density,volume>=.2);
   game.makeNoise?.(p,r,actor.team,true);
 }
 export function footfall(game,actor,speed,sprinting,impact=0){

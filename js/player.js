@@ -446,6 +446,8 @@ export class Player {
     else if (this.prone) speed = 1.1;
     else if (this.crouchT > 0.5) speed = 2.4 * (this.hasPerk('doubletime') ? 1.3 : 1);
     speed *= carryFactor(ws.bladeEquipped ? .45:ws.w?.stats.weight)*lerp(1,0.55,ws.adsT)*this.gearSpeed;
+    const resistance=world.land?.resistance(this,dt)??1;
+    speed*=resistance;
     if (this.stunT > 0) { this.stunT -= dt; speed *= 0.5; }
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     let wx = fx * cy - fz * sy, wz = -fx * sy - fz * cy;
@@ -453,6 +455,7 @@ export class Player {
     if (wl > 0) { wx /= wl; wz /= wl; }
     if (this.sliding) {
       this.steerSlide(dt);
+      if(resistance<1){const drag=Math.pow(resistance,dt*9);this.vel.x*=drag;this.vel.z*=drag;}
     } else if (this.onGround) {
       const k = 1 - Math.exp(-14 * dt);
       this.vel.x += (wx * speed - this.vel.x) * k;
@@ -501,10 +504,11 @@ export class Player {
     const ceil = world.ceilingHeight(this.pos.x, this.pos.z, this.pos.y, this.radius);
     if (this.pos.y + h > ceil && this.vel.y > 0) { this.vel.y = 0; this.pos.y = ceil - h; }
     // 脚步
+    world.land?.wetContact(this);
     const moved = Math.hypot(this.pos.x - px, this.pos.z - pz);
     if (this.onGround && !this.sliding) {
       this.stepDist += moved;
-      const stride = this.sprinting ? 2.0 : 1.6;
+      const stride = this.sprinting ? 1.93 : 1.6;
       if (this.stepDist > stride) {
         this.stepDist = 0;
         game.effects?.weather?.splash?.(this.pos,'foot',Math.atan2(this.pos.x-px,this.pos.z-pz));

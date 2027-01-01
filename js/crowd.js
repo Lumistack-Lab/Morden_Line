@@ -31,13 +31,11 @@ export function updateCrowd(game){
   let mesh=w.crowd;
   if(mesh){mesh.count=0;mesh.visible=false;}
   if(!bots.length)return;
-  const tier=game.quality.id;
-  const batch=tier==='lite'||tier==='medium'||bots.length>=80;
-  const range=game.opticPass?.enabled?95:tier==='lite'?46:tier==='medium'?48:tier==='high'?64:76;
+  const batch=bots.length>=80;
+  const range=game.opticPass?.enabled?95:76;
   for(const b of bots){
     const p=b.model;if(!p?.hips)continue;
-    const low=tier==='lite'||tier==='medium';
-    const far=batch&&b.role==='mp'&&(low||b.alive&&!p.flash.visible)&&game.camera.position.distanceToSquared(b.pos)>range*range;
+    const far=batch&&b.role==='mp'&&b.alive&&!p.flash.visible&&game.camera.position.distanceToSquared(b.pos)>range*range;
     // A muzzle flash lasts only a few frames. Re-enabling a full skeleton and
     // all its draw calls for that interval makes bursts hitch in crowded fights.
     if(p._farFlash)p._farFlash.visible=false;

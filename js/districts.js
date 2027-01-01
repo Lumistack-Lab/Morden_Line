@@ -84,7 +84,7 @@ function vapor(w,x,y,z,offset) {
   let next=offset;
   w.animated.push(t=>{
     if(t<next || !w.game.effects)return;
-    next=t+(w.game.settings.quality==='lite' ? .27 : .19);
+    next=t+.19;
     const drift=Math.sin(t+offset);
     w.game.effects.smoke.emit({x,y,z,vx:1.55+drift*.55,vy:2.55,vz:.46,vr:.3,life:5.7,drag:.04,s0:1.45,s1:7.6,
       c0:[.7,.78,.85],c1:[.54,.6,.7],fadeIn:.06,a0:.41});

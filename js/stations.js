@@ -83,7 +83,7 @@ export class Stations {
     const r = fireHitscan(game, actor, origin, dir, st, s.name, { maxDist });
     game.effects.tracer(origin, r.point, [1.4, 1, 0.45]);
     game.effects.flashLight(origin, 0xffb060, 3, 0.06, 8);
-    game.audio.shot(st.sound, origin); game.makeNoise(origin, 65, actor.team);
+    game.audio.shot(st.sound, origin,false,null,65); game.makeNoise(origin, 65, actor.team,false,true);
     actor.revealT=1.5;
     this.mode.netStationShot?.(actor, s, origin, dir, r.t, st.sound);
   }

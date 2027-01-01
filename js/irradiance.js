@@ -76,6 +76,6 @@ export function lightHands(game,dt){
   game.vmSun.color.copy(w.sun.color);game.vmSun.intensity=w.sun.intensity*(.12+.79*sun);
   game.vmHemi.color.copy(w.hemi.color);game.vmHemi.groundColor.copy(w.hemi.groundColor);
   game.vmHemi.intensity=Math.max(.56,w.hemi.intensity)*(.74+.26*sun);
-  game.vmFill.intensity=(night?.51:.5)+.24*(1-sun);
+  game.vmFill.intensity=w.land?0:(night?.51:.5)+.24*(1-sun);
   game.vmScene.environmentIntensity=(w.env.envIntensity??.6)*(.84+.40*sun);
 }

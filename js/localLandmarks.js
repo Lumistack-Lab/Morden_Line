@@ -236,7 +236,7 @@ export function localLandmarks(w,q){
   const id=w.def.id;
   if(id!=='dune'&&id!=='frost')return;
   if(id==='dune'&&!w.dyers?.length)return; // partial scenes without the bazaar block
-  const depth={lite:2,medium:2,high:3,cinema:3}[q.id];
+  const depth=3;
   if(!w.localArt){if(!depth)return;w.localArt=new T.Group();w.root.add(w.localArt);}
   for(let l=1;l<=3;l++){
     let g=w.localArt.children[l-1];

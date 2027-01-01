@@ -567,6 +567,8 @@ export class Bot {
       if (d2 < 0.7 && d2 > 0.0001) { const d = Math.sqrt(d2); desired.x += dx / d * 1.5; desired.z += dz / d * 1.5; }
     }
     if(desired.length()>maxS)desired.setLength(maxS);
+    const drag=game.world.land?.resistance(this,dt)??1;
+    desired.multiplyScalar(drag);
     if(!this.targetVisible && desired.lengthSq()>.1 && !stunned && lookYaw===null){
       lookYaw=Math.atan2(-desired.x,-desired.z);
       desired.multiplyScalar(clamp(1-Math.abs(angleDiff(this.yaw,lookYaw))/2.1,.08,1));
@@ -582,6 +584,7 @@ export class Bot {
       const k=1-Math.exp(-14*dt);
       this.vel.x+=(desired.x-this.vel.x)*k;this.vel.z+=(desired.z-this.vel.z)*k;
     }
+    if(this.sliding&&drag<1){this.vel.x*=drag;this.vel.z*=drag;}
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
     if(game.world.flatEntries&&this.vel.lengthSq()>.1&&(game.botFrame+this.id)%6===0){
       const origin=this.pos.clone();origin.y+=1.2;
@@ -787,7 +790,7 @@ export class Bot {
     if(this.fireT>0 || this.sliding || this.holdFire?.())return;
     if(this.mag<=0){this.reload();return;}
     const eye=this.eyePos(new THREE.Vector3());
-    if(game.world.lineBlocked(eye,this.aimPoint)||game.effects.smokeBlocks(eye,this.aimPoint))return;
+    if(game.world.lineBlocked(eye,this.aimPoint)||game.effects.smokeBlocks(eye,this.aimPoint)||game.world.land?.sight(eye,this.aimPoint,eye.distanceTo(this.aimPoint))===false)return;
     const muzzle=this.model.muzzle.getWorldPosition(new THREE.Vector3());
     if(game.world.lineBlocked(eye,muzzle))return;
     if(this.burstLeft<=0)this.burstLeft=st.fire==='burst'?3:st.fire==='auto'?Math.floor(rand(2,dist>30?5:8)):1;
@@ -823,8 +826,9 @@ export class Bot {
     this.model.flash.material.rotation = Math.random() * 6;
     this.anim.recoil = 1;
     if (Math.random() < 0.25) game.effects.flashLight(muzzle, 0xffb060, 2.5, 0.05, 7);
-    game.audio.shot(st.sound, this.pos, st.suppressed, this.weaponId);
-    game.makeNoise(this.pos, acoustics(st), this.team);
+    const reach=acoustics(st);
+    game.audio.shot(st.sound,this.pos,st.suppressed,this.weaponId,reach);
+    game.makeNoise(this.pos,reach,this.team,false,true);
     if (!st.suppressed) this.revealT = 1.5;
     // 子弹掠过音效
     if (game.player && game.player.alive && !r.ent?.isPlayer) {

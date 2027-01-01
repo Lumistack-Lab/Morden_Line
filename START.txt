@@ -1,13 +1,13 @@
-现代战线 / MODERN FRONTLINE 2.6.0 — Windows x64
+现代战线 / MODERN FRONTLINE 2.6.1 — Windows x64
 
 1. 启动：安装 MSI 后从开始菜单打开 Modern Frontline，或将便携 ZIP 全部解压，双击 ModernFrontline.exe。不要只取出 EXE。无需安装 Node.js。升级前先关闭旧版。
 2. 独立窗口使用 WebView2 Evergreen、.NET Framework 4.7.2+ 和 WebGL 2。若无法打开，可双击 launch.cmd 用新版 Edge / Chrome 游玩。浏览器版游玩期间保留命令窗口，退出后 Ctrl+C 停服。不要双击 index.html。
 3. 本机文件存档：%LOCALAPPDATA%\Modern-Frontline\Saves。不要并行打开多个版本写入同一存档。退出若提示未确认保存，先取消退出并检查磁盘空间和权限。
 4. 联机：全员使用同一新版，各自启动。房主在大厅点「一键建房」，队友从「附近」加入，或粘贴邀请回车。房主退房、掉线被检测到后，全员离房。仅在可信网络上使用。
 5. 跨网：房主自行映射大厅显示的实际游戏端口，填公网入口再复制邀请。普通 TCP 用 域名:公网端口#房间号；加密代理用 wss://域名:端口#房间号，需要可信证书和 /ws 转发。不能只发 localhost 或单个端口。失败点「复制详情」，分享前留意隐私。
-6. 原装 AWP 腰持时按 B 切换 3.2× / 8×，滚轮双向循环变倍，1 / 2 换枪。M 打开地图，部署侧栏可选热点、偏远、指定区域或精确落点。高处落地前及时开伞。低配先选清晰档，开启硬件加速，减少 AI；精细材质和光照选高或极致。
+6. 原装 AWP 腰持时按 B 切换 3.2× / 8×，滚轮双向循环变倍，1 / 2 换枪。M 打开地图，部署侧栏可选热点、偏远、指定区域或精确落点。高处落地前及时开伞。四档仅调整材质清晰度。低配可单独降低渲染比例、开启硬件加速、减少 AI。
 
-7. 暗夜沼泽山庄：西侧山门进入六层庙堂，逐层上山；瀑布仅可向下滑翔，跃出后再按跳跃键开伞。M 地图上绿蓝紫为活动声响，红黄为交火。慢走、蹲行减少暴露。
+7. 暗夜沼泽山庄：向西过石桥，进六层庙堂逐层上山。跳下断崖后再次按跳跃键开伞。仅林内枪声在林内显示单色圈，绿、黄绿、黄、橙、红、紫依次增强；脚步、灌木与涉水声仅靠听觉判断。
 
 Midnight Swamp Manor: ascend through the western temple. Jump off the summit and press Jump again in the air to open your chute. Green–blue–purple rings mark noise; red–yellow marks combat.
 

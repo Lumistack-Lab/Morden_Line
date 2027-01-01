@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PRESETS,qualityOf,pixelRatio} from '../js/quality.js';
-test('four visual pipelines, legacy settings map without losing a tier',()=>{
+test('one pipeline with four material resolutions, legacy settings map without losing a tier',()=>{
  assert.deepEqual(PRESETS.map(q=>q.id),['lite','medium','high','cinema']);
  assert.deepEqual(['low','basic','ultra'].map(id=>qualityOf(id).id),['lite','medium','cinema']);
- assert.deepEqual(PRESETS.map(q=>q.surface),['flat','diffuse','pbr','pbr']);
+ assert.deepEqual(PRESETS.map(q=>q.texture),[128,256,384,512]);
+ const pipeline=({texture,aniso,id,name,...q})=>q;
+ for(const q of PRESETS)assert.deepEqual(pipeline(q),pipeline(PRESETS[3]));
 });
 test('clear mode keeps 1:1 at 1366 by 768 and caps HiDPI separately',()=>{
  Object.assign(globalThis,{innerWidth:1366,innerHeight:768,devicePixelRatio:1});
  const ratio=()=>pixelRatio(PRESETS[0],{capabilities:{maxTextureSize:8192}});
- assert.equal(ratio(),1);globalThis.devicePixelRatio=2;assert.equal(ratio(),1);
+ assert.equal(ratio(),1);globalThis.devicePixelRatio=2;assert.equal(ratio(),1.5);
 });
 import * as T from 'three';
 test('flat batches merge, preserve labels and restore original PBR materials',async()=>{

@@ -198,12 +198,12 @@ export class NetMatch extends MPMatch {
     }
     const p = m.s === this.myCid ? new THREE.Vector3() : (np.model && np.model.muzzle ? np.model.muzzle.getWorldPosition(new THREE.Vector3()) : np.pos.clone());
     const d = V3(m.d);
-    this.game.audio.shot(m.sn || 'm4', p, !!m.sup,m.weapon);
+    const noise=Number.isFinite(m.noise)?clamp(m.noise,3,100):(m.sup?12:70);
+    this.game.audio.shot(m.sn || 'm4', p, !!m.sup,m.weapon,noise);
     if (!m.sup && !m.hide) this.game.effects.flashLight(p, 0xffb060, 3, 0.05, 8);
     if (m.sup && np.team===this.game.player.team && np.pos.distanceTo(this.game.player.pos)<18)this.game.audio.click(460,.04,.04,p);
     if (np !== this.game.player) {
-      const noise = Number.isFinite(m.noise) ? clamp(m.noise,3,100) : (m.sup ? 12 : 70);
-      if (!m.sup && np.hasState !== false) this.game.fireRadar?.add(np.pos, this.game.time, noise);
+      if (np.hasState !== false) this.game.fireRadar?.add(np.pos, this.game.time, noise);
       // The host also feeds bot hearing. Don't count this same shot twice.
       if (this.net.isHost) this.game.makeNoise(np.pos, noise, np.team, false, false);
     }
@@ -217,7 +217,6 @@ export class NetMatch extends MPMatch {
     const owner = this.who({ c: m.s===this.hostCid && this.botCfg.some(b=>b.c===m.b) ? m.b : m.s });
     if (m.ty === 'rocket' && owner) {
       owner.revealT = 1.5;
-      if (owner.hasState !== false) this.game.fireRadar?.add(owner.pos, this.game.time, 70);
     }
     const mark = validMark(m.mark) ? V3(m.mark) : null;
     const proj = new Projectile(this.game, m.ty, V3(m.p), V3(m.v), owner, m.f,
@@ -421,7 +420,7 @@ export class NetMatch extends MPMatch {
     const cid=m.s===this.hostCid && this.botCfg.some(b=>b.c===m.botCid)?m.botCid:m.s;
     const who=this.players.get(cid); if(who)who.revealT=1.5;
     this.game.fireRadar?.add(p, this.game.time, 65);
-    this.game.audio.shot(s.kind==='turret'?'rifle_heavy':'m4',p);
+    this.game.audio.shot(s.kind==='turret'?'rifle_heavy':'m4',p,false,null,65);
     this.game.effects.tracer(p,p.clone().addScaledVector(d,clamp(m.tr,0,stationRange(s.kind))),[1.4,1,0.45]);
     this.game.effects.flashLight(p,0xffb060,3,0.06,8);
   }

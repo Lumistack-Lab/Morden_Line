@@ -2,12 +2,13 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {drum} from './artCover.js';
-import {bank,trail,pool,bridges,towers,undergrowth,stream,rim,inTemple,fallsDistance} from './mireLand.js';
+import {bank,trail,marsh,bridgeZ,towers,undergrowth,stream,rim,inTemple,fallsDistance} from './mireLand.js';
 import {ladder} from './mapKit.js';
 import {trim,breach,pier,effigy,rod} from './abbey.js';
 
 // Build botanical prototypes once, not one Object3D per leaf or root.
-function bole(){
+function bole(kind){
+  const bend=[.3,-1.7,1.2,-.6,0][kind],top=kind===4?3:6;
   const pieces=[];
   function branch(a,b,r,t){
     const v=new T.Vector3(...b).sub(new T.Vector3(...a)),g=new T.CylinderGeometry(t,r,v.length(),r>.3?9:5,1,true);
@@ -16,12 +17,14 @@ function bole(){
     const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setY(i,uv.getY(i)*Math.max(1,g.parameters.height*.42));
     pieces.push(g.toNonIndexed());g.dispose();
   }
-  branch([0,-.6,0],[0,6,0],.54,.34);branch([0,6,0],[.38,13,0],.35,.14);
-  for(let j=0;j<6;j++){
-    const a=2.4*j,x=Math.cos(a),z=Math.sin(a);
+  branch([0,-.6,0],[0,top,0],.54,.34);
+  if(kind!==4)branch([0,6,0],[bend,13,0],.35,.14);
+  for(let j=0;j<6+kind%3;j++){
+    const a=(2.4+.21*kind)*j,x=Math.cos(a),z=Math.sin(a);
     branch([0,1.25,0],[x*1.85,-.18,z*1.85],.28,.055);
-    const end=[x*2.4,7.2+j*.98,z*2.4];
-    branch([0,4.7+j*1.03,0],end,.19,.092);
+    if(kind===4)continue;
+    const h=4.7+j*.88,end=[x*(2.4+kind*.26),h+2.5,z*2.4];
+    branch([bend*Math.max(0,h-6)/7,h,0],end,.19,.092);
     branch(end,[x*3.65,end[1]+1.67,z*3.65],.105,.012);
   }
   const geo=mergeGeometries(pieces);for(const g of pieces)g.dispose();return geo;
@@ -33,8 +36,8 @@ function sprays(kind){
     uv.push(0,0,1,0,1,1,1,1,0,1,0,0);
     for(const u of [.42,.55,1,1,.89,.42])colors.push(k*u,k*u,k*u);
   }
-  for(let j=0;j<(kind==='reed'?18:14);j++){
-    const a=2.399*j,x=Math.cos(a),z=Math.sin(a),out=.42+.5*((j*13)%17)/17,h=.7+(j*3%13)*.069;
+  for(let j=0;j<(kind==='reed'?18:kind==='fern'?21:28);j++){
+    const a=2.399*j,x=Math.cos(a),z=Math.sin(a),out=.42+(kind==='thorn'?.79:.5)*((j*13)%17)/17,h=(kind==='thorn'?1.05:.7)+(j*3%13)*.069;
     const v=(r,y,s=0)=>[x*r+z*s,y,z*r-x*s];
     if(kind==='reed'){
       blade(v(out*.55,-.13,-.032),v(out*.55,-.13,.032),v(out,h,.01),v(out,h,-.01),1);
@@ -97,11 +100,14 @@ export function blackwood(w){
   const land=w.land,ground=land.sample,r=w.rng,rows=new Map(),matrix=new T.Object3D();
   const brush=[],trunks=[],buckets=new Map();
   const key=(x,z)=>Math.floor(x/4)*256+Math.floor(z/4);
-  const clear=(x,z)=>inTemple(x-4,z-4)||x<-77&&z<92||x>49&&z<20||towers.some(([u,v])=>Math.hypot(u-x,v-z)<5.9)||bridges.some(v=>Math.abs(z-v)<3.3&&Math.abs(x-stream(v))<12)||Math.hypot(x-23,z-47)<6;
-  const geo={bark:bole(),crown:crown(),brush:sprays('fern'),reed:sprays('reed'),rock:new T.DodecahedronGeometry(1)};
-  const mat={bark:w.surfaceMat('trunk'),rock:w.surfaceMat('rock'),crown:w.surfaceMat('pine').clone()};
-  for(const k of ['reed','brush']){
-    mat[k]=new T.MeshLambertMaterial({color:k==='reed'?0xb1a066:0x81954e,map:w.surfaceMat('leaves').map,vertexColors:true,side:T.DoubleSide});w.ownedArt.push(mat[k]);
+  const clear=(x,z)=>inTemple(x-4,z-4)||x<-77&&z<92||x>49&&z<20||towers.some(([u,v])=>Math.hypot(u-x,v-z)<5.9)||Math.abs(z-bridgeZ)<8&&Math.abs(x+65)<27||Math.hypot(x-23,z-47)<6;
+  const geo={crown:crown(),thorn:sprays('thorn'),brush:sprays('fern'),reed:sprays('reed'),rock:new T.DodecahedronGeometry(1)};
+  const mat={rock:w.surfaceMat('rock'),crown:w.palette.leaflet.clone()};
+  for(let i=0;i<5;i++){
+    geo['bole'+i]=bole(i);const m=mat['bole'+i]=w.palette.bark.clone();m.color.setHex([0xe0efbf,0xbcc499,0xf6e8cb,0xaca69c,0x938779][i]);w.ownedArt.push(m);
+  }
+  for(const k of ['reed','brush','thorn']){
+    mat[k]=new T.MeshLambertMaterial({color:k==='reed'?0xb1a066:k==='thorn'?0xaeb66f:0x8db078,map:w.palette.leaflet.map,vertexColors:true,side:T.DoubleSide});w.ownedArt.push(mat[k]);
   }
   w.ownedArt.push(mat.crown);mat.crown.color.setHex(0x507360);
   function plant(kind,x,y,z,a,b,c,ang=0){
@@ -110,13 +116,14 @@ export function blackwood(w){
     matrix.position.set(x,y,z);matrix.rotation.y=ang;matrix.scale.set(a,b,c);matrix.updateMatrix();row.items.push(matrix.matrix.clone());
   }
   function tree(x,y,z,k,live){
-    const angle=r()*6.28;plant('bark',x,y,z,k,k,k,angle);
-    if(live){plant('crown',x,y+10.2*k,z,k,k,k,angle);(w.roofShades??=[]).push({x0:x-3.9*k,x1:x+3.9*k,z0:z-3.9*k,z1:z+3.9*k,y0:y+9*k,y1:y+13*k,mat:'leaves'});}
-    if(Math.max(Math.abs(x),Math.abs(z))<w.half){drum(w,x,z,y-.48,y+10*k,.45*k,'trunk');trunks.push([x,z,k]);}
+    const angle=r()*6.28,type=live?Math.floor(3*r()):r()<.55?3:4,rad=k*[.69,1.24,.92,.68,1.34][type];
+    plant('bole'+type,x,y,z,rad,k,rad,angle);
+    if(live){plant('crown',x,y+10.2*k,z,k*(.81+.43*r()),k,k*(.87+.29*r()),angle);(w.roofShades??=[]).push({x0:x-3.9*k,x1:x+3.9*k,z0:z-3.9*k,z1:z+3.9*k,y0:y+9*k,y1:y+13*k,mat:'leaves'});}
+    if(Math.max(Math.abs(x),Math.abs(z))<w.half){drum(w,x,z,y-.48,y+(type===4?3:10)*k,.45*rad,'trunk');trunks.push([x,z,k]);}
   }
-  for(let u=-135;u<135;u+=4.25)for(let v=-30;v<134;v+=4.25){
+  for(let u=-135;u<135;u+=4.06)for(let v=-30;v<134;v+=4.06){
     const x=u+.2+3.6*r(),z=v+.2+3.6*r();
-    if(clear(x,z)||trail(x,z)<2.24||bank(x,z)<.35||pool(x,z)||r()>.083+.89*undergrowth(x,z))continue;
+    if(clear(x,z)||trail(x,z)<2.24||bank(x,z)<.35||marsh(x,z)<1||r()>.1+(.78+.22*Math.sin(.13*x+.16*z))*undergrowth(x,z))continue;
     tree(x,ground(x,z),z,.74+.68*r(),z<102&&r()>.04);
   }
   for(let j=0;j<11500;j++){
@@ -126,7 +133,7 @@ export function blackwood(w){
       if(b>-.7&&r()<.52)plant('reed',x,y,z,1.12,.4+.7*r(),1.12,r()*6.28);continue;
     }
     if(r()>m*.52||b<0)continue;
-    const k=.53+r()*.84;plant('brush',x,y-.12,z,k,k,k,r()*6.28);
+    const k=.78+r()*.59;plant(k>1.09?'thorn':'brush',x,y-.12,z,k,k,k,r()*6.28);
     const row=[x,z,k];brush.push(row);
     for(const i of [-1,0,1])for(const j of [-1,0,1]){
       const id=key(x+4*i,z+4*j);if(!buckets.has(id))buckets.set(id,[]);buckets.get(id).push(row);
@@ -146,11 +153,16 @@ export function blackwood(w){
   }
   // Two deep, continuous faces. Overlapping short blocks could push a cylinder
   // *into* the escarpment at the seam. Leave the fall itself flush with the rim.
-  for(const [a,b] of [[-83,-9],[19,140]]){
-    const face=w.collider(a,5,rim-12,b,38.8,rim+1.35);face.mat='rock';
+  w.box(-65,-3,rim-5,26,41.24,10,'strata');
+  w.collider(-144,-4,rim-12,144,33,rim).mat='rock';
+  for(let j=0;j<54;j++){
+    const north=j<26,x=north?-171+j*14:(j%2?1:-1)*(169+r()*19),z=north?-173-r()*14:-150+Math.floor((j-26)/2)*11;
+    const height=53+r()*49;
+    plant('rock',x,18,z,29+r()*13,height,32+r()*13,r()*3);
+    for(let k=0;k<6;k++)plant('rock',x+r()*31-15,37,z+r()*26-13,14,height*(.32+.38*r()),17,r()*3);
   }
   for(let x=-81;x<139;x+=3.7){
-    if(Math.abs(x-5)<14)continue;
+    if(x<-86||Math.abs(x+65)<6)continue;
     const d=.62+1.33*r();w.box(x,5,rim+.55,3.86,33.8,1.6,'rock',trim);
     for(let j=0;j<5;j++)plant('rock',x,12+j*5.3,rim,2.7,4.53,d*1.16,r()*.12);
   }
@@ -163,7 +175,7 @@ export function blackwood(w){
       const z=-131+r()*76,x=side*(104+r()*30);tree(x,39,z,.45+.7*r(),false);
     }
   }
-  for(const [x,z] of towers)lookout(w,x,z);for(const z of bridges)crossing(w,z);plaza(w);
+  for(const [x,z] of towers)lookout(w,x,z);plaza(w);
   for(const {kind,items} of rows.values()){
     const obj=new T.InstancedMesh(geo[kind],mat[kind],items.length);
     for(let i=0;i<items.length;i++)obj.setMatrixAt(i,items[i]);
@@ -172,10 +184,12 @@ export function blackwood(w){
   }
   land.trunks=trunks;land.brush=brush;
   land.rustle=(x,z)=>buckets.get(key(x,z))?.some(([u,v,k])=>(x-u)**2+(z-v)**2<(k+.18)**2)??false;
+  land.density=(x,z)=>Math.min(1,(buckets.get(key(x,z))||[]).reduce((a,[u,v,k])=>a+Math.max(0,k-Math.hypot(x-u,z-v)*.76),0));
   land.surface=({x,y,z})=>{
+    if(land.waterAt({x,y,z}))return 'water';
     if(z<rim||inTemple(x,z)||x>=54&&x<=128&&z>=-28&&z<=14)return 'concrete';
     if(y>ground(x,z)+.17)return 'wood';
-    if(pool(x,z)||bank(x,z)<0)return 'water';
+
     if(z>101||bank(x,z)<1)return 'mud';
     if(land.rustle(x,z))return 'brush';
     if(undergrowth(x,z)>.21&&trail(x,z)>1)return (Math.floor(x*3+z*7)&7)===1?'twig':'leaf';

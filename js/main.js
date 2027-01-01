@@ -500,7 +500,7 @@ class Game {
     });
     const q = qualityOf(this.settings.quality);
     this.settings.quality=q.id;
-    setTextureSize(q.texture);
+    setTextureSize(512); // keep one master; switching presets never resamples a previous downscale
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: false, desynchronized:false, powerPreference: 'high-performance' });
     r.setPixelRatio(pixelRatio(q,r));
     r.setSize(window.innerWidth, window.innerHeight, false);
@@ -579,17 +579,18 @@ class Game {
     if (this.fxaa) this.fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
     if (this.grade) this.grade.uniforms.res.value.set(w, h);
     if (this.bloom) {
-      const scale=!this.bloom.enabled ? .025 : this.quality.id==='lite' ? .32 : this.quality.id==='medium' ? .48 : this.quality.id==='high' ? .72 : 1;
+      const scale=this.bloom.enabled ? .72 : .025;
       this.bloom.setSize(Math.max(32,Math.round(w*pr*scale)),Math.max(32,Math.round(h*pr*scale)));
     }
     if (this.menu) this.menu.onResize();
   }
   applyQuality() {
     const q=qualityOf(this.settings.quality);
-    tuneMaterials(q,this.renderer.capabilities.getMaxAnisotropy());
+    const limit=this.renderer.capabilities.getMaxAnisotropy();
+    tuneMaterials(q,limit,this.world?.palette);
     this.quality=q;
     this.renderer.shadowMap.enabled = q.shadow>0;
-    this.renderer.shadowMap.type = q.id==='lite' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.fxaa.enabled=true;
     this.effects.setBudget(q);
     this.bloom.enabled=q.bloom>0;
@@ -803,6 +804,7 @@ class Game {
     const def = id==='neon'?{...MAPS[id],areas:[1,2,3,4,6,7].includes(areas)?areas:7}:MAPS[id];
     const w = new World(this, def);
     this.world = w;
+    this.fireRadar = new FireRadar(this);
     w.setupEnvironment(def.env);
     def.build(w, this);
     w.finalize();
@@ -886,8 +888,8 @@ class Game {
     const m = this.mode;
     if (m && m.netNade) m.netNade(type, pos, vel, fuse, launcher,kit,mark);
   }
-  makeNoise(pos, r, team, footstep = false, radar = true) {
-    if (radar) this.fireRadar.add(pos, this.time, r, footstep);
+  makeNoise(pos, r, team, footstep = false, shot = false) {
+    if (shot && !footstep) this.fireRadar.add(pos, this.time, r);
     this.noises.push({ pos: pos.clone(), r, team, t: this.time, footstep });
   }
   // ---------- 储油罐爆炸 ----------
@@ -1206,7 +1208,7 @@ class Game {
       for(const v of [l.a,l.b])ctx.fillRect(px(v.x)-2,pz(v.z)-2,4,4);
     }
     ctx.restore();
-    drawHotspots(ctx,this.fireRadar.sample(this.time),k,left,top,this.fireRadar.waves(this.time));
+    drawHotspots(ctx,this.fireRadar.waves(this.time),k,left,top);
     if(this.dropArea){
       const {x,z,radius}=this.dropArea;
       ctx.save();ctx.strokeStyle='#82ffcb';ctx.fillStyle='#56efad32';ctx.lineWidth=2;ctx.setLineDash([5,3]);
@@ -1247,9 +1249,8 @@ class Game {
     for(const e of this.bots) {
       if (!e.alive || !e.pos || e.hasState===false) continue;
       const ally=pl && e.team===pl.team && !this.mode?.ffa;
-      const fire=e.revealT>0;
-      if (!ally && !uav && !fire) continue;
-      drawContact(ctx,px(e.pos.x),pz(e.pos.z),ally,fire,now);
+      if (!ally && !uav) continue;
+      drawContact(ctx,px(e.pos.x),pz(e.pos.z),ally,false,now);
     }
     if (pl?.alive) {
       const X = px(pl.pos.x), Z = pz(pl.pos.z);

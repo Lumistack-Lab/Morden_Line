@@ -8,7 +8,7 @@ import {MP_MAPS} from '../js/data.js';
 import {initTextures,mat} from '../js/materials.js';
 import {setTextureSize} from '../js/textures.js';
 import {Bot} from '../js/ai.js';
-import {levels,axis,rim,peak,stream,towers,bridges} from '../js/mireLand.js';
+import {levels,axis,rim,peak,stream,towers,bridgeZ,headLeft,headRight} from '../js/mireLand.js';
 import {FireRadar} from '../js/radar.js';
 import {footfall,receiveStep,hearing} from '../js/footfall.js';
 import {deploy} from '../js/field.js';
@@ -22,7 +22,7 @@ setTextureSize(128);await initTextures();
 const game={camera:new T.PerspectiveCamera(),scene:new T.Scene(),settings:{quality:'high'},mat,renderer:{capabilities:{maxTextureSize:4096}},entities:[],bots:[],time:0,noises:[],mode:{},audio:{step(){}},effects:{smokeBlocks:()=>false}};
 const w=game.world=new World(game,MAPS.midnight);
 w.def.build(w);w.finalize();
-const gate=new V(axis,6,86),summit=new V(-112,39.06,-45),land=w.land;
+const gate=new V(axis,6,20),summit=new V(-112,39.06,-45),land=w.land;
 const foot=(x,z)=>new V(x,land.sample(x,z),z);
 const transitions=(a,b)=>w.findPath(a,b)?.filter(p=>p.transit).map(p=>p.transit);
 
@@ -43,7 +43,7 @@ test('sixth map, terrain matches rendered triangles and combat rays; cliff spans
       p.z-=.25;p.y=land.sample(x,rim)+.9*Math.abs(Math.sin(i));w.collide(p,v,.36,1.8,.62);
       assert.ok(p.z>=rim+.35,`cliff breach at ${x}`);
     }
-    assert.equal(w.groundHeight(x,rim-2,peak,.3),peak);
+    if(x<headLeft-.4||x>headRight+.4)assert.equal(w.groundHeight(x,rim-2,peak,.3),peak);
   }
   for(const y of [1,39,60,85])for(const side of [-1,1]){
     const p=new V(136*side,y,25);w.collide(p,new V(),.36,1.8);assert.ok(Math.abs(p.x)<136);
@@ -53,7 +53,7 @@ test('sixth map, terrain matches rendered triangles and combat rays; cliff spans
 
 test('legal crossings: all runs have two clear ends; AI cannot take a cliff shortcut',()=>{
   assert.equal(w.nav.links.size,w.links.length*2);
-  assert.equal(w.links.filter(l=>l.type==='ladder').length,towers.length+1);
+  assert.equal(w.links.filter(l=>l.type==='ladder').length,towers.length);
   for(const link of w.links){
     for(const p of [link.a,link.b]){
       assert.ok(Math.abs(w.groundHeight(p.x,p.z,p.y,.36)-p.y)<.1);
@@ -64,12 +64,12 @@ test('legal crossings: all runs have two clear ends; AI cannot take a cliff shor
     assert.ok(transitions(link.b,link.a)?.some(e=>e.link===link&&e.reverse));
   }
   for(let i=0;i<5;i++)assert.ok(w.links.filter(l=>l.a.x<-82&&l.type==='stairs'&&Math.abs(l.a.y-levels[i])<.01).length>=2);
-  for(const p of [gate,foot(90,-6),foot(5,-28),foot(-61,113),foot(130,80)]){
+  for(const p of [gate,foot(90,-6),foot(5,-28),foot(-37,113),foot(130,80)]){
     const crossings=transitions(p,summit);assert.ok(crossings);
     assert.deepEqual(crossings.map(e=>e.link.a.y),levels.slice(0,5));
     assert.deepEqual(transitions(summit,p).map(e=>e.link.a.y),levels.slice(0,5).reverse());
   }
-  for(const dest of [new V(0,34,-113),new V(0,45,-120),new V(-48,51,-106),new V(57,60,-114),new V(-52,39,-115),new V(55,39,-116)]){
+  for(const dest of [new V(12,34,-113),new V(12,45,-116),new V(-22,51,-106),new V(46,51,-114),new V(-23,39,-115),new V(55,39,-116)]){
     const path=w.findPath(summit,dest);assert.ok(path&&path.at(-1).distanceTo(dest)<2,`inaccessible room ${dest.toArray()}`);
   }
 });
@@ -85,9 +85,8 @@ test('walkers, indoor and exposed drops have support, not treetops or undergroun
   assert.ok(deploy(game,0,-90,'inside').y>=39);
   assert.ok(deploy(game,10,-44).y>=39);
   assert.equal(deploy(game,23,47).y,land.sample(23,47));
-  // The central roof runs out at -113. The east roof walk actually reaches it.
-  assert.equal(deploy(game,0,-112,'roof').y,51);
-  assert.ok(w.findPath(summit,new V(0,51,-112)).at(-1).distanceTo(new V(0,51,-112))<1);
+  assert.ok(deploy(game,-65,120,'roof').error);
+  assert.ok(w.findPath(summit,new V(-22,51,-112)).at(-1).distanceTo(new V(-22,51,-112))<1);
   const [tx,tz]=land.trunks.find(([x,z])=>z>25&&z<70&&x>0);
   assert.ok(deploy(game,tx,tz,'roof').error,'trunk is not a legal roof');
   for(const p of w.flagPos)assert.ok(!w.solidAt(p.x,p.y+.84,p.z,.36));
@@ -112,7 +111,7 @@ test('bot steering follows the five successive ascents and returns to the gate',
 
 test('spatial audio: river, bridge, mud, vegetation, elevation, occlusion, stealth and replica token',()=>{
   const origin=foot(stream(44),44);assert.equal(land.surface(origin),'water');
-  const z=bridges[0],x=stream(z);assert.equal(land.surface(new V(x,w.groundHeight(x,z,13,.3),z)),'wood');
+  const z=bridgeZ,x=stream(z);assert.equal(land.surface(new V(x,w.groundHeight(x,z,13,.3),z)),'wood');
   assert.equal(land.surface(foot(42,115)),'mud');
   const [a,b]=land.brush.find(([x,z])=>land.surface(foot(x,z))==='brush');
   assert.equal(land.surface(foot(a,b)),'brush');
@@ -125,17 +124,25 @@ test('spatial audio: river, bridge, mud, vegetation, elevation, occlusion, steal
   assert.ok(!land.sight(foot(12,49),foot(45,49),33));
 });
 
-test('ordinary pulses merge, stay put, fade and yield to real shots without creating hot drops',()=>{
-  const radar=new FireRadar(),p=new V(19,6,19);
-  radar.add(p,0,9,true);assert.equal(radar.waves(0).length,0);
-  radar.add(p,.1,16,true);radar.add(p,.12,33,true);p.x=60;
-  const first=radar.waves(.2);assert.equal(first.length,1);assert.equal(first[0].x,18);
-  assert.ok(radar.waves(.6)[0].radius>first[0].radius);assert.ok(radar.waves(.6)[0].alpha<first[0].alpha);
-  radar.add(new V(19,0,19),.61,17,true);assert.equal(radar.waves(.62).length,2);assert.deepEqual(radar.sample(.62),[]);
-  radar.add(new V(19,0,19),.7,65);assert.deepEqual(radar.waves(.72).map(p=>p.kind),['fire']);
-  assert.deepEqual(radar.waves(3),[]);assert.equal(radar.sample(3).length,1);
-  const custom=new FireRadar({ambient:{threshold:20,limit:3}});
-  custom.add(p,0,16,true);assert.deepEqual(custom.waves(.1),[]);
-  for(let i=0;i<500;i++)custom.add({x:i*19,z:5},.2,25,true);
-  assert.equal(custom.waves(.3).length,3);
+test('only forest gunfire expands to its audible radius in six discrete colours',()=>{
+  const player={pos:foot(19,46)},p=foot(20,46),radar=new FireRadar({world:w,player});
+  radar.add(p,0,99,true);radar.add(foot(19,112),0,99);radar.add(foot(39,46),0,8);
+  assert.deepEqual(radar.waves(.05),[]);
+  const colors=new Set();
+  for(const r of [11,24,32,65,81,99]){
+    radar.add(p,r,r);radar.add(p,r+.01,r);
+    const early=radar.waves(r+.1),late=radar.waves(r+.9*(.63+.006*r));
+    assert.equal(early.length,1);assert.equal(late[0].radius,r);colors.add(late[0].color);
+    assert.ok(early[0].alpha>late[0].alpha&&early[0].radius<r);
+  }
+  assert.equal(colors.size,6);player.pos=foot(13,118);assert.deepEqual(radar.waves(100),[]);
+});
+test('deep channel runs to both boundaries; bridge has clearance, marsh releases drag',()=>{
+  for(let z=rim+.5;z<136;z+=.5){
+    const x=stream(z),p=foot(x,z);assert.ok(land.deep(x,p.y,z));
+    assert.ok(land.waterAt(p).depth>3);land.current(p,new V(),.36);assert.ok(Math.abs(p.x-x)>8);
+  }
+  const a={pos:foot(13,118)};land.wetContact(a);assert.ok(a.inWater&&land.resistance(a,1)<.71);
+  a.pos.set(-65,6.16,32);land.wetContact(a);assert.ok(!a.inWater&&land.resistance(a,1)>.99);
+  for(const h of land.hoops)assert.ok(h.bottom-h.floor>2.7&&h.beam<h.ceiling);
 });

@@ -80,7 +80,7 @@ export function ignite(fx,pos,dur,maxR){
   const world=fx.game.world,field=fillPlume(world,pos,maxR);
   const map=new THREE.Data3DTexture(field.data,N,H,N);
   map.minFilter=map.magFilter=THREE.LinearFilter;map.needsUpdate=true;
-  const low=['lite','medium'].includes(fx.game.settings?.quality),layers=low?14:24;
+  const layers=24;
   const span=new THREE.Vector3(N*field.cell,H*field.dy,N*field.cell);
   // Keep RGB source-over, but multiply destination alpha by transmittance.
   // The world lighting pass can then attenuate AO behind smoke without a second draw.

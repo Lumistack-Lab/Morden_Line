@@ -122,7 +122,7 @@ export function viewCity(world,camera,q){
   // budgets than the silhouette; zoom restores the longer sight line.
   const density=world.scene.fog?.density||.0084;
   const zoom=Math.max(1,camera.projectionMatrix.elements[5]*.73);
-  const range=Math.min(2.4,(q.id==='lite'?1.86:q.id==='medium'?2.12:2.4)*zoom)/density;
+  const range=2.4/density;
   const record=world.resident??={eye:new T.Vector3(),rotation:new T.Quaternion()};
   if(record.q===q&&record.range===range&&record.fov===camera.fov&&record.aspect===camera.aspect&&
      record.eye.distanceToSquared(eye)<1.5&&record.rotation.angleTo(camera.quaternion)<.044)return;
@@ -138,17 +138,17 @@ export function viewCity(world,camera,q){
   for(const plane of expanded.planes)plane.constant+=1.35;
   // Only repaint the modern exterior. Both upper tiers retain the PBR pass.
   for(const page of world.cityMeshes)if(page.m.userData.paintInside){
-    const band=q.id==='cinema'||q.id==='lite';
+    const band=true;
     if(page.mesh.material.userData.cityBand!==band)
       page.mesh.material=material(world,page.m,world.citySurfaceTier||q.surface,band);
   }
   // Scope zoom increases the draw distance. Do not alter physical cover.
-  const interior=(q.id==='lite'?45:q.id==='medium'?96:q.id==='high'?137:range)*zoom;
+  const interior=137*zoom;
   viewPanels(world,expanded,eye,interior,range);
   let changed=false;
   for(const cell of world.cityCells){
     const d=cell.box.distanceToPoint(eye);
-    const limit=cell.inside?Math.min(range,interior):cell.finish?Math.min(range,(q.id==='lite'?52:q.id==='medium'?112:range)*zoom):range;
+    const limit=cell.inside?Math.min(range,interior):cell.finish?Math.min(range,155*zoom):range;
     const show=d<shadow||(d<limit&&expanded.intersectsBox(cell.box));
     if(show!==cell.show){cell.show=show;changed=true;}
   }
@@ -217,8 +217,8 @@ export function viewActors(game){
   // Deep fog has less than 1% transmission. Cut complete prop subtrees, not
   // individual parts: collision, fire, repair and scorched car wrecks stay live.
   const density=world.scene?.fog?.density;
-  const far=density&&q.id==='lite'?2.2/density:Infinity,eye=camera.position;
-  trafficView(world,eye,far,q.id==='lite');
+  const eye=camera.position,far=density?2.4/density:Infinity;
+  trafficView(world,eye,far,false);
   for(const b of bots){
     const root=b.model?.root;if(!root)continue;
     const d=camera.position.distanceTo(b.pos);

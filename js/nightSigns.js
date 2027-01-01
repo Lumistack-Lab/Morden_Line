@@ -45,5 +45,5 @@ export function neonLetters(w){
   const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
   const m=new T.MeshBasicMaterial({map:tex,color:new T.Color(2.35,2.35,2.35)});
   const mesh=new T.Mesh(g,m);mesh.userData.keep=true;w.root.add(mesh);w.ownedArt.push(tex,m);w.signCount=idx.length/6;
-  w.animated.push(t=>m.color.setScalar(w.game.settings.quality==='cinema'?3.5+.42*Math.sin(t*1.6):2.35));
+  w.animated.push(t=>m.color.setScalar(3.5+.42*Math.sin(t*1.6)));
 }

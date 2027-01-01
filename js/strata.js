@@ -2,7 +2,7 @@
 // step; stair/ladder links are explicitly attached to *both* landing heights.
 import * as T from 'three';
 import {intersects} from './artCover.js';
-import {rim,inTemple,axis,courts,levels} from './mireLand.js';
+import {rim,inTemple,axis,headLeft,headRight,stream,bridgeZ} from './mireLand.js';
 
 const V=T.Vector3;
 export function buildNav(w){
@@ -13,7 +13,7 @@ export function buildNav(w){
   const local=[],floors=[];
   function column(x,z,r){
     local.length=floors.length=0;
-    if(z>=rim)floors.push(w.land.sample(x,z));
+    if(z>=rim||x>=headLeft&&x<=headRight){const y=w.land.sample(x,z);if(!w.land.deep(x,y,z))floors.push(y);}
     const nearby=w._gatherBoxes(x-r,z-r,x+r,z+r);
     for(let i=0;i<w._candCount;i++){
       const b=boxes[nearby[i]];
@@ -78,7 +78,7 @@ export function buildNav(w){
     }
   }
   // Only the component containing the gate can be used for goals/spawns.
-  const seed=nearest(new V(axis,6,86),2,false,.5),connected=[seed];
+  const seed=nearest(new V(axis,6,20),2,false,.5),connected=[seed];
   if(seed<0)throw Error('Missing mountain gate landing');visited[seed]=1;
   function visit(id){if(id>=0&&!visited[id]){visited[id]=1;connected.push(id);}}
   for(let k=0;k<connected.length;k++){
@@ -90,11 +90,11 @@ export function buildNav(w){
     const p=nodes[id];grid[p.c]=0;
     if(w.indoorRects.some(r=>p.x>r.x0&&p.x<r.x1&&p.z>r.z0&&p.z<r.z1)){
       if(!(p.c%3))rooms.push(point(p));
-      if(inTemple(p.x,p.z)&&Math.abs(p.x-axis)<20&&courts.some(z=>Math.abs(z-p.z)<5))gates.push(id);
+      if(inTemple(p.x,p.z)&&Math.abs(p.x-axis)<20&&p.z>-30&&p.z<6)gates.push(id);
     }else if(Math.max(Math.abs(p.x),Math.abs(p.z))<h-4&&w.ceilingHeight(p.x,p.z,p.y,.4)>p.y+3){
       outside.push(id);
-      if(!inTemple(p.x,p.z)&&p.z>35&&p.z<112&&p.x<72&&p.y<12)low.push(id);
-      if(p.z<rim-5&&p.z>-106&&Math.abs(p.x)<105)high.push(id);
+      if(!inTemple(p.x,p.z)&&p.z>35&&p.z<112&&p.x>-42&&p.x<72&&p.y<12)low.push(id);
+      if(p.z<rim-5&&p.z>-106&&Math.abs(p.x)<105&&p.y>=39)high.push(id);
     }
   }
   w.spawns.A=low.filter((_,i)=>i%41===0).map(i=>point(nodes[i]));
@@ -145,13 +145,14 @@ export function buildNav(w){
   }
   function surface(x,z){
     if(z<rim)return 39;
-    if(inTemple(x,z))return levels[T.MathUtils.clamp(Math.round((76-z)/21),0,5)];
+    if(inTemple(x,z))return 6;
+    if(Math.abs(z-bridgeZ)<5.2&&Math.abs(x-stream(z))<18)return 6.16;
     return w.land.sample(x,z);
   }
   function deploy(x,z,inside){
     const top=surface(x,z);
     for(const y of column(x,z,.4)){
-      if(blocked(y)||Math.abs(w.groundHeight(x,z,y,.36)-y)>.02)continue;
+      if(w.land.deep(x,y,z)||blocked(y)||Math.abs(w.groundHeight(x,z,y,.36)-y)>.02)continue;
       const covered=w.ceilingHeight(x,z,y,.4)<y+17;
       if(inside!==covered||nearest({x,y,z},1,true,.25)<0||local.some(b=>b.y1>y+.02&&b.y0<y+1.86))continue;
       if(inside&&y>top+.51)continue;

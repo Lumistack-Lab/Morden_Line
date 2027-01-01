@@ -1,11 +1,11 @@
-# Morden Line · Modern Frontline 2.6.0
+# Morden Line · Modern Frontline 2.6.1
 
-**2.6.0 · Midnight Swamp Manor**
+**2.6.1 · Midnight Swamp Manor**
 
-- Map six supports Team Deathmatch, Free-for-All and Domination. Follow the western riverbank to the gate. The six terraced courts of the Grand Temple are the only ascent to the summit road. Jump off the cliff by the waterfall and press Jump again once clear of the ground to deploy your parachute.
+- Map six supports Team Deathmatch, Free-for-All and Domination. Cross the stone bridge west of the forest. The six storeys of the Grand Temple are the only ascent to the summit road. Jump off the cliff by the waterfall and press Jump again once clear of the ground to deploy your parachute.
 - Distinguish mud, splashes, dry leaves, snapping twigs and dense brush by ear. Crouch or move slowly to reduce noise. The falls mask nearby footsteps. Climb the lookout ladders to survey forest trails.
-- Visit the west library and bedrooms, east court and bell tower, the twin galleries and the cellar under the rear hall. Capture the clearing, altar hall and fountain court in Domination.
-- All maps: green–blue–purple pulses on the minimap and **M** tactical map indicate a past sound, not a live track. Red–yellow fire takes priority. Movement never creates a combat hotspot. Update every peer together.
+- Visit the west library and bedrooms, east dining room and garrets, the twin galleries and the cellar under the rear hall. Capture the clearing, altar hall and fountain court in Domination.
+- Only shots in Blackwood generate rings for listeners in the forest, from green through yellow-green, yellow, orange and red to violet. Movement is audio only. [Recording credits](js/foley/CREDITS.txt). Presets change material clarity only; render scale is independent. Update every peer together.
 
 **2.5.1 · Optics, smoke and tactical deployment**
 

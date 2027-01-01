@@ -357,7 +357,8 @@ const server = http.createServer((req, res) => {
   let p;
   try { p = url === '/' ? 'index.html' : decodeURIComponent(url.slice(1)); }
   catch { res.writeHead(400).end(); return; }
-  const clip=localAudio && /^sfx\/cs2\/[a-z0-9_]+\.ogg$/.test(p);
+  const clip=/^js\/foley\/(?:falls|water[0-4]|(?:brush|leaf|mud)[0-5])\.ogg$/.test(p) ||
+    localAudio && /^sfx\/cs2\/[a-z0-9_]+\.ogg$/.test(p);
   if (!clip && !/^(?:index\.html|style\.css|(?:js|lib)\/[a-z0-9_./-]+\.js)$/i.test(p) || p.split('/').some(s=>!s || s==='.' || s==='..')) {
     res.writeHead(404).end(); return;
   }

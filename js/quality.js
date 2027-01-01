@@ -1,19 +1,13 @@
-// Scene content and screen resolution are independent budgets.
-// id, 名称, 像素上限, 纹理, 阴影, 半径, 过滤, 场景灯, 泛光, 雪粒, AO, 反射步数, 阴影帧间隔, 角色近景, 动态灯, 百万像素预算, 太阳接触阴影步数, 碎片容量
-export const PRESETS=[
- ['lite','清晰',1,512,1024,24,4,2,.15,3500,4,0,8,14,1,2.0,4,24],
- ['medium','均衡',1,512,1024,26,4,2,.14,4000,4,0,4,18,1,2.35,4,16],
- ['high','高',1.15,512,2048,49,8,8,.16,11000,6,12,2,26,2,3.8,8,80],
- ['cinema','极致',1.6,1024,4096,68,16,16,.22,18000,16,52,1,55,3,8.5,22,192]
-].map(([id,name,pixels,texture,shadow,span,aniso,lights,bloom,snow,ao,reflections,interval,detail,flashes,budget,contactSteps,chips])=>
-  Object.freeze({skyWidth:({lite:3072,medium:4096,high:6144,cinema:8192})[id],surface:id==='lite'?'flat':id==='medium'?'diffuse':'pbr',id,name,pixels,texture,shadow,span,aniso,lights,bloom,snow,ao,reflections,interval,detail,flashes,budget,contactSteps,chips}));
+// Presets change the sampled material resolution, not the scene, light transport,
+// cover, weather, optics, simulation or the display's independent render scale.
+const scene={pixels:1.5,budget:8.5,skyWidth:6144,surface:'pbr',shadow:2048,span:49,
+  lights:8,bloom:.16,snow:11000,ao:6,reflections:16,interval:2,detail:55,flashes:3,contactSteps:9,chips:100};
+export const PRESETS=[['lite','清晰',128,2],['medium','均衡',256,4],['high','高',384,8],['cinema','极致',512,16]]
+  .map(([id,name,texture,aniso])=>Object.freeze({...scene,id,name,texture,aniso}));
 const legacy={low:'lite',basic:'medium',ultra:'cinema'};
 export const qualityOf=id=>PRESETS.find(q=>q.id===(legacy[id]||id))||PRESETS[1];
 export function pixelRatio(q,renderer){
-  const side=Math.max(innerWidth,innerHeight,1);
-  const ratio=q.reflections?Math.max(devicePixelRatio||1,q.id==='cinema'?1.25:1.08):devicePixelRatio||1;
-  return Math.min(q.pixels,ratio,renderer.capabilities.maxTextureSize/side,
-     Math.sqrt(q.budget*1e6/Math.max(1,innerWidth*innerHeight)));
+  return Math.min(q.pixels,devicePixelRatio||1,renderer.capabilities.maxTextureSize/Math.max(innerWidth,innerHeight,1),
+    Math.sqrt(q.budget*1e6/Math.max(1,innerWidth*innerHeight)));
 }
-const hints=["核显 / 轻薄本 · 轻量阴影、环境光遮蔽、低分辨率泛光，保留抗锯齿与天际线", "入门独显 · 完整天际线、漫反射光照与动态阴影", "游戏独显 · 物理材质、接触阴影和光束", "高性能独显 / 拍摄 · 实体远景、精细表面、霓虹湿地射线反射"];
-export const qualityLabel=id=>hints[PRESETS.indexOf(qualityOf(id))];
+export const qualityLabel=id=>`材质清晰度 ${qualityOf(id).texture/512*100}% · 场景、光影和特效保持一致`;
