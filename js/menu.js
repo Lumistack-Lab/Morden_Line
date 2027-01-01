@@ -417,7 +417,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('leanLeft')}左侧头 ${kbd1('leanRight')}右侧头 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}切换投掷物 · 左高右低 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v3.0.1 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v3.0.2 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r,'[data-replays]',()=>replayMenu(this));
     this.on(r,'[data-last-clip]',()=>this.game.lastClip?.save());
@@ -1255,7 +1255,7 @@ export class Menu {
     const groups = BIND_GROUPS.map(gr => `<div class="bind-group"><div class="bind-gt">${gr}</div>${BIND_ACTIONS.filter(a => a.group === gr).map(row).join('')}</div>`).join('');
     const r = this.render(`
       <div class="bindpage">
-        <div class="hdr" style="margin-bottom:14px">自定义键位<small>点击键位即可修改 · Esc 取消 · 右键解绑</small></div>
+        <div class="hdr" style="margin-bottom:14px">自定义键位<small>点击键位即可修改 · Esc 或右键解绑</small></div>
         <div class="bind-note">滚轮仅用于变倍。用主副武器键换枪，也可单独绑定切换键；冲刺和近战各带一个备用键（右 Shift / 鼠标侧键）。同一按键可绑定多个动作，冲突仅提示，不自动交换。</div>
         <div class="bind-grid">${groups}</div>
         <div id="kbConflicts" role="status" aria-live="polite" hidden style="flex:none;max-height:16vh;overflow:auto;white-space:pre-line;font-size:13px;line-height:1.55;color:#ffc478;padding:8px 12px;margin-top:8px;border-left:3px solid #efa753;background:#efa75312"></div>
@@ -1322,7 +1322,9 @@ export class Menu {
         if (e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
         if (e.code === 'Escape') {
           e.preventDefault(); e.stopImmediatePropagation();
-          finish('');
+          g.setBind(act, '');
+          stopCapture();
+          tip(`已解绑「${action ? action.name : act}」`);
           return;
         }
         if (!e.code || e.code === 'Unidentified' || e.code === 'Process') {
@@ -1350,7 +1352,7 @@ export class Menu {
       this._keybindCapture = true;
       btn.classList.add('waiting');
       btn.textContent = '按任意键…';
-      tip(`正在修改「${action ? action.name : act}」：按键盘或鼠标键，Esc 取消`);
+      tip(`正在修改「${action ? action.name : act}」：按键盘或鼠标键，Esc 解绑`);
       window.addEventListener('keydown', onKey, true);
       window.addEventListener('mousedown', onMouse, true);
       window.addEventListener('blur', onBlur);

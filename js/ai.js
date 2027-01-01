@@ -104,7 +104,7 @@ export class Bot {
     this.pos = o.pos.clone(); this.vel = new THREE.Vector3();
     this.yaw = o.yaw || 0; this.pitch = 0;
     this.alive = true;
-    this.model = createSoldierModel(o.style || 'enemy', this.weaponId, this.att, o.camo || 'none');
+    this.model = createSoldierModel(o.style || 'enemy', this.weaponId, this.att, o.camo || 'none', o.role==='mp'?{helmet:'standard'}:{});
     applyFlashTex(this.model);
     this.model.root.rotation.y=this.yaw;
     this.model.root.position.copy(this.pos);

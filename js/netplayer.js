@@ -32,7 +32,7 @@ export class NetPlayer {
     this.hitBot = o.hitBot != null ? o.hitBot : null;
     this.style=o.style||'ally';
     this.outfitKey=outfitKey({});
-    this.model = createSoldierModel(this.style, this.weaponId, {}, 'none');
+    this.model = createSoldierModel(this.style, this.weaponId, {}, 'none', this.hitBot==null?{}:{helmet:'standard'});
     applyFlashTex(this.model);
     this.model.root.visible = false;
     game.scene.add(this.model.root);
