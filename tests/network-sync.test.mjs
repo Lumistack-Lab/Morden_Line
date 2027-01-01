@@ -45,10 +45,25 @@ test('remote hit sends h and preserves helmet input on both packet versions',()=
 test('host forwards legacy headshot to bot and kill feed',()=>{
   const m=match();
   let damage;
-  m.aiBots=[{c:4,bot:{alive:true,pos:v(),takeDamage:(_,info)=>{damage=info;return true;}}}];
+  m.game.hud={killfeed(){}};
+  m.game.player.alive=true;m.type='ffa';m.ffa=true;m.firstBlood=true;m.respawns=[];
+  const bot={netCid:4,name:'bot',team:'B',alive:true,pos:v(),takeDamage:(_,info)=>{damage=info;bot.alive=false;m.onKill(info.attacker,bot,info.weapon,info.head,info);}};
+  m.aiBots=[{c:4,bot}];
   m.on_hit({s:1,bot:4,head:true,dmg:20,from:[1,2,3]});
   assert.equal(damage.head,true);
   assert.equal(m.game.packet.h,true);
+  assert.equal(m.game.packet.k.c,1);
+});
+
+test('blast attribution distinguishes host AI, environment and player grenades',()=>{
+  const m=match();m.botCfg=[{c:7}];m.roster=[{c:1},{c:3}];m.who=({c})=>({cid:c});
+  let info;m.game.player={alive:true,pos:v(),takeDamage:(_,packet)=>info=packet};
+  const hit={s:3,exp:true,from:[1,2,3],dmg:40,w:'破片手雷'};
+  for(const [flags,c] of [[{attackerBot:7},7],[{source:'world'},null],[{source:'peer',attackerCid:1},1],[{},3]]){
+    m.on_hit({...hit,...flags});assert.equal(info.attacker?.cid??null,c);
+    assert.equal(info.weapon,'破片手雷');assert.equal(info.explosive,true);
+  }
+  m.on_hit({...hit,s:1,source:'world',attackerBot:7});assert.equal(info.attacker.cid,1);
 });
 
 test('remote visual follows the matching moving helicopter, not the launch point',t=>{

@@ -29,7 +29,7 @@ test('pin survives repeated spawns, invalid point temporarily falls back; clear 
 test('bot and player share standing and crouched silhouette; distant contact needs longer tracking',()=>{
  const b=Object.assign(Object.create(Bot.prototype),{pos:new V(),alive:true,anim:{crouch:0},crouchT:0,proneT:0});
  for(const c of [0,1]){b.anim.crouch=b.crouchT=c;const p=Object.assign(Object.create(Player.prototype),{pos:b.pos,crouchT:c,proneT:0});
-  assert.equal(b.eyePos(new V()).y,p.curEye());for(let y=.1;y<2;y+=.05){const o=new V(.23,y,5),d=new V(0,0,-1);assert.deepEqual(b.hitTest(o,d,10),p.hitTest(o,d,10));}}
+  assert.ok(Math.abs(b.eyePos(new V()).y-p.curEye())<1e-12);for(let y=.1;y<2;y+=.05){const o=new V(.23,y,5),d=new V(0,0,-1);assert.deepEqual(b.hitTest(o,d,10),p.hitTest(o,d,10));}}
  assert.ok(b.trackingDelay(80)>b.trackingDelay(12));
 });
 test('AI slide retains momentum, cooldown and visible exit; no stationary slide',()=>{

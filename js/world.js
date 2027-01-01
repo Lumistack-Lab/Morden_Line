@@ -475,7 +475,7 @@ export class World {
       oriented(this,x,z,rotY,0,.24,1.22,1.53,1.43,1.93,'metal')
     ];
     for(const side of [-1,1])for(const axle of [-1.3,1.3])
-      cols.push(oriented(this,x,z,rotY,side*.85,axle,0,.68,.25,.68,'rubber'));
+      cols.push(...this._wheelParts(x,z,rotY,side*.85,axle,.34,.25));
     // 油箱弱点：右侧后翼子板的加油口。打中这里伤害 ×3.4，两三枪就能把车打爆
     const fl = new THREE.Vector3(.918, .62, 1.62).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
     if (!burnt) this.addProp('car', x, z, 140, g, cols, 2.4, { x: x + fl.x, y: fl.y, z: z + fl.z, r: 0.5 });
@@ -596,13 +596,18 @@ export class World {
     }
     if (this.game.onPropBreak) this.game.onPropBreak(p, opts);
   }
+  _wheelParts(x,z,angle,u,v,r,width){
+    // Match the curved tyre silhouette instead of blocking its empty corners.
+    return [[0,.16,.74],[.16,.43,.99],[.43,.57,.99],[.57,.84,.99],[.84,1,.74]].map(([a,b,f])=>
+      oriented(this,x,z,angle,u,v,2*r*a,2*r*b,width,2*r*f,'rubber'));
+  }
   _truckParts(x,z,angle) {
     const part=(u,v,y0,y1,w,d)=>oriented(this,x,z,angle,u,v,y0,y1,w,d,'metal');
     const cols=[part(0,-2.995,.59,1.30,2.02,1.16), part(0,-1.57,.53,1.89,2.02,1.77),
       part(0,.91,.75,1.05,2.12,3.21),part(-1,.9,1.05,1.65,.13,3.2),
       part(1,.9,1.05,1.65,.13,3.2),part(0,2.49,1.05,1.55,2.1,.1)];
     for(const side of [-1,1]){
-      for(const axle of [-2.7,1.4])cols.push(part(side*.95,axle,0,.84,.30,.84));
+      for(const axle of [-2.7,1.4])cols.push(...this._wheelParts(x,z,angle,side*.95,axle,.42,.30));
       cols.push(part(side*1.02,-1.5,.37,.43,.3,.7));
     }
     cols.push(part(-.98,.05,.57,.87,.38,.8),part(0,-3.6,.53,.71,2.1,.14));
@@ -773,7 +778,7 @@ export class World {
     g.rotateZ(Math.PI / 2);
     const m = this.mesh(g, 'metal', (x0 + x1) / 2, y, (z0 + z1) / 2);
     m.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
-    if (collide) this.collider(Math.min(x0, x1) - r, y - r, Math.min(z0, z1) - r, Math.max(x0, x1) + r, y + r, Math.max(z0, z1) + r);
+    if(collide)oriented(this,(x0+x1)/2,(z0+z1)/2,Math.atan2(x1-x0,z1-z0),0,0,y-r,y+r,2*r,Math.hypot(x1-x0,z1-z0),'steel');
     // 支架
     const n = Math.floor(len / 6);
     for (let i = 0; i <= n; i++) {

@@ -185,7 +185,7 @@ export class Player {
     A.phase = ws?.bobPhase || 0;
     A.crouch = this.crouchT || 0; A.prone = this.proneT || 0; A.slide = !!this.sliding;
     A.ride = this.ride?.type || (this.vault ? 'vault' : '');
-    A.sprint = !!this.sprinting;
+    A.sprint = !!this.sprinting; A.peek=this.lean||0;
     A.air = !this.onGround && !this.ride && !this.vault && !this.chute;
     A.pitch = this.pitch || 0; A.aim = ws?.adsT || 0;
     A.action = ws?.state || ''; A.progress = ws?.stateDur ? ws.stateT / ws.stateDur : 0;
@@ -222,6 +222,8 @@ export class Player {
     this.punch(0.02);
     if (this.hp <= 0) {
       this.hp = 0; this.alive = false; this.stats.deaths++;
+      if(this.game.pings)this.game.pings=this.game.pings.filter(p=>!p.echo||p.by!==this.game.pingOwner());
+      this.lean=0;
       this._deathFall = fallPacket(this, info || {});
       if (this._avatarAnim) { this._avatarAnim.dead = true; this._avatarAnim.deadT = 0; this._avatarAnim.fall = this._deathFall; }
       hideDevice(this.ws.w);
@@ -551,19 +553,34 @@ export class Player {
     if (input.slot2) ws.switchTo(1);
     if (input.blade) ws.drawBlade();
     else if (input.meleePressed) ws.melee();
-    if (input.throwSlot) {
+    if (input.throwSlot && !ws.cooking && ['idle','reload','cook'].includes(ws.state)) {
       const previous = ws.grenade?.kind;
       ws.cancelThrow();
       const next = (previous === 'lethal' ? ['tactical','lethal'] : ['lethal','tactical'])
-        .find(k => this[k]?.count > 0 && this[k].id !== 'stim');
-      if (next) ws.beginThrow(next, this[next].id);
+        .find(k => this[k]?.count > 0);
+      if (next) ws.beginThrow(next, this[next].id, true);
       else game.hud.popup('暂无投掷物', '#fc9');
     }
     if (input.lethalPressed && this.lethal) ws.beginThrow('lethal', this.lethal.id);
     if (input.tacticalPressed && this.tactical) ws.beginThrow('tactical', this.tactical.id);
     // 先提交本帧的转向、镜头震动和眼高，再从屏幕中心取射线。回弹仅在出膛后叠加。
+    this.updateLean(dt,input.lean||0);
+    ws.trackRecoil?.(dt);
     this.updateCamera(dt);
     ws.update(dt, input);
+  }
+  updateLean(dt,axis){
+    if(this.sprinting||this.sliding||this.mounted||this.ride||this.chute||this.vault||this.proneT>.2||!this.onGround)axis=0;
+    let a=damp(this.lean||0,axis,16,dt);
+    if(Math.abs(a)<.001){this.lean=0;return;}
+    const {x,y,z}=this.pos,dx=Math.cos(this.yaw)*.29*a,dz=-Math.sin(this.yaw)*.29*a;
+    for(let i=1;i<=6;i++){
+      const t=i/6;
+      if(this.game.world?.solidAt?.(x+dx*t,y+this.curEye()-.06,z+dz*t,.125)){
+        a*=(i-1)/6;break;
+      }
+    }
+    this.lean=a;
   }
   updateCamera(dt) {
     const cam = this.game.camera, ws = this.ws;
@@ -585,8 +602,9 @@ export class Player {
     }
     const spd = Math.hypot(this.vel.x, this.vel.z);
     const bob = this.onGround ? Math.sin(ws.bobPhase * 2) * 0.02 * Math.min(1, spd / 6) * (1 - ws.adsT) : 0;
-    const camYaw = this.yaw + sx + (ws.recoilYaw||0), camPitch = clamp(this.pitch + ws.rp + this.punchV + sy,-MAX_VIEW_PITCH,MAX_VIEW_PITCH) - sightKick(ws,this.game.settings);
-    cam.position.set(this.pos.x, this.eyeSmooth - this.landDip + bob, this.pos.z);
+    const camYaw = this.yaw + sx + (ws.viewYaw??ws.recoilYaw??0), camPitch = clamp(this.pitch + (ws.viewRise??ws.rp) + this.punchV + sy,-MAX_VIEW_PITCH,MAX_VIEW_PITCH) - sightKick(ws,this.game.settings);
+    const peek=this.lean||0;
+    cam.position.set(this.pos.x+.29*peek*Math.cos(this.yaw), this.eyeSmooth-this.landDip+bob-.06*peek*peek, this.pos.z-.29*peek*Math.sin(this.yaw));
     cam.rotation.order = 'YXZ';
     cam.rotation.y = camYaw;
     cam.rotation.x = camPitch;
@@ -601,7 +619,7 @@ export class Player {
       const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
       const cp = Math.cos(camPitch);
       const fx = -Math.sin(camYaw) * cp, fy = Math.sin(camPitch), fz = -Math.cos(camYaw) * cp;
-      _tpPivot.set(this.pos.x + rx * TP_SHOULDER, this.pos.y + pivotY, this.pos.z + rz * TP_SHOULDER);
+      _tpPivot.set(this.pos.x + rx * (TP_SHOULDER+.29*peek), this.pos.y + pivotY, this.pos.z + rz * (TP_SHOULDER+.29*peek));
       _tpBack.set(-fx, -fy, -fz);
       let dist = TP_DISTANCE;
       if (this.ride?.type==='elevator') {
@@ -627,7 +645,7 @@ export class Player {
       cam.position.copy(_tpPivot).addScaledVector(_tpBack, dist);
     }
     const sideRoll = ws.sideAim ? -.79 * ws.adsT : 0;
-    const rollTarget = lerp(ws.sprintT*Math.sin(ws.bobPhase)*.01,-.06,this.slideBlend||0) + sideRoll;
+    const rollTarget = lerp(ws.sprintT*Math.sin(ws.bobPhase)*.01,-.06,this.slideBlend||0) + sideRoll - peek*.21;
     cam.rotation.z += (rollTarget - cam.rotation.z) * (1 - Math.exp(-9 * dt));
     // 第三人称开镜不放大主镜头 FOV（否则视野会被镜倍率拉近）；仅第一人称沿用镜倍率。
     const tp = this.thirdPerson && !this.mounted;

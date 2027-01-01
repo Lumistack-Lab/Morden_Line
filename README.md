@@ -1,4 +1,4 @@
-# Morden Line · Modern Frontline 2.6.1
+# Morden Line · Modern Frontline 3.0.0
 
 [English](README.en.md) | 简体中文
 

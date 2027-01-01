@@ -123,7 +123,7 @@ export function fireHitscan(game, shooter, o, d, stats, weaponName, opts = {}) {
   const r = traceBullet(game, shooter, o, d, opts.maxDist ?? reach);
   if (r.ent) {
     const dmg = damageAt(stats, r.t, r.part) * (opts.dmgMul || 1);
-    const killed = r.ent.takeDamage(dmg, { attacker: shooter, head: r.part === 'head', dir: d, weapon: weaponName, point: r.point, wtype: stats.type, penetration:stats.penetration });
+    const killed = r.ent.takeDamage(dmg, { attacker: shooter, head: r.part === 'head', dir: d, weapon: weaponName, point: r.point, wtype: stats.type, penetration:stats.penetration, quickSwap:opts.quickSwap });
     if (r.ent.noBlood) game.effects.spark(r.point, { x: -d.x, y: -d.y, z: -d.z });
     else game.effects.blood(r.point, d, r.part === 'head');
     r.killed = killed; r.dmg = dmg;
@@ -198,10 +198,11 @@ export function explode(game, pos, radius, maxDmg, attacker, weapon, opts = {}) 
     e.takeDamage(dmg, { attacker, dir, weapon, explosive: true, point: c.clone() });
     // 环境爆炸（油罐）：攻击者若不是本机玩家，复制实体不会自己上报伤害，
     // 这里补一条定向 hit，让远端玩家的本地端结算（否则联机里炸不动真人）
-    if (opts.envRoute && game.net && game.net.state === 'on' && e.cid != null && attacker !== pl) {
+    const hostBot=game.net?.isHost&&attacker?.netCid!=null;
+    if (opts.envRoute && game.net && game.net.state === 'on' && e.cid != null && attacker !== pl && !hostBot) {
       game.net.dm(e.hitTo != null ? e.hitTo : e.cid, {
         e: 'hit', dmg: Math.round(dmg * 10) / 10, part: 'body', w: weapon || '环境爆炸',
-        h: false, exp: true, burn: false, melee: false,
+        h: false, exp: true, burn: false, melee: false, source:attacker?.cid!=null?'peer':'world', attackerCid:attacker?.cid??null,
         bot: e.hitBot != null ? e.hitBot : null,
         from: [pos.x, pos.y + 0.4, pos.z],
       });

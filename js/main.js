@@ -562,7 +562,10 @@ class Game {
     this.opticPass = new OpticPass();
     this.opticPass.game = this;
     // Reflex: before the gun; circular exit pupil: after the gun. Both use this frame's camera.
-    comp.addPass(this.renderPass); comp.addPass(this.lensPass); comp.addPass(this.lightField); comp.addPass(this.opticPass); comp.addPass(this.vmPass); comp.addPass(this.bloom); comp.addPass(this.grade); comp.addPass(this.fxaa);
+    comp.addPass(this.renderPass); comp.addPass(this.lensPass); comp.addPass(this.lightField); comp.addPass(this.opticPass); comp.addPass(this.vmPass); comp.addPass(this.bloom);
+    const markers=new Pass();markers.needsSwap=false;
+    markers.render=(renderer,write,read)=>{if(this.state==='play'&&!this.editingKit)this.hud?.drawPingOverlay(renderer,read);};
+    comp.addPass(markers);comp.addPass(this.grade); comp.addPass(this.fxaa);
     this.applyQuality();
   }
   onResize() {
@@ -752,6 +755,7 @@ class Game {
       fwd: this.down('fwd'), back: this.down('back'), left: this.down('left'), right: this.down('right'),
       shift: !!(I.keys.ShiftLeft||I.keys.ShiftRight), sprint: this.down('sprint'), deployPressed:!!I.pressed.deploy,jumpPressed: this.tapped('jump'), crouchPressed: this.tapped('crouch'),
       pronePressed: this.tapped('prone'), throwSlot: this.tapped('throwSlot'),
+      lean: Number(!!this.down('leanRight'))-Number(!!this.down('leanLeft')),
       fire: this.down('fire'), ads: this.down('ads'),
       reloadPressed: this.tapped('reload'), swapPressed: this.tapped('swap'),
       slot1:this.tapped('slot1'),slot2:this.tapped('slot2'),blade,
@@ -941,11 +945,11 @@ class Game {
 
   // ---------- 标点（中键 / 战术地图） ----------
   pingOwner() { return this.mode?.isNet ? 'c' + this.mode.myCid : 'me'; }
-  addPing(pos, name = '', team = '', local = false, kind = 'mark', by = '') {
+  addPing(pos, name = '', team = '', local = false, kind = 'mark', by = '', echo = false) {
     if (this.ending || (kind === 'team' && (!canTeamPing(this.mode, team) ||
         team !== this.player?.team || this.playMode === 'spectator'))) return null;
     const owner = by || (local ? this.pingOwner() : '');
-    const p = {id:this.pingId++, pos:pos.clone(), name, team, kind, by:owner, t:0, dur:pingDuration(kind)};
+    const p = {id:this.pingId++, pos:pos.clone(), name, team, kind, by:owner, echo, t:0, dur:pingDuration(kind)};
     this.pings=insertPing(this.pings,p);
     if(['attack','guard','pin'].includes(kind))for(const b of this.bots||[]){
       if(b.difficulty>=2&&b.team===team&&b.alive&&!this.mode?.ffa){
@@ -1208,7 +1212,7 @@ class Game {
       for(const v of [l.a,l.b])ctx.fillRect(px(v.x)-2,pz(v.z)-2,4,4);
     }
     ctx.restore();
-    drawHotspots(ctx,this.fireRadar.waves(this.time),k,left,top);
+    drawHotspots(ctx,this.fireRadar.waves(this.time),k,left,top,this.fireRadar.sample(this.time));
     if(this.dropArea){
       const {x,z,radius}=this.dropArea;
       ctx.save();ctx.strokeStyle='#82ffcb';ctx.fillStyle='#56efad32';ctx.lineWidth=2;ctx.setLineDash([5,3]);
@@ -1341,8 +1345,9 @@ class Game {
         size=pass.aperture={W,H,scale,bw,bh,type:this.scopeState};
       }
       const {bw,bh}=size;
+      pass.mask.fullX=bw/2/W;pass.mask.fullY=bh/2/H;
       cx = 0.5 + ws.scopeSwayX * scale / W; cy = 0.5 - ws.scopeSwayY * scale / H;
-      hx = bw / 2 / W; hy = bh / 2 / H;
+      hx = bw * ws.scopeScale / 2 / W; hy = bh * ws.scopeScale / 2 / H;
     } else {
       // 红点/全息：按枪模 3D 镜片投影到屏幕的范围做遮罩，找回镜片实体开口。
       const lens = w.info?.lens, geo = lens?.geometry?.parameters;

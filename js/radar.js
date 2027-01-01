@@ -25,7 +25,7 @@ export class FireRadar {
         if(list.length>=12)list.shift();list.push({x:p.x,z:p.z,time:now,reach:r,band});
       }
     }
-    // Nonvisual historical heat is only for automatic redeployment, never HUD.
+    // Historical heat also supplies the coarse firefight rings outside the forest.
     if(r<40)return;
     const x=Math.round(p.x/cell)*cell,z=Math.round(p.z/cell)*cell,key=x+':'+z,prev=this.cells.get(key);
     const stored=prev&&now-prev.time<8?prev.value*decay(now-prev.time):0;
@@ -43,7 +43,10 @@ export class FireRadar {
     return spots.sort((a,b)=>a.level-b.level);
   }
   waves(now){
-    if(!this.inWoods(this.game?.player?.pos)){this.pulses.length=0;return [];}
+    if(!this.inWoods(this.game?.player?.pos)){
+      this.pulses.length=0;
+      return [];
+    }
     const out=[];
     this.pulses=this.pulses.filter(p=>{
       const t=(now-p.time)/(.63+p.reach*.006);
@@ -54,12 +57,29 @@ export class FireRadar {
     return out;
   }
 }
-export function drawHotspots(ctx,waves,scale,originX,originZ){
-  if(!waves?.length)return;
+const colors = ['#ffd264', '#ff932f', '#ff4926', '#ff203b'];
+const colorOf = level => colors[Math.min(3, Math.floor(level * 4))];
+const halos = new Map();
+function halo(color) {
+  if (halos.has(color)) return halos.get(color);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 80;
+  const ctx = cv.getContext('2d'), g = ctx.createRadialGradient(40,40,0,40,40,40);
+  g.addColorStop(0, color); g.addColorStop(.55, color+'88'); g.addColorStop(1, color+'00');
+  ctx.fillStyle = g; ctx.fillRect(0,0,80,80);
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(40,40,25,0,Math.PI*2); ctx.stroke();
+  halos.set(color,cv); return cv;
+}
+export function drawHotspots(ctx,waves,scale,originX,originZ,spots=[]){
+  if(!waves?.length&&!spots.length)return;
   ctx.save();ctx.lineWidth=1.45;
   for(const p of waves){
     ctx.strokeStyle=p.color;ctx.globalAlpha=p.alpha;
     ctx.beginPath();ctx.arc((p.x-originX)*scale,(p.z-originZ)*scale,p.radius*scale,0,Math.PI*2);ctx.stroke();
+  }
+  for (const {x,z,level} of spots) {
+    const r = Math.max(12, (16 + 10 * level) * scale);
+    ctx.globalAlpha = Math.min(.94, Math.sqrt(level));
+    ctx.drawImage(halo(colorOf(level)), (x-originX)*scale-r, (z-originZ)*scale-r, 2*r, 2*r);
   }
   ctx.restore();
 }

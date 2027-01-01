@@ -55,8 +55,11 @@ test('firing past the old 0.33 cap keeps the same per-shot kick and opens room w
   ws.fire();
   assert.ok(ws.rp > 0.33, 'looking level leaves headroom above the old fixed offset cap');
   assert.ok(Math.abs(ws.rp - (0.33 + kick)) < 1e-12, 'per-shot vertical kick did not increase');
-  assert.ok(Math.abs(pl.punchV - stats.recoilV * 0.012) < 1e-12, 'punch formula unchanged');
-  assert.ok(ws.vmKick > 0 && ws.vmRot > 0, 'visual kick is active');
+  assert.equal(pl.punchV,0,'shot does not instantly teleport the camera');
+  assert.equal(ws.viewRise??0,0);
+  ws.trackRecoil(1/120);
+  assert.ok(ws.viewRise>0 && ws.viewRise<ws.rp);
+  assert.ok(ws.vmKick>0 && ws.vmRot>0);
 
   const down = rig({ pitch: -0.8, rp: 0.33, adsT: 0.5 });
   down.ws.fire();

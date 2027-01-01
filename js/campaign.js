@@ -136,7 +136,7 @@ export class Campaign {
       this.setCheckpoint(V(36, 0), -Math.PI / 2);
       hud.objective('当前目标', '突入大院，击毙高价值目标「铁蝎」');
       this.say('布雷克上尉', '这就是目标大院。「铁蝎」萨米尔就在主楼后侧房间里。', 4.5);
-      this.say('布雷克上尉', `从正门突入，逐个房间清理。按 ${this.game.bindLabel('tactical')} 投掷闪光弹。`, 4);
+      this.say('布雷克上尉', `从正门突入，逐个房间清理。按 ${this.game.bindLabel('throwSlot')} 选闪光弹，左键高抛、右键低抛。`, 4);
     } else if (s === 4) {
       hud.objective('当前目标', '搜集情报');
       this.say('布雷克上尉', '目标确认击毙！快，搜查他的电脑，下载所有情报！', 4);

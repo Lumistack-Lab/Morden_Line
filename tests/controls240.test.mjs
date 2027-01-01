@@ -21,12 +21,13 @@ test('persistent north sector, no timed ping evicts a pin or moves another owner
 });
 test('reticle projects the same camera ray as hitscan, including recoil and FOV',()=>{
   const cam=new T.PerspectiveCamera(72,1.6,.02,800);cam.position.set(4,6,11);cam.rotation.set(.17,.7,.02,'YXZ');cam.updateMatrixWorld();
-  for(const f of [72,43])for(const kick of [0,.034]){
+  for(const f of [72,43])for(const kick of [0,.034])for(const adsT of [0,.25,.95]){
     cam.fov=f;cam.updateProjectionMatrix();
-    const ws={rp:kick,usesOpticLens:false,adsT:.95};
+    const ws={rp:.12,viewRise:kick,usesOpticLens:false,adsT};
     const ray=wheel.sightDirection?.(cam,ws,{followKick:true},new T.Vector3());assert.ok(ray);
     const point=cam.position.clone().addScaledVector(ray,80).project(cam);
-    assert.ok(Math.abs(point.y-Math.tan(kick)*cam.projectionMatrix.elements[5])<1e-6);
+    assert.ok(Math.abs(point.y-Math.tan(kick*Math.max(0,1-adsT*2))*cam.projectionMatrix.elements[5])<1e-6);
+    assert.ok(Math.abs(point.y*270+wheel.sightOffset(cam,ws,{followKick:true},540))<1e-6);
     assert.ok(Math.abs(point.x)<1e-6);
   }
 });

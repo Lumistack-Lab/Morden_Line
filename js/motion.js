@@ -97,7 +97,9 @@ export function reloadPose(ws,t,pos){
   const pull=ease(t,out,.41)*(1-ease(t,.48,insert));
   const snap=ease(t,insert-.05,insert)*(1-ease(t,insert,insert+.065));
   const cycle=ease(t,.72,.84)*(1-ease(t,.85,.94));
-  pos.x-=lift*.038;pos.y+=lift*(kind==='top'?-.038:.024)+snap*.009;pos.z+=lift*.049;
+  // Present the magazine well above the lower edge, then seat and rack.
+  pos.x-=lift*.065;pos.y+=lift*(kind==='top'?-.017:.074)+snap*.016;
+  pos.z-=lift*.055+cycle*.019;
   if(r.mag && !round){
     r.mag.position.copy(r.magHome).addScaledVector(scratch.set(q.x,q.y,q.z),pull);
     r.mag.rotation.copy(r.magAngle);r.mag.rotation.x+=pull*q.tilt;r.mag.rotation.z-=pull*.11;
@@ -140,5 +142,7 @@ export function reloadPose(ws,t,pos){
     else hand.lerp(scratch.set(-.034,.063,-.039+cycle*.086),ease(t,w.info.caseGrip?.76:.69,w.info.caseGrip?.86:.81));
   }
   poseArm(r,hand.lerp(r.grip,1-lift));
-  return {pitch:lift*(kind==='shell' ? .18:kind==='belt'?-.13:.09),roll:lift*(kind==='top'?-.105:kind==='pistol' ? .14:.073),yaw:lift*(kind==='bull' ? .245:.092)};
+  return {pitch:lift*(kind==='shell'?.25:kind==='belt'?-.13:.15)-snap*.06,
+    roll:lift*(kind==='top'?-.24:kind==='pistol'?.44:.36)+pull*.08,
+    yaw:lift*(kind==='bull'?.32:.22)-cycle*.07};
 }

@@ -1,5 +1,28 @@
 import {order} from './orders.js';
 // 房间文字与语音走同一个连接，队内使用逐个定向消息。默认不申请音频权限。
+// 10 ms RMS windows at 16 kHz. Soft expansion, fast attack and a short
+// hold preserve word endings; never discard a packet or alter its duration.
+export function cleanVoice(samples,state){
+  for(let i=0;i<samples.length;i+=160){
+    const end=Math.min(i+160,samples.length);
+    let sum=0;
+    for(let j=i;j<end;j++)sum+=samples[j]*samples[j];
+    const rms=Math.sqrt(sum/(end-i));
+    const floor=state.floor??.002;
+    const ratio=rms/Math.max(.0015,floor);
+    if(ratio>2.8)state.hold=1600;
+    else state.hold=Math.max(0,(state.hold||0)-(end-i));
+    if(!state.hold)state.floor=Math.min(.008,floor+(rms-floor)*(rms<floor?.08:.008));
+    const target=state.hold?1:.11+.89*Math.min(1,Math.max(0,(ratio-1.1)/1.7))**2;
+    let gain=state.gain??target;
+    for(let j=i;j<end;j++){
+      gain+=(target-gain)*(target>gain?.045:.0015);
+      samples[j]*=gain;
+    }
+    state.gain=gain;
+  }
+  return samples;
+}
 export class Comms {
   constructor(mode) {
     this.mode = mode; this.g = mode.game; this.net = mode.net;
@@ -88,25 +111,28 @@ export class Comms {
     try {
       const ctx = this.audio(); await ctx.resume();
       if (epoch !== this.epoch) return;
-      const stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
+      const stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:false},video:false});
       if (this.done || epoch !== this.epoch) { stream.getTracks().forEach(t=>t.stop()); return; }
       this.stream = stream; this.waiting = false;
       stream.getAudioTracks()[0].onended = () => this.stop();
       this.source = ctx.createMediaStreamSource(stream);
       const node = this.node = ctx.createScriptProcessor(2048,1,1);
+      const filter=this.filter=ctx.createBiquadFilter(),gate={};
+      filter.type='highpass';filter.frequency.value=95;filter.Q.value=.707;
       node.onaudioprocess = ev => {
         if (!this.stream || !this.net.ws || this.net.ws.bufferedAmount > 64000) return;
-        const x = ev.inputBuffer.getChannelData(0); let raw = '';
+        const x = cleanVoice(ev.inputBuffer.getChannelData(0),gate); let raw = '';
         for (let i=0;i<x.length;i++) { const q = Math.max(-1,Math.min(1,x[i]))*32767|0; raw += String.fromCharCode(q&255,(q>>8)&255); }
         this.send({e:'voice',pcm:btoa(raw)});
       };
-      this.source.connect(node); node.connect(ctx.destination); this.refresh();
+      this.source.connect(filter);filter.connect(node); node.connect(ctx.destination); this.refresh();
     } catch { if (epoch === this.epoch) { this.stop(); this.line('麦克风未开启，请检查浏览器权限或输入设备。'); } }
   }
   stop() {
     this.epoch++; this.waiting = false;
     this.stream?.getTracks().forEach(t=>t.stop()); this.stream = null;
     if (this.node) { this.node.onaudioprocess = null; this.node.disconnect(); this.node = null; }
+    this.filter?.disconnect();this.filter=null;
     this.source?.disconnect(); this.source = null; this.refresh();
   }
   dispose() {

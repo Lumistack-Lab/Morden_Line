@@ -371,7 +371,7 @@ export class Bot {
     // Stagger remote bot-on-bot decisions, never a duel with the player.
     // Carry simulation time rather than dropping movement or cooldowns.
     const g=this.game;
-    if((this._offScreen||this.model._simple)&&g.bots.length>=40&&this.alive&&!this.mounted&&!this.ride&&!this.vaultMove&&
+    if(this._offScreen&&g.bots.length>=40&&this.alive&&!this.mounted&&!this.ride&&!this.vaultMove&&
        !this.sliding&&!this.target?.isPlayer&&this.pos.distanceToSquared(g.camera.position)>625){
       this._debt=(this._debt||0)+dt;
       // Three frames at 45 Hz would exceed the safe physics step and
@@ -634,7 +634,7 @@ export class Bot {
     // cosmetic joint IK less frequently when no camera sees the rig.
     this.poseTime=(this.poseTime||0)+dt;
     const crowded=game.bots.length>=40;
-    const cadence=!crowded||this.model.flash.visible?0:this._offScreen?.125:this.model._simple?.049:0;
+    const cadence=!crowded||this.model.flash.visible?0:this._offScreen?.125:0;
     if(this.poseTime>=cadence){animateSoldier(this.model,A,this.poseTime);this.poseTime=0;}
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = this.yaw;
@@ -782,7 +782,7 @@ export class Bot {
     const count=Math.min(this.stats.mag-this.mag,this.reserve);if(!count)return;
     this.poseDuration=this.reloadT=this.stats.reload*(this.stats.shellReload?count:1);
     this.mag+=count;this.reserve-=count;
-    this.game.audio.reload('out', this.weaponId);
+    this.game.audio.reload('out', this.weaponId, this.pos);
   }
 
   tryFire(dt, target, dist) {

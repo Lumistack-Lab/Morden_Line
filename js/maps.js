@@ -1,4 +1,4 @@
-import {airport} from './airport.js';
+import {airport,transporter} from './airport.js';
 import { midnight } from './midnight.js';
 import {layout,districtAt,playableAt} from './neonLayout.js';
 import { expandNeon } from './neonCity.js';
@@ -330,14 +330,8 @@ export const MAPS = {
       w.box(137, 14, 44, 74, 1.2, 1.2, 'yellowPaint', { collide: false });
       w.lampPost(128, 78, 0xffd8a0, Math.PI, 14);
 
-      // ---------- 坠机残骸（中央地标） ----------
-      const fus = w.mesh(new THREE.CylinderGeometry(2.1, 1.3, 30, 16), 'burnt', -40, 3.2, 10);
-      fus.rotation.z = Math.PI / 2;
-      const wing = w.mesh(new THREE.BoxGeometry(9, 0.5, 34), 'containerGray', -40, 2.4, 10);
-      const tail = w.mesh(new THREE.BoxGeometry(5, 5.5, 0.5), 'containerGray', -56, 5.2, 10);
-      tail.rotation.z = 0.5;
-      w.collider(-56, 0, 7, -24, 4.6, 13);
-      w.collider(-45, 1.9, -7, -35, 2.9, 27);
+      // ---------- 中央运输机 ----------
+      transporter(w,-40,10,1);
       w.crateStack(-30, 23); w.barrel(-50, 22, 'burnt', true);
       w.box(-46, 0, -2, 3.4, 1.4, 2.6, 'burnt', { rotY: 0.4 });
       w.box(-20, 0, 10, 2, 0.8, 6, 'darkMetal', { rotY: 0.2 });
