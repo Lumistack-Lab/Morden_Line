@@ -1,6 +1,6 @@
 {
   "name": "morden-line",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "private": true,
   "type": "module",
   "main": "server.mjs",
@@ -21,7 +21,7 @@
   ],
   "author": "",
   "license": "MIT",
-  "description": "Modern Frontline 3.0.0: continuous optics, smoother animation, new combat controls and refreshed Border Airfield.",
+  "description": "Modern Frontline 3.0.1: continuous optics, smoother animation, new combat controls and refreshed Border Airfield.",
   "dependencies": {
     "three": "^0.169.0"
   },

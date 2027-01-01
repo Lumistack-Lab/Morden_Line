@@ -1,4 +1,4 @@
-现代战线 / MODERN FRONTLINE 3.0.0 — Windows x64
+现代战线 / MODERN FRONTLINE 3.0.1 — Windows x64
 
 默认 Q / E 侧头；4 切换投掷物，左键高抛、右键低抛。默认 7 调用第二项支援。
 
