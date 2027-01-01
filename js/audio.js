@@ -316,18 +316,18 @@ export class Audio {
     os.type = 'sine';
     os.frequency.setValueAtTime((heavy ? 64 : 86) * 2.3, t);
     os.frequency.exponentialRampToValueAtTime(heavy ? 44 : 56, t + 0.095);
-    const vol = (heavy ? 0.62 : 0.46) * amount;
+    const vol = (heavy ? 0.92 : 0.7) * amount;
     og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(vol, t + 0.002); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
     os.connect(og); og.connect(this.master); os.start(t); os.stop(t + 0.2);
     // 胸腔中频：短促带通噪声，补齐低频与高频之间的空洞。
     const ms = this.noiseSrc(), mf = c.createBiquadFilter(), mg = c.createGain();
     mf.type = 'bandpass'; mf.frequency.setValueAtTime(heavy ? 330 : 480, t); mf.frequency.exponentialRampToValueAtTime(heavy ? 150 : 230, t + 0.07); mf.Q.value = 0.7;
-    mg.gain.setValueAtTime(0.0001, t); mg.gain.exponentialRampToValueAtTime((heavy ? 0.3 : 0.22) * amount, t + 0.003); mg.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    mg.gain.setValueAtTime(0.0001, t); mg.gain.exponentialRampToValueAtTime((heavy ? 0.44 : 0.33) * amount, t + 0.003); mg.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
     ms.connect(mf); mf.connect(mg); mg.connect(this.master); ms.start(t); ms.stop(t + 0.1);
     // 高频裂口：非常短的瞬态，负责“脆”。
     const n = this.noiseSrc(), hp = c.createBiquadFilter(), ng = c.createGain();
     hp.type = 'highpass'; hp.frequency.value = 2900;
-    ng.gain.setValueAtTime(0.19 * amount, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
+    ng.gain.setValueAtTime(0.3 * amount, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
     n.connect(hp); hp.connect(ng); ng.connect(this.master); n.start(t); n.stop(t + 0.05);
   }
   shot(type, pos, suppressed = false, id, reach = Infinity) {
@@ -338,7 +338,7 @@ export class Audio {
     if(sp.dist>=reach)return;
     sp.gain*=Math.min(1,(1-sp.dist/reach)*3);
     if(this.library!=='original'&&this.playSample(bankKey(type,id),sp,suppressed)){
-      if(!pos&&!suppressed) this.localShotPunch(type);
+      if(!pos&&!suppressed) this.localShotPunch(type, 1);
       return;
     }
     const P = {
@@ -381,7 +381,7 @@ export class Audio {
       const og = c.createGain(); og.gain.setValueAtTime(P.tv * 1.35 * (1 - far * 0.5), t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
       os.connect(og); og.connect(o); os.start(t); os.stop(t + 0.24);
     }
-    if (!pos && !suppressed) this.localShotPunch(type, 0.8);
+    if (!pos && !suppressed) this.localShotPunch(type, 1);
     if(type==='awp' && !suppressed){
       // Short high crack, hollow body and progressively darker reflections.
       for(const [delay,hz,decay,level] of [[0,3540,.041,.82],[.012,370,.27,.78],[.082,1560,.17,.25],[.172,840,.35,.18],[.31,485,.68,.13]]){

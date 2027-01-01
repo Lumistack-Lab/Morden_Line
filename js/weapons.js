@@ -144,7 +144,7 @@ export class WeaponSystem {
     g.add(info.group); g.add(arms);
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.game.effects.texFlash, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: new THREE.Color(4.4, 3.0, 1.8) }));
-    flash.userData.base = stats.suppressed ? 0.11 : 0.42;
+    flash.userData.base = stats.suppressed ? 0.07 : 0.32;
     flash.scale.setScalar(flash.userData.base); flash.visible = false;
     info.muzzle.add(flash);
     // 激光点
@@ -373,7 +373,7 @@ export class WeaponSystem {
     if (w.flash.visible) {
       const base = w.flash.userData.base || (st.suppressed ? 0.09 : 0.32);
       const pulse = this.flashDur > 0 ? clamp(this.flashT / this.flashDur, 0, 1) : 0;
-      w.flash.scale.setScalar(base * (0.85 + 1.05 * pulse) * (0.9 + Math.random() * 0.2));
+      w.flash.scale.setScalar(base * (0.82 + 0.45 * pulse) * (0.92 + Math.random() * 0.16));
       w.flash.material.rotation = Math.random() * 6;
     }
     this.updateViewmodel(dt, input);
@@ -444,17 +444,17 @@ export class WeaponSystem {
         }
         if (i === 0) rHit = r;
         if (r.ent) { anyHit = true; if (r.killed) kill = true; if (r.part === 'head') head = true; }
-        if (i < 3 && (st.tracer || this.shotsInRow % 2 === 1 || st.pellets > 1 || st.fire !== 'auto')) game.effects.tracer(muzzleW.clone().addScaledVector(fwd, 0.5), r.point, st.tracer?[6.2,3.4,1.7]:[3.4,2.2,1.05]);
+        if (i < 3 && (st.tracer || this.shotsInRow % 2 === 1 || st.pellets > 1 || st.fire !== 'auto')) game.effects.tracer(muzzleW.clone().addScaledVector(fwd, 0.5), r.point, st.tracer?[8,4.4,2.2]:[4.6,3.0,1.5]);
       }
       if (anyHit) { pl.stats.hits++; game.hud.hitmarker(kill, head); game.audio.hit(kill, head); }
       if (game.onNetShot) game.onNetShot(origin, fwd, rHit ? Math.min(600, rHit.t) : 60, st);
     }
     // 特效
-    this.flashDur = st.flashHide ? 0 : st.suppressed ?.025 :.075;
+    this.flashDur = st.flashHide ? 0 : st.suppressed ?.02 :.055;
     this.flashT = this.flashDur;
-    if (!st.suppressed && !st.flashHide) game.effects.flashLight(muzzleW, 0xffb050, 17, 0.09, 17);
+    if (!st.suppressed && !st.flashHide) game.effects.flashLight(muzzleW, 0xffb050, 14, 0.07, 13);
     // 近场枪口粒子只做短促点缀，避免连射时叠加的加色粒子遮住准星与目标。
-    game.effects.muzzle?.(muzzleW, fwd, st.suppressed ?.32 :.9, false);
+    game.effects.muzzle?.(muzzleW, fwd, st.suppressed ?.22 :.5, false);
     if (st.type !== 'launcher' && st.type !== 'shotgun') {
       const right = _v2.set(1, 0, 0).applyQuaternion(cam.quaternion);
       if (st.fire !== 'pump') game.effects.shell(muzzleW.clone().addScaledVector(fwd, -0.4).addScaledVector(right, 0.05), right);
@@ -465,33 +465,29 @@ export class WeaponSystem {
     if (!st.suppressed) pl.revealT = 1.5;
     // 后坐力
     const adsMul = (w.braced?.74:1)*lerp(1, 0.75, this.adsT) * (pl.crouchT > 0.5 ? 0.85 : 1);
-    const sniper=st.type==='sniper';
-    const kick = st.recoilV * (sniper?2.3:1.95) * DEG * adsMul;
-    const side = (Math.random() - 0.4) * st.recoilH * 1.35 * DEG * adsMul;
-    // Recover independently of mouse pitch/yaw. The cap follows the current absolute angle:
-    // pulling down opens headroom, looking overhead spends it. Per-shot kick is unchanged.
-    const recoilCap = recoilCeiling(pl.pitch, pl.punchV);
-    this.rp=Math.min(recoilCap,this.rp+kick);
-    this.recoilYaw=clamp((this.recoilYaw||0)-side,-.095,.095);
- this.viewRise=this.rp; this.viewYaw=this.recoilYaw; this.riseVelocity=0; this.yawVelocity=0;
-    // 开火当帧就落到枪模/镜头上的瞬时冲击，不等阻尼渐入：这是“顶肩”的手感来源。
-    // 镜头通道只做视场、侧倾与后推，不改变准星指向，因此不破坏准星稳定性。
-    const feel = st.recoilV * (sniper ? 1.25 : st.type === 'shotgun' ? 1.15 : st.type === 'pistol' ? .72 : st.type === 'launcher' ? 1.4 : 1) * adsMul;
-    const vmPunch = (.11 + st.recoilV *.06) * adsMul * (sniper ? 1.7 : 1);
-    this.kickDrive = Math.min(.32, (this.kickDrive||0) + (.095 + st.recoilV *.07) * adsMul);
-    this.vmKick = Math.min(.5, (this.vmKick||0) + vmPunch);
-    this.vmRot = Math.min(.75, (this.vmRot||0) + vmPunch * 1.4);
-    this.vmRoll = clamp((this.vmRoll||0) + side * 1.25, -.09,.09);
-    this.fovKick = Math.min(5.5, (this.fovKick||0) + (.65 + feel *.75) * (sniper ? 1.3 : 1));
-    this.camRoll = clamp((this.camRoll||0) + side * 3.0 + (Math.random() -.5) *.01 * adsMul, -.09,.09);
-    this.camPush = Math.min(.1, (this.camPush||0) + (.032 + feel *.016));
-    if(sniper){
-      this.viewRise=this.rp;this.viewYaw=this.recoilYaw;
-      this.vmRoll=clamp((this.vmRoll||0)+(Math.random()-.5)*.05,-.12,.12);
-      pl.punch(st.recoilV*.02);
-    }
-  }
-  muzzleWorld(out) {
+ const kickAds = adsMul * lerp(0.14, 1.2, this.adsT);
+ const visMul = adsMul * lerp(0.28, 1, this.adsT);
+ const sniper=st.type==='sniper';
+ const kick = st.recoilV * (sniper?2.25:1.95) * DEG * kickAds;
+ const side = (Math.random() - 0.4) * st.recoilH * 1.35 * DEG * kickAds;
+ const recoilCap = recoilCeiling(pl.pitch, pl.punchV);
+ this.rp=Math.min(recoilCap,this.rp+kick);
+ this.recoilYaw=clamp((this.recoilYaw||0)-side,-.095,.095);
+ const feel = st.recoilV * (sniper ? 1.25 : st.type === 'shotgun' ? 1.15 : st.type === 'pistol' ? .72 : st.type === 'launcher' ? 1.4 : 1) * adsMul;
+ const vmPunch = (.18 + st.recoilV *.095) * visMul * (sniper ? 1.7 : 1);
+ this.kickDrive = Math.min(.44, (this.kickDrive||0) + (.13 + st.recoilV *.09) * visMul);
+ this.vmKick = Math.min(.7, (this.vmKick||0) + vmPunch);
+ this.vmRot = Math.min(.95, (this.vmRot||0) + vmPunch * 1.4);
+ this.vmRoll = clamp((this.vmRoll||0) + side * 1.8, -.14,.14);
+ this.fovKick = Math.min(7.5, (this.fovKick||0) + (.95 + feel * 1.05) * (sniper ? 1.3 : 1) * lerp(.35, 1, this.adsT));
+ this.camRoll = clamp((this.camRoll||0) + side * 4.2 + (Math.random() -.5) *.005 * visMul, -.13,.13);
+ this.camPush = Math.min(.16, (this.camPush||0) + (.055 + feel *.028) * visMul);
+ pl.shake(.06 + st.recoilV*.04);
+ if(sniper){
+  this.viewRise=this.rp;this.viewYaw=this.recoilYaw;
+  this.vmRoll=clamp((this.vmRoll||0)+(Math.random()-.5)*.05,-.12,.12);
+  pl.punch(st.recoilV*.02);
+ } } muzzleWorld(out) {
     const w = this.w;
     if (this.owner.thirdPerson && !this.owner.mounted && this.owner.localMuzzle) {
       const m = this.owner.localMuzzle(out);
