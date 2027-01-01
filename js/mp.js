@@ -346,7 +346,10 @@ export class MPMatch {
     let pts = 100;
     game.hud.popup('+100 击杀', '#fff');
     if (head) { pl.stats.headshots++; pts += 50; game.hud.popup('爆头 +50', '', true); }
-    if (info && info.melee) { pts += 50; game.hud.popup('近战击杀', '', true); }
+    if(info?.melee){pts+=50;game.hud.popup('近战击杀 +50','',true);}
+    if(info?.quickSwap){pts+=35;game.hud.popup('切枪制敌 +35','',true);}
+    if(info?.explosive){pts+=30;game.hud.popup('爆破击杀 +30','',true);}
+    if(pl.hp>0&&pl.hp<=25){pts+=40;game.hud.popup('绝境反击 +40','',true);}
     const dist = victim.pos.distanceTo(pl.pos);
     if (dist > 30 && !info?.explosive) {
       const distanceBonus = Math.max(0, Math.round(dist));

@@ -144,7 +144,7 @@ export function poseBody(p,s,dt){
     if(leg.foot)leg.foot.rotation.x=-(thigh+knee)*(1-prone)*(1-slide)*(1-air)*(ladder||zip||vault?0:1);
   }
   const tilt=-.14*c-.19*run-.075*stride+.08*kick+.12*pitch+(vault?-.44:zip?.27:0);
-  p.torso.rotation.set(tilt-meleeBend,.18*sw*stride+.25*lean+reload*.21+meleeTwist*.95,-.105*lean-.055*sw*stride-.12*slide+.01*Math.sin(t)+meleeTwist*.14);
+  p.torso.rotation.set(tilt-meleeBend,.18*sw*stride+.25*lean+reload*.21+meleeTwist*.95,-.42*(s.peek||0)-.105*lean-.055*sw*stride-.12*slide+.01*Math.sin(t)+meleeTwist*.14);
   p.neck.rotation.set(pitch*.56+prone*1.14-tilt*.62-.23*reload+meleeBend*.55,-sw*.07*stride+.05*Math.sin(t*.66)-meleeTwist*.78,.09*lean-meleeTwist*.08);
   const g=p.gun, rear=p.gunRear??.42;
   // 以枪托后端留出胸前间隙来定位枪根，避免不同枪型后托长短不一导致嵌入躯干；
@@ -214,7 +214,7 @@ function localPose(a){
   const p=a._hitRig??=proxy(),ws=a.ws;
   const v=a.vel||dir.set(0,0,0),yaw=a.yaw||0;
   const s={speed:Math.hypot(v.x,v.z),phase:ws?.bobPhase||0,crouch:a.crouchT||0,prone:a.proneT||0,
-    slide:a.sliding,ride:a.ride?.type||(a.vault?'vault':''),sprint:a.sprinting,air:a.onGround===false,
+    peek:a.lean||0,slide:a.sliding,ride:a.ride?.type||(a.vault?'vault':''),sprint:a.sprinting,air:a.onGround===false,
     pitch:a.pitch,aim:ws?.adsT,action:ws?.state,progress:ws?.stateDur?ws.stateT/ws.stateDur:0,blade:ws?.bladeEquipped,
     backhand:!!ws?.backhand,heavy:!!ws?.heavyMelee};
   p.root.position.copy(a.pos);p.root.rotation.y=yaw;p._t=a.game?.time||0;

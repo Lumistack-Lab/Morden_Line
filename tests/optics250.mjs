@@ -38,7 +38,8 @@ try {
       if(phase==='zoom')g.input.pressed.KeyB=true;
       if(phase==='ads'){
         g.input.buttons=4;g.input.pressed.Mouse2=true;
-        g.update(.05,g.snapshotInput());
+        g.addPing(g.player.pos.clone().add(g.camera.getWorldDirection(g.player.pos.clone()).multiplyScalar(12)),'test',g.player.team,true);
+        for(let i=0;i<4;i++)g.update(.05,g.snapshotInput());
       }
       if(phase==='shot'){g.input.pressed.Mouse0=true;g.input.buttons=5;g.input.mdx=9;}
       if(phase==='lite'){g.settings.quality='lite';g.applyQuality();g.input.buttons=4;}
@@ -66,12 +67,12 @@ try {
       const [type,w,h,mag]=state.draws[1];assert.equal(type,'zoom');assert.equal(mag,state.draws[0][3]);
       assert.ok(state.view<1e-6&&w<state.size[0]&&h<state.size[1]&&Math.abs(w-h)<=8);
     }
-    assert.equal(state.batch,phase==='lite');
+    assert.equal(state.batch,false,'quality tiers retain identical geometry');
   }
   const check=await page.evaluate(()=>{
     const g=game,pl=g.player,ws=pl.ws,steps=[];
     g.input.buttons=0;g.settings.toggleAim=false;
-    for(const ads of [false,true,false,true,false])for(let i=0;i<10;i++){
+    for(const ads of [false,true,false,true,false])for(let i=0;i<26;i++){
       g.update(.01,{...g.snapshotInput(),ads});g.updateOpticPass();
       const f=ws.scopeBlend,sc=document.querySelector('#scope');
       if(g.opticPass.enabled!==(f>0)||sc.classList.contains('hidden')!==(f===0)||f>0&&(Math.abs(Number(sc.style.opacity)-f)>1e-5||g.opticPass.mask.fade!==f))throw Error('scope transition '+[ws.adsT,f,g.opticPass.enabled,sc.style.opacity]);

@@ -25,7 +25,7 @@ export class FireRadar {
         if(list.length>=12)list.shift();list.push({x:p.x,z:p.z,time:now,reach:r,band});
       }
     }
-    // Nonvisual historical heat is only for automatic redeployment, never HUD.
+    // Historical heat also supplies the coarse firefight rings outside the forest.
     if(r<40)return;
     const x=Math.round(p.x/cell)*cell,z=Math.round(p.z/cell)*cell,key=x+':'+z,prev=this.cells.get(key);
     const stored=prev&&now-prev.time<8?prev.value*decay(now-prev.time):0;
@@ -43,7 +43,11 @@ export class FireRadar {
     return spots.sort((a,b)=>a.level-b.level);
   }
   waves(now){
-    if(!this.inWoods(this.game?.player?.pos)){this.pulses.length=0;return [];}
+    if(!this.inWoods(this.game?.player?.pos)){
+      this.pulses.length=0;
+      if(this.game?.world?.def?.id==='midnight')return [];
+      return this.sample(now).filter(p=>p.level>=.12).map(p=>({...p,color:'#ff6938',radius:9+p.level*13,alpha:.2+p.level*.65}));
+    }
     const out=[];
     this.pulses=this.pulses.filter(p=>{
       const t=(now-p.time)/(.63+p.reach*.006);

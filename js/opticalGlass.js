@@ -5,8 +5,8 @@ import * as T from 'three';
 export function frameLens(camera,mask,buffer,crop){
   const {width:W,height:H}=buffer;
   // A moving reflex sight uses a stable target so swaying never reallocates it.
-  const width=mask.shape?Math.floor(W):Math.ceil((mask.hx*W*2.09+4)/8)*8;
-  const height=mask.shape?Math.floor(H):Math.ceil((mask.hy*H*2.09+4)/8)*8;
+  const width=mask.shape?Math.floor(W):Math.ceil(((mask.fullX??mask.hx)*W*2.09+4)/8)*8;
+  const height=mask.shape?Math.floor(H):Math.ceil(((mask.fullY??mask.hy)*H*2.09+4)/8)*8;
   const x=(mask.shape?.5:mask.cx)*W-width*.5;
   const y=(mask.shape?.5:mask.cy)*H-height*.5;
   camera.setViewOffset(W,H,x,H-y-height,width,height);

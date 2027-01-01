@@ -192,9 +192,9 @@ export class WeaponSystem {
   showCurrent() {
     this.bladeEquipped=false;this.reloadSeq=null;this.clearZoom();
     this.cycleT=this.w?.remainingCycle??0;this.cool=this.w?.remainingCool??0;
-    this.boltT=0;this.boltDur=0;
+    this.boltT=0;this.boltDur=0;this.cycleSound=null;this.lastEquipAt=-Infinity;
     if(this.knifeRig)this.knifeArm.visible=this.knifeRig.visible=false;
-    this.rp=this.recoilYaw=0;this.vmKick=this.vmRot=this.vmRoll=0;this.sprintWait=0;this.pendingTap=false;this.flashT=0;this.flashDur=0;
+    this.rp=this.recoilYaw=this.viewRise=this.viewYaw=this.riseVelocity=this.yawVelocity=this.kickDrive=0;this.vmKick=this.vmRot=this.vmRoll=0;this.sprintWait=0;this.pendingTap=false;this.flashT=0;this.flashDur=0;
     this.burstLeft=0; this.burstGap=0; this.lastShot=-Infinity; this.shotsInRow=0;
     this.slots.forEach((s, i) => { if (i === this.cur) { if (!s.group.parent) this.holder.add(s.group); } else if (s.group.parent) this.holder.remove(s.group); hideDevice(s); });
   }
@@ -208,6 +208,7 @@ export class WeaponSystem {
     this.cur = i; this.showCurrent();
     this.state = 'switch'; this.stateT = 0;
     this.stateDur = (this.owner.hasPerk('amped') ? 0.3 : 0.55)*(this.w.stats.swap||1);
+    this.lastEquipAt=this.game.time;
     this.game.audio.ui('equip');
     this.adsT = Math.min(this.adsT, 0.3);
   }
@@ -217,6 +218,7 @@ export class WeaponSystem {
     if (!w || this.bladeEquipped || this.state !== 'idle' || w.mag >= w.stats.mag || w.reserve <= 0) return;
     this.reloadSeq=reloadSpec(w);this.dry=!w.mag;this.shellIndex=0;this.scopeStage=0;
     this.state = 'reload'; this.stateT = 0; this.reloadStage = 0;
+    this.game.audio.click?.(1450,.055,.32);
     let t = w.stats.reload;
     if (this.owner.hasPerk('sleight')) t *= 0.65;
     if (w.stats.type === 'launcher' && this.owner.hasPerk('amped')) t *= 0.6;
@@ -250,7 +252,26 @@ export class WeaponSystem {
     g.audio.shot('rpg',null,false);g.makeNoise(pl.pos,70,pl.team);pl.revealT=1.5;
   }
 
+  // Exact critically damped response to the accumulated shot impulse. Sample before
+  // camera/trace; the shot itself never teleports the reticle on its firing frame.
+  trackRecoil(dt){
+    const rate=this.w?.stats?.type==='sniper'?31:39, decay=Math.exp(-rate*dt);
+    for(const [key,v,target] of [['viewRise','riseVelocity',this.rp],['viewYaw','yawVelocity',this.recoilYaw||0]]){
+      const x=(this[key]||0)-target, speed=this[v]||0, c=speed+rate*x;
+      this[key]=target+(x+c*dt)*decay;
+      this[v]=(speed-rate*c*dt)*decay;
+    }
+    this.viewRise=clamp(this.viewRise,0,recoilCeiling(this.owner.pitch,this.owner.punchV));
+    const push=this.kickDrive||0;
+    this.vmKick=damp(this.vmKick,push,36,dt);
+    this.vmRot=damp(this.vmRot,push*1.35,29,dt);
+    this.kickDrive=damp(push,0,16,dt);
+  }
   update(dt, input) {
+    if(this.cycleSound&&(this.cycleSound.t-=dt)<=0){
+      const {slot,stage}=this.cycleSound;this.cycleSound=null;
+      if(this.owner.alive&&this.w===slot&&!this.bladeEquipped&&this.state==='idle')this.game.audio.reload(stage,slot.id);
+    }
     const game = this.game, pl = this.owner, w = this.w;
     if (!w) return;
     const st = w.stats;
@@ -282,8 +303,8 @@ export class WeaponSystem {
     if(!pl.alive)return;
     if(this.waitForTriggerRelease){
       this.pendingTap=false;this.burstLeft=0;
-      if(!input.fire && !input.firePressed)this.waitForTriggerRelease=false;
-      else input={...input,fire:false,firePressed:false};
+      if(!input.fire && !input.firePressed && !input.ads && !input.adsPressed)this.waitForTriggerRelease=false;
+      else input={...input,fire:false,firePressed:false,ads:false,adsPressed:false};
     }
     // 瞄准
     if(this.bladeEquipped && this.state==='idle' && !input.blade){
@@ -298,7 +319,7 @@ export class WeaponSystem {
     const wantAds=this.aimInput(input) && !sprinting;
     if(st.lockTime)updateLock(this,dt,wantAds);
     updateDevices(this,dt);
-    const aimTime=st.type==='sniper'?clamp(st.ads*.18,.055,.09):st.ads;
+    const aimTime=st.type==='sniper'?clamp(st.ads*.45,.16,.23):st.ads;
     this.adsT=clamp(this.adsT+(wantAds?dt/aimTime:-dt/(aimTime*.8)),0,1);
     this.sprintT = damp(this.sprintT, sprinting ? 1 : 0, 10, dt);
     // 射击
@@ -334,8 +355,7 @@ export class WeaponSystem {
     if (this.rp > recoilCap) this.rp = recoilCap;
     // 后坐力恢复
     if (performance.now() - this.lastShot > 120) { this.rp = damp(this.rp, 0, 7, dt); this.recoilYaw=damp(this.recoilYaw||0,0,9,dt); this.shotsInRow = 0; }
-    this.vmKick = damp(this.vmKick, 0, 14, dt);
-    this.vmRot = damp(this.vmRot, 0, 10, dt);
+    // Viewmodel translation and rise are integrated with the camera in trackRecoil.
     this.vmRoll = damp(this.vmRoll || 0, 0, 12, dt);
     this.flashT -= dt;
     w.flash.visible = this.flashT > 0;
@@ -406,10 +426,10 @@ export class WeaponSystem {
       let anyHit = false, kill = false, head = false, rHit = null;
       for (let i = 0; i < st.pellets; i++) {
         const d = spread>1e-8 ? spreadDir(fwd, spread, new THREE.Vector3()) : fwd.clone();
-        const r = fireHitscan(game, pl, origin, d, st, st.name);
+        const r = fireHitscan(game, pl, origin, d, st, st.name,{quickSwap:game.time-this.lastEquipAt<=1.35});
         if (st.echo && r.ent?.alive && r.ent.pos && game.time >= (this.echoAfter || 0)) {
           this.echoAfter = game.time + 4;
-          game.addPing(r.ent.pos, '回声', pl.team, true, 'enemy', game.pingOwner());
+          game.addPing(r.ent.pos, '回声', pl.team, true, 'enemy', game.pingOwner(), true);
         }
         if (i === 0) rHit = r;
         if (r.ent) { anyHit = true; if (r.killed) kill = true; if (r.part === 'head') head = true; }
@@ -429,13 +449,12 @@ export class WeaponSystem {
       if (st.fire !== 'pump') game.effects.shell(muzzleW.clone().addScaledVector(fwd, -0.4).addScaledVector(right, 0.05), right);
     }
     game.audio.shot(st.sound, null, st.suppressed, w.id);
-    if (st.fire === 'bolt') setTimeout(() => game.audio.reload('bolt',w.id), 250);
-    if (st.fire === 'pump' && !w.firstFired) setTimeout(() => game.audio.reload('shell',w.id), 200);
+    if(st.fire==='bolt'||st.fire==='pump'&&!w.firstFired)this.cycleSound={slot:w,stage:st.fire==='bolt'?'bolt':'shell',t:st.fire==='bolt'?.25:.2};
     game.makeNoise(pl.pos, acoustics(st), pl.team, false, true);
     if (!st.suppressed) pl.revealT = 1.5;
     // 后坐力
     const adsMul = (w.braced?.74:1)*lerp(1, 0.75, this.adsT) * (pl.crouchT > 0.5 ? 0.85 : 1);
-    const kick = st.recoilV * 1.9 * DEG * adsMul;
+    const kick = st.recoilV * 1.45 * DEG * adsMul;
     const side = (Math.random() - 0.4) * st.recoilH * 1.35 * DEG * adsMul;
     // Recover independently of mouse pitch/yaw. The cap follows the current absolute angle:
     // pulling down opens headroom, looking overhead spends it. Per-shot kick is unchanged.
@@ -443,10 +462,8 @@ export class WeaponSystem {
     this.rp=Math.min(recoilCap,this.rp+kick);
     this.recoilYaw=clamp((this.recoilYaw||0)-side,-.095,.095);
     // Visual-only weapon kick adds punch without changing camera recoil.
-    this.vmKick=Math.min(.24,this.vmKick+.06+st.recoilV*.045);
-    this.vmRot=Math.min(.36,this.vmRot+.06+st.recoilV*.065);
-    this.vmRoll=clamp((this.vmRoll||0)+(Math.random()-.5)*.05,-.1,.1);
-    pl.punch(st.recoilV * 0.012);
+    this.kickDrive=Math.min(.14,(this.kickDrive||0)+(.047+st.recoilV*.033)*adsMul);
+    this.vmRoll=clamp((this.vmRoll||0)+side*.42,-.035,.035);
   }
   muzzleWorld(out) {
     const w = this.w;
@@ -561,6 +578,10 @@ export class WeaponSystem {
     this.throwArmT-=dt;
     if (this.throwArmT<=0 && (input.lethalPressed||input.tacticalPressed||input.reloadPressed||input.meleePressed)) {this.cancelThrow();return;}
     const pulling=input.firePressed||input.adsPressed;
+    if(g.type==='stim'){
+      if(pulling){this.cancelThrow();this.beginThrow(g.kind,g.type);}
+      return;
+    }
     if(input.fire||input.ads||pulling)this.throwStyle=this.styleOf({fire:input.fire||input.firePressed,ads:input.ads||input.adsPressed});
     if(g.type==='frag') {
       if(!this.cooking && pulling){this.cooking=true;g.fuse=FUSES.frag;if(!this.game.audio.grenadePinPop?.())this.game.audio.click(2740,.066,.24);}
@@ -571,15 +592,16 @@ export class WeaponSystem {
     }else if(!pulling)return;
     // Freeze the exact position and velocity used by the last preview. Only the arm follows through.
     if(!this.cooking)this.game.audio.grenadePinPop?.();
+    this.waitForTriggerRelease=true;
     this.pendingThrowStyle=this.throwStyle;this.throwReleased=true;
     this.state='throw';this.stateT=0;this.stateDur=this.owner.hasPerk('amped') ? .24:.32;
     this.releaseGrenade(this.pendingThrowStyle);
   }
-  beginThrow(kind, id) {
+  beginThrow(kind, id, select=false) {
     const pl = this.owner;
     const inv = kind === 'lethal' ? pl.lethal : pl.tactical;
     if (!inv || inv.count <= 0 || (this.state !== 'idle' && this.state !== 'reload')) return false;
-    if (id === 'stim') {
+    if (id === 'stim' && !select) {
       inv.count--; pl.hp = pl.maxHp; pl.dmgT = 99;
       this.state = 'use'; this.stateT = 0; this.stateDur = 0.5;
       this.game.audio.tone(900, 0.15, 0.15, 'triangle'); this.game.hud.popup('兴奋剂 生命已恢复', '#7cf');
@@ -592,6 +614,7 @@ export class WeaponSystem {
     this.state = 'cook'; this.stateT = 0;
     this.throwArmT = 0.14; this.throwStyle = 'high'; this.pendingThrowStyle = 'high';
     this.throwReleased = false;
+    if(id==='stim')return true;
     this.showNade(id);
     if(!this.game.audio.grenadePinStart?.()){
       this.game.audio.click(2100, 0.04, 0.25);
@@ -703,6 +726,27 @@ export class WeaponSystem {
       pos.x=lerp(pos.x,-_v2.x,weight);pos.y=lerp(pos.y,-_v2.y,weight);
       pos.z=lerp(pos.z,-_v2.z-extra,weight*.9);
     }
+    // Solve eye relief in camera space. The old sight depth left just 13.6 mm
+    // behind the rear glass, projecting it well beyond the final aperture.
+    const glass=this.usesOpticLens&&w.info.eyepiece;
+    const fov = lerp(52, st.type === 'pistol' ? 45 : 40, ae);
+    const scale=game.settings.buttonScale||1;
+    const diameter=Math.min(innerHeight*(optic==='thermal'?.62:.70),innerWidth*(optic==='thermal'?.68:.76))*scale;
+    this.scopeScale=1;
+    if(glass){
+      const anchor=_v2.copy(glass.position).multiply(w.info.group.scale).add(w.info.group.position);
+      const radius=glass.geometry.parameters.radius*w.info.group.scale.x;
+      const focal=innerHeight*.5/Math.tan(fov*DEG*.5);
+      const relief=Math.max(.035,2*radius*focal/diameter);
+      const lock=THREE.MathUtils.smoothstep(a,.05,.8);
+      rx*=1-lock;ry*=1-lock;
+      this.holder.rotation.set(rx,ry,rz);
+      anchor.applyEuler(this.holder.rotation);
+      pos.x=lerp(pos.x,-anchor.x,lock);pos.y=lerp(pos.y,-anchor.y,lock);
+      const depth=lerp(Math.max(relief,-pos.z-anchor.z),relief,ae);
+      pos.z=-depth-anchor.z;
+      this.scopeScale=Math.min(1,2*radius*focal/(depth*diameter));
+    }
     this.holder.position.copy(pos);
     this.holder.rotation.set(rx, ry, rz);
     // 高倍镜的镜圈/准星随枪身一起运动；下面在更新完 vmCamera 后按实际投影计算屏幕偏移。
@@ -711,7 +755,7 @@ export class WeaponSystem {
     // 红点/全息/折叠副镜保持原版表现。
     const third = !!(pl.thirdPerson && !pl.mounted);
     const scoped = !third && !sideAim && (['sniper','acog','thermal'].includes(optic) || w.alt) && this.adsT > 0.85;
-    const lensAds = !third && this.scopeBlend>=1;
+    const lensAds = !third && this.scopeBlend>=1 && !glass;
     const ironAds = !third && !this.bladeEquipped && !sideAim && optic === 'iron' && this.adsT > 0.5;
     const legacyReflex = scoped && !this.usesOpticLens && optic !== 'iron';
     const nadeOut = this.state === 'cook' || (this.state === 'throw' && this.grenade);
@@ -771,7 +815,6 @@ export class WeaponSystem {
       const gapStr = gapPx + 'px';
       if (this._gapStr !== gapStr) { this._gapStr = gapStr; sc.style.setProperty('--gap', gapStr); }
     }
-    const fov = lerp(52, st.type === 'pistol' ? 45 : 40, ae);
     const vmCam = game.vmCamera;
     if (vmCam.fov !== fov) { vmCam.fov = fov; vmCam.updateProjectionMatrix(); }
     // 高倍镜镜口与枪身刚性绑定：投影目镜等效深度处的点得到镜圈中心/倾角，
@@ -784,6 +827,10 @@ export class WeaponSystem {
       _v3.set(s.x + R, s.y, s.z - D).applyMatrix4(this.holder.matrixWorld).project(vmCam);
       const hw = innerWidth * 0.5, hh = innerHeight * 0.5;
       this.scopeSwayX = 0; this.scopeSwayY = 0;
+      if(glass){
+        _v.setFromMatrixPosition(glass.matrixWorld).project(vmCam);
+        this.scopeSwayX=_v.x*hw/scale;this.scopeSwayY=-_v.y*hh/scale;
+      }
       this.scopeRoll = Math.atan2(-(_v3.y - _v2.y) * hh, (_v3.x - _v2.x) * hw);
     }
   }

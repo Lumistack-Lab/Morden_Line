@@ -1,4 +1,6 @@
-现代战线 / MODERN FRONTLINE 2.6.1 — Windows x64
+现代战线 / MODERN FRONTLINE 3.0.0 — Windows x64
+
+默认 Q / E 侧头；4 切换投掷物，左键高抛、右键低抛。默认 7 调用第二项支援。
 
 1. 启动：安装 MSI 后从开始菜单打开 Modern Frontline，或将便携 ZIP 全部解压，双击 ModernFrontline.exe。不要只取出 EXE。无需安装 Node.js。升级前先关闭旧版。
 2. 独立窗口使用 WebView2 Evergreen、.NET Framework 4.7.2+ 和 WebGL 2。若无法打开，可双击 launch.cmd 用新版 Edge / Chrome 游玩。浏览器版游玩期间保留命令窗口，退出后 Ctrl+C 停服。不要双击 index.html。

@@ -47,7 +47,7 @@ export class ThrowArc {
   hide(){this.group.visible=this.shown=false;this.last=-1;this.points=0;this.path=null;}
   update(){
     const g=this.game,p=g.player,s=p?.ws,held=s?.grenade;
-    if(!held||!p.alive||g.paused||s.state!=='cook')return this.hide();
+    if(!held||held.type==='stim'||!p.alive||g.paused||s.state!=='cook')return this.hide();
     const {p:origin,vel}=launchState(g,s.throwStyle),fuse=held.fuse??FUSES[held.type],now=g.time;
     // Buffer geometry is persistent. Never leave a stale arc after a change of throw mode, fuse or viewpoint.
     const ink=this.mat.uniforms.ink.value.setHex(colors[held.type]);this.mat.uniforms.t.value=now;

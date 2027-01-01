@@ -57,6 +57,7 @@ export class HUD {
     this.radarCompass = cv.getContext('2d');
   }
   reset() {
+    this.popupQueue=[];this.popupWait=0;
     $('killfeed').innerHTML = ''; $('popups').innerHTML = ''; $('subtitles').innerHTML = ''; $('objective').innerHTML = '';
     $('markers').innerHTML = ''; $('dmgDirs').innerHTML = ''; this.dmgDirs = []; this.subQueue = []; this.subT = 0;
     $('fade').style.opacity = 0; $('flashOverlay').style.opacity = 0; this.flashT = 0;
@@ -104,8 +105,9 @@ export class HUD {
     const kf = $('killfeed');
     const cls = e => !e ? '' : e.isPlayer ? 'me' : this.game.mode && this.game.mode.ffa ? 'B' : (e.team === this.game.player.team ? 'A' : 'B');
     const d = document.createElement('div'); d.className = 'kf';
-    const kn = killer && killer !== victim ? `<span class="${cls(killer)}">${killer.name}</span>` : '';
-    d.innerHTML = `${kn}<span class="w">${weapon || '击杀'}${head ? ' ✹' : ''}</span><span class="${cls(victim)}">${victim.name}</span>`;
+    const label=(text,kind)=>{const e=document.createElement('span');e.className=kind;e.textContent=text;d.append(e);};
+    if(killer&&killer!==victim)label(killer.name,cls(killer));
+    label((weapon||'击杀')+(head?' ✹':''),'w');label(victim.name,cls(victim));
     kf.prepend(d);
     while (kf.children.length > 6) kf.lastChild.remove();
     setTimeout(() => d.remove(), 6000);
@@ -167,7 +169,15 @@ export class HUD {
     if (box) box.innerHTML = '';
   }
   popup(text, color = '#fff', medal = false) {
-    const p = $('popups');
+    const q=this.popupQueue??=[];
+    if(q.length>=32)q.shift();
+    q.push([text,color,medal]);
+  }
+  advancePopups(dt){
+    this.popupWait=Math.max(0,(this.popupWait||0)-dt);
+    if(this.popupWait||!this.popupQueue?.length)return;
+    const [text,color,medal]=this.popupQueue.shift(),p=$('popups');
+    this.popupWait=.24;
     const d = document.createElement('div'); d.className = 'pop' + (medal ? ' medal' : ''); d.style.color = medal ? '' : color; d.textContent = text;
     p.appendChild(d);
     while (p.children.length > 5) p.firstChild.remove();
@@ -219,6 +229,7 @@ export class HUD {
     this.fpsN=0;this.fpsStart=now;return fps;
   }
   update(dt) {
+    this.advancePopups(dt);
     const game = this.game, pl = game.player;
     if (!pl) return;
     const C = this._c || (this._c = {});
@@ -248,7 +259,9 @@ export class HUD {
     if(!hidden&&!dot){
       const s=game.settings;
       const hitSpread=(this.hitKick||0)*5;
-      const spread=w&&!pl.mounted&&s.crosshairDynamic ? ws.currentSpread()*window.innerHeight/(2*game.camera.fov) : 0;
+      const target=w&&!pl.mounted&&s.crosshairDynamic ? ws.currentSpread()*window.innerHeight/(2*game.camera.fov) : 0;
+      const spread=this.spreadPx=THREE.MathUtils.damp(this.spreadPx??target,target,24,Math.min(.1,game.time-(this.spreadTime??game.time)));
+      this.spreadTime=game.time;
       // Round up the backing store in steps, not once per recoil frame. The
       // viewport clips huge settings without imposing a cap on saved values.
       const radius=(s.crosshairGap??4)+(s.crosshairSize??9)+(s.crosshairThickness??2)+(s.crosshairOutlineThickness??1)+spread+hitSpread+4;
@@ -264,7 +277,7 @@ export class HUD {
     _cClass(C, 'pin_hidden', pin, 'hidden', !(gr && pl.alive && ws.state==='cook'));
     if(gr && ws.state==='cook'){
       const countdown=gr.type==='frag'&&ws.cooking;
-      _cText(C, 'pin_txt', this._pinTxt, countdown ? (game.throwArc?.hasBlast?'空爆 · 松开投掷':'松开投掷') : gr.type==='frag'?'按住鼠标拔销 · 松开投掷':'左键高抛 · 右键低抛');
+      _cText(C, 'pin_txt', this._pinTxt, gr.type==='stim'?'左右键使用兴奋剂':countdown ? (game.throwArc?.hasBlast?'空爆 · 松开投掷':'松开投掷') : gr.type==='frag'?'按住鼠标拔销 · 松开投掷':'左键高抛 · 右键低抛');
       _cText(C, 'pin_b', this._pinB, countdown?`${gr.fuse.toFixed(2)} s`:'');
       _cStyle(C, 'pin_bar', this._pinBar, 'transform', `scaleX(${countdown ? gr.fuse/3:1})`);
       _cClass(C, 'pin_imm', pin, 'imminent', !!countdown&&gr.fuse<1);
@@ -286,7 +299,7 @@ export class HUD {
     // 高倍镜镜体跟随枪身晃动/后坐：镜圈、刻度与镜内放大区域同步偏移和侧倾；
     // 低倍实模瞄具/备用机瞄不套用此层，保持原版表现。
     const scopeTf = scoped && ws.usesOpticLens
-      ? `translate3d(${ws.scopeSwayX.toFixed(2)}px,${ws.scopeSwayY.toFixed(2)}px,0) rotate(${ws.scopeRoll.toFixed(4)}rad)`
+      ? `translate3d(${ws.scopeSwayX.toFixed(2)}px,${ws.scopeSwayY.toFixed(2)}px,0) rotate(${ws.scopeRoll.toFixed(4)}rad) scale(${ws.scopeScale})`
       : '';
     _cStyle(C, 'scope_tf', sc, 'transform', scopeTf);
     const hitPop=this.hitPop>0 ? (this.hitPop=Math.max(0,this.hitPop-dt*12)) : 0;
@@ -331,8 +344,10 @@ export class HUD {
       const m=$('ammoMag'); _cText(C, 'mag', m, String(mag)); _cClass(C, 'mag_low', m, 'low', magLow);
       _cText(C, 'res', $('ammoRes'), res);
       let eq = `<span>[${game.bindLabel('blade')}] 近战刀</span>`;
-      if (pl.lethal) eq += `<span>[${game.bindLabel('lethal')}] ${pl.lethal.name}<b>×${pl.lethal.count}</b></span>`;
-      if (pl.tactical) eq += `<span>[${game.bindLabel('tactical')}] ${pl.tactical.name}<b>×${pl.tactical.count}</b></span>`;
+      for(const k of ['lethal','tactical'])if(pl[k]){
+        const held=gr?.kind===k;
+        eq+=`<span${held?' style="color:#ffdb87"':''}>[${game.bindLabel('throwSlot')}] ${held?'▶ ':''}${pl[k].name}<b>×${pl[k].count+Number(held)}</b></span>`;
+      }
       if (canNight(game)) eq += `<span>[${game.bindLabel('nvg')}] 夜视仪 · ${game.nvg ? (scoped==='thermal'?'热像优先':'开'):'关'}</span>`;
       const s=w.stats;
       if(!ws.bladeEquipped){
@@ -430,7 +445,17 @@ export class HUD {
         gem.position.y = 2.3; g.add(gem);
         g.position.copy(p.pos);
         g.renderOrder = 12;
-        game.scene.add(g);
+        // Overlay-only: never enter the world, shadow, reflection or lens passes.
+        (this.pingScene??=new THREE.Scene()).add(g);
+        for(const m of [beam,ring,gem]){
+          m.castShadow=m.receiveShadow=false;
+          m.material.onBeforeCompile=shader=>{
+            shader.uniforms.uHole=this.pingHole;
+            shader.fragmentShader='uniform vec4 uHole;\n'+shader.fragmentShader.replace('void main() {',`void main() {
+              if(uHole.z>0. && length((gl_FragCoord.xy-uHole.xy)/uHole.zw)<1.)discard;
+            `);
+          };
+        }
         o = { g, beam, ring, gem, col };
         this.pingObjs.set(p.id, o);
       }
@@ -450,6 +475,22 @@ export class HUD {
     }
   }
 
+  drawPingOverlay(renderer,buffer){
+    const g=this.game,pass=g.opticPass,box=$('markers');
+    const u=(this.pingHole??={value:new THREE.Vector4()}).value;
+    u.set(0,0,0,0);
+    let mask='';
+    if(pass.enabled){
+      const {cx,cy,hx,hy,shape}=pass.mask,k=shape?1.48:1.005;
+      u.set(cx*buffer.width,cy*buffer.height,k*hx*buffer.width,k*hy*buffer.height);
+      mask=`radial-gradient(ellipse ${100*k*hx}% ${100*k*hy}% at ${100*cx}% ${100*(1-cy)}%, transparent 100%, black 100%)`;
+    }
+    if(this.markerMask!==mask){box.style.maskImage=mask;this.markerMask=mask;}
+    if(!this.pingObjs?.size)return;
+    const prev=renderer.getRenderTarget(),auto=renderer.autoClear;
+    try{renderer.setRenderTarget(buffer);renderer.autoClear=false;renderer.render(this.pingScene,g.camera);}
+    finally{renderer.setRenderTarget(prev);renderer.autoClear=auto;}
+  }
   // 3D标记
   setMarkers(list) { this.markerList = list; }
   updateMarkers(visible = visiblePings(this.game)) {

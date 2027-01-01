@@ -1,6 +1,6 @@
 {
   "name": "morden-line",
-  "version": "2.6.1",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "main": "server.mjs",
@@ -21,7 +21,7 @@
   ],
   "author": "",
   "license": "MIT",
-  "description": "Modern Frontline 2.6.1: six multiplayer maps, layered navigation, spatial foley and forest gunfire radar.",
+  "description": "Modern Frontline 3.0.0: continuous optics, smoother animation, new combat controls and refreshed Border Airfield.",
   "dependencies": {
     "three": "^0.169.0"
   },

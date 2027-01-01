@@ -16,6 +16,6 @@ test('visible back and Esc share a single route, including nested modals',()=>{
 
 import * as session from '../js/keybinds.js';
 test('legacy default 3 transfers to blade without overwriting unrelated custom keys',()=>{
- assert.equal(session.DEFAULT_BINDS.blade,'Digit3');assert.equal(session.sanitizeBinds({throwSlot:'Digit3',support:'KeyG'}).throwSlot,'Digit7');
+ assert.equal(session.DEFAULT_BINDS.blade,'Digit3');assert.equal(session.sanitizeBinds({throwSlot:'Digit3',support:'KeyG'}).throwSlot,'Digit4');
  assert.equal(session.sanitizeBinds({throwSlot:'KeyP',reload:'Digit3',support:'KeyG'}).blade,'');
 });

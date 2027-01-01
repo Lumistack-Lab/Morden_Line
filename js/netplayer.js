@@ -52,9 +52,11 @@ export class NetPlayer {
     const a=this.anim;
     const nextAction=['reload','cook','throw','melee','switch','use'].includes(d[18])?d[18]:'';
     if(nextAction==='melee'&&a.action!=='melee')this.meleeBackhand=!this.meleeBackhand;
-    a.action=nextAction;
-    a.progress=Math.max(0,Math.min(1,(+d[19]||0)/100));
-    a.aim=Math.max(0,Math.min(1,(+d[20]||0)/100));a.sprint=!!d[21];a.air=!!d[22];
+    const progress=Math.max(0,Math.min(1,(+d[19]||0)/100));
+    if(a.action!==nextAction||progress<(this.actionTarget??0)-.12)a.progress=progress;
+    a.action=nextAction;this.actionTarget=progress;
+    this.peekTarget=Math.max(-1,Math.min(1,(+d[27]||0)/100));
+    this.aimTarget=Math.max(0,Math.min(1,(+d[20]||0)/100));a.sprint=!!d[21];a.air=!!d[22];
     this.hp = d[6]; const alive = !!d[7];
     this.strikeSync=d.length>26;
     if(this.strikeSync){
@@ -155,7 +157,7 @@ export class NetPlayer {
     if (net && (attacker === pl || hostBot)) {
       net.dm(this.hitTo || this.cid, {
         e: 'hit', attackerBot: hostBot ? attacker.netCid : null, dmg: Math.round(dmg * 10) / 10, part: info.part || 'body',
-        w: info.weapon || '', pen: info.penetration, h: !!info.head, exp: !!info.explosive, burn: !!info.burn, melee: !!info.melee,
+        w: info.weapon || '', pen: info.penetration, quickSwap:!!info.quickSwap, h: !!info.head, exp: !!info.explosive, burn: !!info.burn, melee: !!info.melee,
         bot: this.hitBot != null ? this.hitBot : null,
         from: info.attacker ? [info.attacker.pos.x, info.attacker.pos.y, info.attacker.pos.z] : (info.point ? [info.point.x, info.point.y, info.point.z] : [0, 0, 0]),
       });
@@ -195,7 +197,10 @@ export class NetPlayer {
         this.stride=(this.stride||0)+spd*dt;
         if(this.stride>1.52){this.stride=0;this.game.audio?.step?.(this.pos,this.game.world?.def?.surface,spd>4?.16:.095);}
       }
-      A.speed = Math.min(spd, 9); A.phase += dt * Math.min(spd, 9) * 2.2;
+      A.speed=damp(A.speed||0,Math.min(spd,9),14,dt);A.phase+=dt*A.speed*2.2;
+      A.aim=damp(A.aim||0,this.aimTarget??0,20,dt);
+      A.peek=damp(A.peek||0,this.peekTarget??0,20,dt);
+      A.progress=damp(A.progress||0,this.actionTarget??0,22,dt);
       moveAxes(A,this.vel,this.yaw);A.blade=!!this.blade;
       A.pitch = this.pitch;
       this.revealT -= dt; this.flashT -= dt;

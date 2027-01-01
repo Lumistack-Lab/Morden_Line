@@ -22,7 +22,7 @@ function valley(w){
 }
 
 // Rings share a common seam. All aircraft use the same six paint/metal batches.
-function transporter(w,x,z,dir,parked=true){
+export function transporter(w,x,z,dir,parked=true){
  // Keep a small, unmerged CPU copy for round/tapered surfaces. Render batching
  // can transform/dispose the original; only rays that enter the box reach here.
  const ray=new T.Raycaster(),hits=[],surface=new T.MeshBasicMaterial({side:T.DoubleSide});
