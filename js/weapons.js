@@ -676,7 +676,7 @@ export class WeaponSystem {
     if (pl.onGround) this.bobPhase += dt * spd * (pl.sprinting ? 1.5 : 1.9);
     const bobAmt = Math.min(1, spd / 5) * (1 - this.adsT * 0.9);
     const a = this.adsT, ae = a * a * (3 - 2 * a);
-    const hip = st.type === 'pistol' ? _v2.set(0.12, -0.13, -0.3) : st.type === 'launcher' ? _v2.set(0.15, -0.16, -0.25) : _v2.set(0.15, -0.16, -0.3);
+    const hip = st.type === 'pistol' ? _v2.set(0.12, -0.105, -0.3) : st.type === 'launcher' ? _v2.set(0.15, -0.135, -0.25) : _v2.set(0.15, -0.135, -0.3);
     const optic=this.viewOptic, sideAim=this.sideAim;
     const extra = (st.type === 'pistol' ? 0.26 : st.type === 'launcher' ? 0.12 : optic === 'iron' ? 0.03 : 0.0)
       + (sideAim ? 0.12 : 0);
