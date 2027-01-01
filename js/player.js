@@ -234,7 +234,7 @@ export class Player {
     }
     return false;
   }
-  shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); this.shakeT = 0.6; }
+  shake(a) { const cur = this.shakeT > 0 ? this.shakeAmt * (this.shakeT / 0.6) : 0; this.shakeAmt = Math.max(cur, a); this.shakeT = 0.6; }
   chuteInput(world,pressed) {
     if (!pressed || this.onGround) return;
     if (this.chute) { this.stowChute(); return; }
