@@ -37,7 +37,7 @@
     "本机存档未同步。请检查磁盘权限或关闭重复窗口，备份后再重开游戏。": "Local save not synced. Check disk permissions or close duplicate windows; back up before restarting the game.",
     "敌方AI锁定你的反应时间大幅延长，哨戒机枪与直升机优先级降低。": "Enemy AI reaction time greatly extended; watchtower machine guns and helicopters have lower priority.",
     "战术地图选定一片区域，持续 10 秒；离开范围就能避开后续伤害": "Select area on tactical map; lasts 10 sec; leave range to avoid follow-up damage.",
-    "敌方 AI 90 血、降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI 90 health, two-tier down · Enemy explosions halved · Flash brief flash",
+    "敌方 AI 降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI two tiers down · Enemy explosions halved · Flash brief flash",
     "frp-rib.com:25822（留空使用当前网页服务器）": "frp-rib.com:25822 (leave blank to use current web server)",
     "「切换武器」始终支持鼠标滚轮，这里可额外绑一个键；冲刺和近战各带一个备用键（右 Shift / 鼠标侧键）。同一按键可绑定多个动作，冲突仅提示，不自动交换。": "「Switch weapon」always supports mouse wheel; you can additionally bind one more key; sprint and melee each have a spare key (right Shift / mouse side button). The same key can be bound to multiple actions; conflicts are only prompted, not auto-swapped.",
     "现代战线 · MODERN FRONTLINE 1.2.11": "Modern Frontline 1.2.11",

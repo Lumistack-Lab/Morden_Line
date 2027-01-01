@@ -10,7 +10,7 @@ import {buildNetCfg} from '../js/netmatch.js';
 test('capture settings follow room host and exclude friendly AI',()=>{
  const cfg=buildNetCfg({players:[{c:1,h:true}]},{map:'yard',mode:'ffa',ai:1,diff:4,filming:true});
  assert.equal(cfg.filming,true);const m=new MPMatch({player:{team:'A'}},cfg);
- assert.deepEqual(m.botProfile('B',4),{difficulty:2,hp:90});assert.deepEqual(m.botProfile('A',4),{difficulty:4,hp:100});
+ for(let d=0;d<=4;d++)assert.equal(m.botProfile('B',d).hp,100);assert.deepEqual(m.botProfile('B',4),{difficulty:2,hp:100});assert.deepEqual(m.botProfile('A',4),{difficulty:4,hp:100});
  cfg.filming=false;assert.deepEqual(m.botProfile('B',4),{difficulty:4,hp:100});
 });
 test('brief flash and enemy blasts only in capture',()=>{

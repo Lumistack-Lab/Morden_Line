@@ -58,7 +58,7 @@ export const EN = {
  "本机存档未同步。请检查磁盘权限或关闭重复窗口，备份后再重开游戏。": "Local save not synced. Check disk permissions or close duplicate windows; back up before restarting the game.",
  "敌方AI锁定你的反应时间大幅延长，哨戒机枪与直升机优先级降低。": "Enemy AI reaction time greatly extended; watchtower machine guns and helicopters have lower priority.",
  "战术地图选定一片区域，持续 10 秒；离开范围就能避开后续伤害": "Select area on tactical map; lasts 10 sec; leave range to avoid follow-up damage.",
- "敌方 AI 90 血、降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI 90 health, two-tier down · Enemy explosions halved · Flash brief flash",
+ "敌方 AI 降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI two tiers down · Enemy explosions halved · Flash brief flash",
  "frp-rib.com:25822（留空使用当前网页服务器）": "frp-rib.com:25822 (leave blank to use current web server)",
  "现代战线 · MODERN FRONTLINE 2.6.1": "Modern Frontline 2.6.1",
  "输入邀请或游戏地址 · TCP 用 域名:端口，加密入口用 wss://": "Invitation or game address · host:port for TCP, wss:// for TLS",

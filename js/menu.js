@@ -43,7 +43,7 @@ const NET_MODE_NAMES = { tdm: '团队死斗', dom: '占领', ffa: '自由混战'
 
 const DIFF_NAMES = ['新兵', '正规军', '老兵'];
 // AI 强度档位：-1 禁用。拍摄规则由房主广播。
-const filmInfo='敌方 AI 90 血、降两档 · 敌方爆炸减半 · 闪光短闪';
+const filmInfo='敌方 AI 降两档 · 敌方爆炸减半 · 闪光短闪';
 const AI_LEVELS = [
   [-1,'Off 关闭','不生成 AI，保留人数设置，仅限真人或独自探索。'],
   [0,'Min 入门','基础反应 660 ms · 瞄准 560 ms · 转向上限 105°/秒，适合练习。'],

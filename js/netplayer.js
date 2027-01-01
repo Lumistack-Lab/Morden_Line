@@ -48,7 +48,7 @@ export class NetPlayer {
   applyState(d) {
     if(d[24]!==this.outfitKey&&this.hitBot==null)this.setOutfit(d[24]);
     this.tPos.set(d[0], d[1], d[2]);
-    this.tYaw = d[3]; this.tPitch = d[4]; this.tCrouch = d[5]; this.tProne = Math.min(1, Math.max(0, +d[12] || 0)); this.anim.ride = d[13] || '';this.anim.slide=!!d[16];this.maxHp=d[17]===90?90:100; this.stationId = Number.isInteger(d[14]) ? d[14] : -1;
+    this.tYaw = d[3]; this.tPitch = d[4]; this.tCrouch = d[5]; this.tProne = Math.min(1, Math.max(0, +d[12] || 0)); this.anim.ride = d[13] || '';this.anim.slide=!!d[16];this.maxHp=100; this.stationId = Number.isInteger(d[14]) ? d[14] : -1;
     const a=this.anim;
     const nextAction=['reload','cook','throw','melee','switch','use'].includes(d[18])?d[18]:'';
     if(nextAction==='melee'&&a.action!=='melee')this.meleeBackhand=!this.meleeBackhand;

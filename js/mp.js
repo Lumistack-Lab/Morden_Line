@@ -118,7 +118,7 @@ export class MPMatch {
   }
   botProfile(team,level) {
     const easy=this.cfg.filming && team!==this.game.player?.team;
-    return {difficulty:Math.max(0,this.botDiff(level)-(easy?2:0)),hp:easy?90:100};
+    return {difficulty:Math.max(0,this.botDiff(level)-(easy?2:0)),hp:100};
   }
   botLoadout(previousWeapon) {
     let weaponId=previousWeapon;

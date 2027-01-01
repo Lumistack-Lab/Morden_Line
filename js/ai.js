@@ -100,7 +100,7 @@ export class Bot {
     this.gearSpeed=helmet.mobility*vest.mobility;
     this.sliding=false;this.onGround=true;this.slideAfter=0;this.heat=0;this.lastFire=-99;
     this.reserve=this.stats.reserve;this.dmgT=99;this.kick=0;
-    this.maxHp = o.hp || 100; this.hp = this.maxHp;
+    this.maxHp = 100; this.hp = this.maxHp;
     this.pos = o.pos.clone(); this.vel = new THREE.Vector3();
     this.yaw = o.yaw || 0; this.pitch = 0;
     this.alive = true;

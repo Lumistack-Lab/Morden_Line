@@ -38,7 +38,7 @@ export class Campaign {
     game.nvg = true;
     // 盟友
     const ally = (name, x, z, wid, att) => {
-      const b = game.addBot(new Bot(game, { team: 'A', name, style: 'ally', weaponId: wid, att, difficulty: 2, pos: V(x, z), yaw: -Math.PI / 2, role: 'ally', tag: true, tagColor: '#6cf', hp: 100000, accuracyMul: 1.6 }));
+      const b = game.addBot(new Bot(game, { team: 'A', name, style: 'ally', weaponId: wid, att, difficulty: 2, pos: V(x, z), yaw: -Math.PI / 2, role: 'ally', tag: true, tagColor: '#6cf' }));
       b.stealthy = true;
       b.holdFire = () => !this.weaponsFree;
       return b;
@@ -48,7 +48,7 @@ export class Campaign {
     this.blake.followOffset = new THREE.Vector3(-2, 0, 3); this.raven.followOffset = new THREE.Vector3(2.5, 0, 4);
     // 敌人
     const E = (group, x, z, wid, o = {}) => {
-      const b = game.addBot(new Bot(game, Object.assign({ team: 'B', name: o.name || pick(['叛军', '武装分子', '民兵']), style: o.style || 'insurgent', weaponId: wid, att: o.att || {}, difficulty: this.diff, pos: V(x, z, o.y || 0), yaw: o.yaw ?? rand(-3, 3), role: o.role || 'guard', group, leash: o.leash || 18, grenades: this.diff > 0 ? 1 : 0 }, o)));
+      const b = game.addBot(new Bot(game, Object.assign({ team: 'B', name: o.name || pick(['叛军', '武装分子', '民兵']), style: o.style || 'insurgent', weaponId: wid, att: o.att || {}, difficulty: this.diff, pos: V(x, z, o.y || 0), yaw: o.yaw ?? rand(-3, 3), role: o.role || 'guard', group, leash: o.leash || 18, grenades: 1 }, o)));
       b.scanBase = b.yaw;
       (this.groups[group] = this.groups[group] || []).push(b);
       return b;
@@ -78,7 +78,7 @@ export class Campaign {
     E('compound', 75, 5, 'ak', { leash: 5 });
     E('compound', 72, -6, 'ak', { leash: 4, style: 'enemy', name: '贴身护卫' });
     E('compound', 84, 10, 'ak', { leash: 10 });
-    this.hvt = E('compound', 77, -4, 'mp5', { leash: 3, style: 'hvt', name: '铁蝎·萨米尔', hp: 160, isHVT: true, att: { optic: 'reddot' } });
+    this.hvt = E('compound', 77, -4, 'mp5', { leash: 3, style: 'hvt', name: '铁蝎·萨米尔', isHVT: true, att: { optic: 'reddot' } });
     // 东门
     this.gate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.9, 5), mat('darkMetal'));
     this.gate.position.set(88, 1.45, 0); this.gate.castShadow = true; w.root.add(this.gate);
@@ -206,7 +206,7 @@ export class Campaign {
   }
   spawnAttacker(pos, target) {
     const game = this.game;
-    const b = game.addBot(new Bot(game, { team: 'B', name: pick(['叛军', '增援部队', '武装分子']), style: Math.random() < 0.3 ? 'enemy' : 'insurgent', weaponId: pick(['ak', 'ak', 'ak', 'pkm', 'm870', 'sks', 'mp5']), difficulty: this.diff, pos, yaw: 0, role: 'assault', assaultTarget: target.clone().add(V(rand(-3, 3), rand(-3, 3))), alerted: true, group: 'defense', grenades: this.diff > 0 ? 1 : 0 }));
+    const b = game.addBot(new Bot(game, { team: 'B', name: pick(['叛军', '增援部队', '武装分子']), style: Math.random() < 0.3 ? 'enemy' : 'insurgent', weaponId: pick(['ak', 'ak', 'ak', 'pkm', 'm870', 'sks', 'mp5']), difficulty: this.diff, pos, yaw: 0, role: 'assault', assaultTarget: target.clone().add(V(rand(-3, 3), rand(-3, 3))), alerted: true, group: 'defense', grenades: 1 }));
     (this.groups.defense = this.groups.defense || []).push(b);
     if(game.player.revealT>0)b.hint(game.player.pos);
     return b;
