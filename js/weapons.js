@@ -189,6 +189,7 @@ export class WeaponSystem {
     this.state = 'switch'; this.stateT = 0; this.stateDur = 0.45;
   }
   get w() { return this.slots[this.cur]; }
+  get cameraOwnsRecoil() { return true; }
   showCurrent() {
     this.bladeEquipped=false;this.reloadSeq=null;this.clearZoom();
     this.cycleT=this.w?.remainingCycle??0;this.cool=this.w?.remainingCool??0;
