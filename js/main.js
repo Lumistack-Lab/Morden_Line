@@ -1151,7 +1151,7 @@ class Game {
       }else if(this.dropStrategy==='point')this.pickRedeploy(x,z);
       return;
     }
-    const y = w.groundHeight(x, z, 2, 0.3);   // 取地面层，不要标到屋顶上
+    const y = w.groundHeight(x, z, w.nav?.surface(x,z)??2, 0.3);   // 取地面层，不要标到屋顶上
     const pos = new THREE.Vector3(x, y + 0.6, z);
     const pl = this.player;
     const kind = e.shiftKey && canTeamPing(this.mode, pl?.team) ? 'team' : 'map';
@@ -1206,7 +1206,7 @@ class Game {
       for(const v of [l.a,l.b])ctx.fillRect(px(v.x)-2,pz(v.z)-2,4,4);
     }
     ctx.restore();
-    drawHotspots(ctx,this.fireRadar.sample(this.time),k,left,top);
+    drawHotspots(ctx,this.fireRadar.sample(this.time),k,left,top,this.fireRadar.waves(this.time));
     if(this.dropArea){
       const {x,z,radius}=this.dropArea;
       ctx.save();ctx.strokeStyle='#82ffcb';ctx.fillStyle='#56efad32';ctx.lineWidth=2;ctx.setLineDash([5,3]);
@@ -1493,7 +1493,7 @@ class Game {
   update(dt, inp) {
     this.time += dt;
     this.audio.world=this.world;
-    this.pathBudget = this.world && this.world.half > 150 ? 1 : 3;
+    this.pathBudget = this.world && (this.world.half > 150 || this.world.nav) ? 1 : 3;
     if (this.noises.length) this.noises = this.noises.filter(n => this.time - n.t < 0.6);
     const pl = this.player;
     if (pl) {

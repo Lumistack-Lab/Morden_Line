@@ -241,6 +241,7 @@ export class MPMatch {
   }
   spawnPoint(team,preferRoof=false) {
     const w = this.game.world;
+    if(w.nav)return w.nav.spawn(team,this.ffa,this.game.entities);
     if(w.cityStarts)return this.citySpawn(team,preferRoof);
     if(w.spawnSectors?.length)return this.yardSpawn(team,w.spawnSectors);
     const fixed = this.ffa ? [...w.spawns.A, ...w.spawns.B]
@@ -285,6 +286,7 @@ export class MPMatch {
       const f = Math.random() < 0.7 ? list[0] : pick(list);
       return f.pos.clone().add(new THREE.Vector3(rand(-2.5, 2.5), 0, rand(-2.5, 2.5)));
     }
+    if(w.nav&&Math.random()<.54)return w.nav.push();
     if(w.cityStarts&&bot.pos.y>3){
       const routes=w.routeEntries(bot.pos.y).filter(e=>e.link.type==='walk'&&Math.abs(e.pos.y-bot.pos.y)<.7&&e.pos.distanceToSquared(bot.pos)<400);
       if(routes.length){const e=pick(routes);return (e.reverse?e.link.a:e.link.b).clone();}
@@ -842,7 +844,7 @@ export class Heli {
     this.name = '武装直升机';
     this.noFire = !!opts.noFire;
     this.t = opts.duration || 45; this.ang = Math.random() * 6; this.fireT = 0; this.target = null; this.scanT = 0;
-    this.radius = Math.min(28, game.world.half * 0.55); this.height = opts.height || 24;
+    this.radius = Math.min(28, game.world.half * 0.55); this.height = opts.height || game.world.def?.flightHeight || 24;
     this.stats = { dmgNear: 26, dmgFar: 22, rangeNear: 30, rangeFar: 80, headMul: 1.2, name: '武装直升机' };
     // 可被击落：480 结构值 · 轻武器伤害 ×0.6（约一个步枪弹匣）· 爆炸伤害 ×2（两发 RPG）
     this.maxHp = this.hp = opts.hp || 480;

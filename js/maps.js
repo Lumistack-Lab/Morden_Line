@@ -1,4 +1,5 @@
 import {airport} from './airport.js';
+import { midnight } from './midnight.js';
 import {layout,districtAt,playableAt} from './neonLayout.js';
 import { expandNeon } from './neonCity.js';
 import { refinery } from './districts.js';
@@ -409,6 +410,7 @@ export const MAPS = {
   },
 
   // ================= 射击训练场 =================
+  midnight,
   range: {
     id: 'range', name: '射击训练场', size: 100, seed: 91, surface: 'dirt', styles: ['ally', 'ally'],
     env: { sky: 'day', sunDir: [0.42, 0.72, 0.55], sunColor: 0xfff2dc, sun: 3.0, hemi: 0.8, sky2: 0xcfe2ff, ground: 0xa88a62, fog: 0xd8cbb4, fogDensity: 0.004, turbidity: 8, rayleigh: 1.1, mie: 0.005, exposure: 0.88, mountains: 'sand', envIntensity: 0.7, weather: 'dust', ambient: 'wind' },

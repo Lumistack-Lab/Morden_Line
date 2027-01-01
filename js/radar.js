@@ -18,14 +18,55 @@ const decay = dt => Math.exp(-dt / 3);
 const colors = ['#ffd264', '#ff932f', '#ff4926', '#ff203b'];
 const colorOf = level => colors[Math.min(3, Math.floor(level * 4))];
 
-// Fixed-size, coarse firing areas. Do not follow the shooter after a shot.
+// Positions are snapshots of noisy cells, never references to an actor. Values in metres/seconds.
+export const waveTuning={
+  ambient:{threshold:13,strength:1,full:34,cell:9,minRadius:8,radius:26,ttl:1.85,merge:.42,limit:32,colors:['#53ff94','#3aaaff','#bf70ff']},
+  fire:{threshold:40,strength:1,full:85,cell,minRadius:12,radius:23,ttl:1.55,merge:.24,limit:16,colors:['#ff3036','#ff782b','#ffe068']}
+};
+const sameFireCell=(a,b)=>Math.round(a.x/cell)*cell===b.x&&Math.round(a.z/cell)*cell===b.z;
+const overlaps=(a,b)=>sameFireCell(a,b)||(a.x-b.x)**2+(a.z-b.z)**2<18**2;
+// Keep *only* gunfire on the compass and in the tactical deployment heat map.
+// The two short-lived pulse queues are drawn over the map separately.
 export class FireRadar {
+  constructor(tuning={}){
+    this.tuning={ambient:{...waveTuning.ambient,...tuning.ambient},fire:{...waveTuning.fire,...tuning.fire}};
+    this.pulses={ambient:[],fire:[]};
+  }
+  pulse(pos,now,noise,kind){
+    const cfg=this.tuning[kind],list=this.pulses[kind];
+    if(noise<cfg.threshold)return;
+    const x=Math.round(pos.x/cfg.cell)*cfg.cell,z=Math.round(pos.z/cfg.cell)*cfg.cell;
+    const power=Math.max(0,Math.min(1,(noise-cfg.threshold)/(cfg.full-cfg.threshold)));
+    for(let i=list.length-1;i>=0;i--){
+      const p=list[i];if(now-p.time>=cfg.merge)break;
+      if((p.x-x)**2+(p.z-z)**2<=cfg.cell**2){p.power=Math.max(p.power,power);return;}
+    }
+    if(list.length>=cfg.limit)list.shift();
+    list.push({x,z,time:now,power});
+  }
+  waves(now){
+    const hot=this.sample(now),out=[];
+    for(const kind of ['ambient','fire']){
+      const cfg=this.tuning[kind],list=this.pulses[kind];
+      while(list.length&&(now-list[0].time>=cfg.ttl||list[0].time>now))list.shift();
+      for(const p of list){
+        const t=(now-p.time)/cfg.ttl;
+        if(t<0||t>=1||kind==='ambient'&&hot.some(b=>overlaps(p,b)))continue;
+        const r=cfg.minRadius+(cfg.radius-cfg.minRadius)*p.power;
+        out.push({x:p.x,z:p.z,kind,colors:cfg.colors,radius:r*(.12+.88*t*(2-t)),
+          alpha:Math.min(1,cfg.strength*(.53+.47*p.power)*(1-t*t)),phase:t});
+      }
+    }
+    return out;
+  }
   cells = new Map();
   next = 0;
   spots = [];
   add(pos, now, noise, footstep = false) {
-    if (footstep || !Number.isFinite(noise) || noise < 40 ||
-        !Number.isFinite(pos?.x) || !Number.isFinite(pos.z)) return;
+    if(!Number.isFinite(now)||!Number.isFinite(noise)||!Number.isFinite(pos?.x)||!Number.isFinite(pos.z))return;
+    if(footstep){this.pulse(pos,now,noise,'ambient');return;}
+    if(noise<this.tuning.fire.threshold)return;
+    this.pulse(pos,now,noise,'fire');
     const x = Math.round(pos.x / cell) * cell, z = Math.round(pos.z / cell) * cell;
     const key = x + ':' + z, prev = this.cells.get(key);
     const stored = prev && now - prev.time < 8 ? prev.value * decay(now - prev.time) : 0;
@@ -62,9 +103,17 @@ function halo(color) {
   return cv;
 }
 
-export function drawHotspots(ctx, spots, scale, originX, originZ) {
-  if (!spots?.length) return;
+export function drawHotspots(ctx, spots, scale, originX, originZ, waves=[]) {
+  if (!spots?.length&&!waves.length) return;
   ctx.save();
+  for(const p of waves){
+    const x=(p.x-originX)*scale,y=(p.z-originZ)*scale,r=Math.max(2,p.radius*scale);
+    const g=ctx.createLinearGradient(x-r,y-r*.32,x+r,y+r*.32);
+    p.colors.forEach((c,i)=>g.addColorStop(i/(p.colors.length-1),c));
+    ctx.strokeStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.lineWidth=5;ctx.globalAlpha=.22*p.alpha;ctx.stroke();
+    ctx.lineWidth=1.95-p.phase*.7;ctx.globalAlpha=p.alpha;ctx.stroke();
+  }
   for (const {x,z,level} of spots) {
     const r = Math.max(12, (16 + 10 * level) * scale);
     ctx.globalAlpha = Math.min(.94, Math.sqrt(level));

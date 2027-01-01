@@ -60,7 +60,7 @@ export const EN = {
  "战术地图选定一片区域，持续 10 秒；离开范围就能避开后续伤害": "Select area on tactical map; lasts 10 sec; leave range to avoid follow-up damage.",
  "敌方 AI 90 血、降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI 90 health, two-tier down · Enemy explosions halved · Flash brief flash",
  "frp-rib.com:25822（留空使用当前网页服务器）": "frp-rib.com:25822 (leave blank to use current web server)",
- "现代战线 · MODERN FRONTLINE 2.5.1": "Modern Frontline 2.5.1",
+ "现代战线 · MODERN FRONTLINE 2.6.0": "Modern Frontline 2.6.0",
  "输入邀请或游戏地址 · TCP 用 域名:端口，加密入口用 wss://": "Invitation or game address · host:port for TCP, wss:// for TLS",
  "连接 / 加入": "Connect / Join",
  "返回本机": "Local server",
@@ -238,7 +238,7 @@ export const EN = {
  "带夜视仪支架、配重包与通讯天线": "With night vision mount, weight package, and comms antenna",
  "只保护躯干要害，没有背包与护肩": "Only protects torso vital areas; no backpack or shoulder armor",
  "左键点击地图：放置全局可见标记": "Left-click map: place globally visible marker",
- "现代战线 v2.5.1 ·": "Modern Frontline v2.5.1 ·",
+ "现代战线 v2.6.0 ·": "Modern Frontline v2.6.0 ·",
  "还没有房间 · 在右侧创建一个": "No rooms yet · Create one on the right",
  "前线收到。保持警戒，准备行动。": "Front line received. Stay vigilant and prepare for action.",
  "确定要重置所有配装与经验值吗？": "Are you sure you want to reset all loadouts and experience values?",
@@ -1162,6 +1162,14 @@ export const EN = {
  "寒霜炼厂": "Frost Refinery",
  "霓虹都市": "Neon City",
  "边境机场": "Border Airport",
+ "暗夜沼泽山庄": "Midnight Swamp Manor",
+ "山地 · 深夜": "Highlands · Midnight",
+ "推荐 12 人以上": "Recommended for 12+ players",
+ "推荐 12 人以上 · 密林听声、六层庙堂与断崖滑翔": "Recommended for 12+ players · Forest sounds, six temple levels and cliff glides",
+ "山地 · 深夜 — 推荐 12 人以上 · 密林听声、六层庙堂与断崖滑翔": "Highlands · Midnight — 12+ players · Forest sounds, six temple levels and cliff glides",
+ "暗夜沼泽山庄 · 推荐 12 人以上": "Midnight Swamp Manor · 12+ players",
+ "◉ 活动声响": "◉ Activity",
+ "此处没有可通行的部署面，请换一个落点或切换室内外": "No walkable surface here. Pick another point or switch layers.",
  "团队死斗": "Team Deathmatch",
  "自由混战": "Free-for-All",
  "回声唱片": "Echo Records",
@@ -2258,10 +2266,10 @@ export const EN_PATTERNS = [
  },
  {
   "parts": [
-   "现代战线 v2.5.1 · ",
+   "现代战线 v2.6.0 · ",
    " 单机指令"
   ],
-  "en": "Modern Frontline v2.5.1 · {0} Sandbox Commands"
+  "en": "Modern Frontline v2.6.0 · {0} Sandbox Commands"
  },
  {
   "parts": [

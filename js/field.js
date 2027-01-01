@@ -11,6 +11,12 @@ export function unrestricted(game){
 export function deploy(game,x,z,layer='roof',team=game.player?.team) {
   const w=game.world,r=.36;
   if (!w || !Number.isFinite(x+z) || Math.max(Math.abs(x),Math.abs(z))>w.half-2 || w.def?.playableAt?.(x,z)===false) return {error:'超出战场边界'};
+  if(w.nav){
+    const y=w.nav.deploy(x,z,layer==='inside');
+    if(y==null)return {error:'此处没有可通行的部署面，请换一个落点或切换室内外'};
+    if(!unrestricted(game)&&game.entities.some(e=>e!==game.player&&e.alive&&e.pos&&e.team!==team&&e.targetable!==false&&Math.hypot(e.pos.x-x,e.pos.y-y,e.pos.z-z)<12))return {error:'附近 12 米内有敌人，请重新选择'};
+    return {x,y,z,layer};
+  }
   const inside=layer==='inside', boxes=w.boxes.filter(b=>!b.disabled&&at(b,x,z,r));
   const floors=boxes.filter(b=>b.y1>=.025 && at(b,x,z,-.25) && !b.hitProp && !b.hitTank);
   // Never silently substitute a rooftop for a room, or spawn on a railing.

@@ -1,4 +1,5 @@
 import {seekFloorExit} from './botExit.js';
+import {hearing,footfall} from './footfall.js';
 import {moveAxes,fallPacket} from './bodyPose.js';
 import {hitActor,turnSlide} from './actorMotion.js';
 // AI 士兵
@@ -248,7 +249,7 @@ export class Bot {
       const error=airPenalty(this.stats.type,e,dy,dist);
       if(error<0)continue;
       if (game.world.lineBlocked(eye, tc) && game.world.lineBlocked(eye, e.eyePos(_d))) continue;
-      if (game.effects.smokeBlocks(eye, tc)) continue;
+      if (game.effects.smokeBlocks(eye, tc)||game.world.land?.sight(eye,tc,dist)===false) continue;
       if (stealthCheck) {
         // 警戒值累积：距离越近、越显眼，发现越快
         let detect = dist < 7 ? 1 : Math.pow(7 / dist, 2);
@@ -305,7 +306,7 @@ export class Bot {
       for (const n of game.noises) {
         if (n.team === this.team || game.time - n.t > 0.5) continue;
         const d = n.pos.distanceTo(this.pos);
-        if (d < n.r) {
+        if (d < n.r && (!n.footstep||d<n.r*hearing(game.world,eye,n.pos))) {
           if (!this.lastSeenPos || game.time - this.lastSeenT > 2) {
             this.lastSeenPos = jitter(n.pos,Math.min(6,.6+d*.13));this.searchGoal=null; this.lastSeenT = game.time - 1;
             if (!this.alerted && this.group && game.alertGroup && !n.footstep) game.alertGroup(this.group, n.pos);
@@ -328,7 +329,21 @@ export class Bot {
     const game = this.game;
     if (!goal) return out.set(0, 0, 0);
     const dGoal = Math.hypot(goal.x - this.pos.x, goal.z - this.pos.z);
-    if (dGoal < 0.8) { this.path = null; return out.set(0, 0, 0); }
+    if (dGoal < 0.8 && (!game.world.nav||Math.abs(this.pos.y-goal.y)<1)) { this.path = null; return out.set(0, 0, 0); }
+    if(game.world.nav){
+      if(!this.pathGoal||this.pathGoal.distanceToSquared(goal)>4||game.time-this.pathT>(this.path?.length?9:.85))this.requestPath(goal);
+      while(this.path?.length){
+        const node=this.path[0],dx=node.x-this.pos.x,dz=node.z-this.pos.z,l=Math.hypot(dx,dz);
+        if(l>(node.transit?.55:.32))return out.set(dx,0,dz).setLength(Math.min(speed,l*7.5));
+        this.path.shift();
+        if(node.transit){
+          if(Math.abs(this.pos.y-node.y)<.54){this.sliding=false;startRide(this,node.transit);}
+          else this.path=this.pathGoal=null;
+          break;
+        }
+      }
+      return out.set(0,0,0);
+    }
     if(this.role==='mp'&&game.world.cityStarts&&this.pos.y>1.5){
       // Steer locally until a landing or the incremental floor planner takes over.
       this.path=this.pathGoal=null;
@@ -560,7 +575,7 @@ export class Bot {
       this.nextSlideTest=game.time+.42;
       const threat=this.targetVisible&&game.time>=this.reactUntil;
       const lane=_c.copy(this.vel).setY(0).normalize().multiplyScalar(4).add(this.pos);lane.y+=.75;
-      if((threat||Math.random()<.24)&&!game.world.lineBlocked(this.eyePos(_a),lane))this.beginSlide();
+      if((threat||Math.random()<.24)&&!game.world.lineBlocked(this.eyePos(_a),lane)&&(!game.world.nav||Math.abs(game.world.groundHeight(lane.x,lane.z,this.pos.y,.35)-this.pos.y)<.5))this.beginSlide();
     }
     if(this.sliding){this.stepSlide(dt);wantCrouch=true;}
     else {
@@ -578,7 +593,7 @@ export class Bot {
     if (this.static) { /* 固定位置（塔楼） */ }
     else {
       this.onGround=this.pos.y<=gh+.08;
-      if(this.onGround){this.pos.y=gh;this.vel.y=0;}
+      if(this.onGround){const impact=-this.vel.y;this.pos.y=gh;this.vel.y=0;if(impact>6)footfall(game,this,0,false,impact);}
       else {this.vel.y-=19*dt;this.pos.y=Math.max(gh,this.pos.y+this.vel.y*dt);}
     }
     // 卡住检测
@@ -623,12 +638,12 @@ export class Bot {
     // 脚步声
     if(this.onGround&&!this.sliding&&!this.ride&&spd>.65&&this.proneT<.5){
       this.stride=(this.stride||0)+spd*dt;
-      if(this.stride>1.52){this.stride=0;game.audio.step(this.pos,game.world.def.surface||'dirt',spd>4?.16:.095);}
+      if(this.stride>1.52){this.stride=0;footfall(game,this,spd,A.sprint);}
     }
     if (spd > 3 && Math.random() < dt * 3) {game.effects?.weather?.splash?.(this.pos,'foot',this.yaw);}
   }
 
-  seekExit(out){return seekFloorExit(this,out,routeCandidates);}
+  seekExit(out){return !this.game.world.nav&&seekFloorExit(this,out,routeCandidates);}
 
   behave(dt, desired) {
     const game = this.game;
@@ -678,9 +693,9 @@ export class Bot {
     if (this.role==='mp' && !this.static && this.mapRoute(desired)) return;
     // 多人：由模式决定目标
     this.goalT -= dt;
-    if (!this.goal || this.goalT <= 0 || Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z) < 1.5) {
+    if (!this.goal || this.goalT <= 0 || (game.world.nav?this.pos.distanceTo(this.goal):Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z)) < 1.5) {
       this.goal = game.mode && game.mode.botGoal ? game.mode.botGoal(this) : game.world.randomWalkable();
-      this.goalT = rand(6, 14);
+      this.goalT = game.world.nav?rand(36,70):rand(6, 14);
     }
     if(this.routeToward(this.goal)){this.mapRoute(desired);return;}
     this.steer(this.goal, (this.goal&&this.pos.distanceTo(this.goal)>10?7.1:4.7)*this.stats.mobility, desired);
@@ -688,7 +703,7 @@ export class Bot {
 
   routeToward(goal) {
     const {world:w,time:now}=this.game;
-    if(!goal||this.mounted||this.static||this.sliding||now<this.nextLink)return false;
+    if(w.nav||!goal||this.mounted||this.static||this.sliding||now<this.nextLink)return false;
     this.nextLink=now+.65;
     const p=this.pos;let entry=null,best=p.distanceTo(goal);
     for(const candidate of routeCandidates(w,p.y)){
@@ -703,6 +718,7 @@ export class Bot {
   }
   mapRoute(desired) {
     const g=this.game, w=g.world, d=this.difficulty, now=g.time, stations=g.mode?.stations;
+    if(w.nav)return false;
     const stopped = () => { desired.set(0,0,0); return true; };
     if (this.mounted) return stopped();
     let r=this.route;

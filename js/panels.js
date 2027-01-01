@@ -66,7 +66,9 @@ export function change(w,p,dmg,open=false,remote=false){
   w.changedPanels.add(p);
   if(!open&&((p.hp-=dmg)>0))return;
   p.broken=!open;p.open=open;p.box.disabled=true;
-  if(open){p.slide=0;w.sliding.add(p);}else draw(p);
+  if(open){p.slide=0;w.sliding.add(p);}else {
+    draw(p);w.game.makeNoise?.(new T.Vector3(p.x,p.y,p.z),23,null,true);
+  }
   if(!remote)net?.bc({e:'panel',id:p.id,dmg:999,open,epoch:w.epoch});
   if(w.game.camera.position.distanceToSquared(p)<225)w.game.audio?.click(open?260:1400,.08,.42,new T.Vector3(p.x,p.y,p.z));
 }

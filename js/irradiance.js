@@ -7,7 +7,8 @@ import {intersects} from './artCover.js';
 
 export function bakeLightVolume(world){
   const width=world.def.size+4, n=Math.min(224,Math.ceil(width/.58)),pitch=width/n;
-  const dy=.64, layers=26, plane=n*n,count=plane*layers;
+  // Cover the hillside and manor without stretching the existing street grid.
+  const dy=world.land?1.25:.64, layers=world.land?56:26, plane=n*n,count=plane*layers;
   const solid=new Uint8Array(count),radiance=new Uint8Array(count*4);
   const grid=x=>Math.max(0,Math.min(n-1,Math.floor((x+width*.5)/pitch)));
   const mobile=new Set([...world.props||[],...world.tanks||[]].flatMap(p=>p.cols||[]));

@@ -567,6 +567,7 @@ export class World {
   breakProp(p, opts = {}) {
     if (!p || !p.alive) return;
     p.alive = false; p.hp = 0;
+    this.game.makeNoise?.(new THREE.Vector3(p.x,1,p.z),27,null,true);
     if(!p.savedMaterials){p.savedMaterials=[];p.group.traverse(o=>{if(o.isMesh)p.savedMaterials.push([o,o.material]);});}
     if (p.kind === 'barrel') {
       if(p.flame)p.flame.dur=0;
@@ -1236,7 +1237,7 @@ export class World {
   }
   bounds() {
     const h = this.half;
-    const cap=this.def.id==='neon'?140:30;
+    const cap=this.def.boundHeight??(this.def.id==='neon'?140:30);
     this.collider(-h - 1, -1, -h - 1, h + 1, cap, -h);
     this.collider(-h - 1, -1, h, h + 1, cap, h + 1);
     this.collider(-h - 1, -1, -h, -h, cap, h);
@@ -1245,7 +1246,7 @@ export class World {
 
   finalize() {
     neonLetters(this);
-    setHorizon(this);
+    if(!this.def.ownHorizon)setHorizon(this);
     for (const [m, list] of this.geoLists) {
       // 移除非索引/索引差异：统一非索引
       list.sort((a,b)=>Number(!!a.userData.trim)-Number(!!b.userData.trim));
@@ -1554,6 +1555,13 @@ export class World {
         if (t >= 0 && t < best) { best = t; hit = b; }
       }
     }
+    if(this.land){
+      const t=this.land.cast(o,d,best);
+      if(t<best){
+        const point=new THREE.Vector3(o.x+t*d.x,o.y+t*d.y,o.z+t*d.z);
+        return {t,point,normal:this.land.normal(point.x,point.z),box:this.land.box};
+      }
+    }
     if (!hit) return null;
     const px = o.x + d.x * best, py = o.y + d.y * best, pz = o.z + d.z * best;
     const point=new THREE.Vector3(px,py,pz);
@@ -1566,6 +1574,7 @@ export class World {
     if (L < 0.01) return false;
     const ix = dx / L, iy = dy / L, iz = dz / L;
     const bx = this.boxes;
+    if(this.land&&this.land.cast(a,{x:ix,y:iy,z:iz},L-.05)<L-.05)return true;
     const blocked=this._rayCandidates(a.x,a.z,ix,iz,L,a.y,iy,true);
     if(blocked!==null)return blocked;
     for (let i = 0; i < bx.length; i++) {
@@ -1634,7 +1643,7 @@ export class World {
     }
   }
   groundHeight(x, z, feetY, radius, step = 0.45) {
-    let g = 0;
+    let g = this.land?.sample(x,z)??0;
     const bx = this.boxes, r = radius * 0.7;
     const low=feetY-2,city=this.def?.id==='neon';
     let cand = this._gatherBoxes(x - r, z - r, x + r, z + r,city?low:-Infinity,feetY+step);
@@ -1693,6 +1702,7 @@ export class World {
     return this.ceilingHeight(p.x, p.z, p.y, 0.1) < p.y + 8;
   }
   solidAt(x, y, z, r = 0.3) {
+    if(this.land&&y<this.land.sample(x,z)-.01)return this.land.box;
     const bx = this.boxes;
     const cand = this._gatherBoxes(x - r, z - r, x + r, z + r,y-.15,y+.15);
     if (cand) {
@@ -1763,6 +1773,7 @@ export class World {
   // ---------- 导航网格 ----------
   routeEntries(y) { return this.routeBands.get(Math.floor(y/3)) || []; }
   buildGrid() {
+    if(this.land?.buildNav){this.nav=this.land.buildNav(this);return;}
     const cs = this.cs = 1;
     const n = this.gn = Math.ceil(this.def.size / cs);
     this.grid = new Uint8Array(n * n);
@@ -1822,6 +1833,7 @@ export class World {
     return null;
   }
   randomWalkable(cx = 0, cz = 0, rad = 1e9) {
+    if(this.nav)return this.nav.random(cx,cz,rad);
     for (let i = 0; i < 60; i++) {
       const x = cx + (Math.random() * 2 - 1) * Math.min(rad, this.half - 2), z = cz + (Math.random() * 2 - 1) * Math.min(rad, this.half - 2);
       const [ix, iz] = this.cellOf(x, z);
@@ -1852,6 +1864,7 @@ export class World {
     }
   }
   findPath(from, to, budget=Infinity) {
+    if(this.nav)return this.nav.path(from,to);
     const n = this.gn;
     let s = this.cellOf(from.x, from.z), e = this.cellOf(to.x, to.z);
     s = this.nearestWalkable(s[0], s[1]); e = this.nearestWalkable(e[0], e[1]);
@@ -1949,6 +1962,7 @@ export class World {
 
   // ---------- 小地图 ----------
   buildTopDown() {
+    if(this.land?.chart)return this.land.chart(this);
     const N = this.def.layout?3072:1536, cv = document.createElement('canvas'); cv.width = cv.height = N;
     const ctx = cv.getContext('2d');
     ctx.fillStyle='#1e343e';ctx.fillRect(0,0,N,N);

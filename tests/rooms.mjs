@@ -105,6 +105,19 @@ let browser,relay;try {
   assert.ok(result.every(r=>r.dt>.2 && r.mins>780));assert.ok(result[0].ticks>=6);assert.equal(result[pausedPage===host?0:1].walk,0);assert.ok(result[pausedPage===host?1:0].dt>0);
  }
  for(const page of duo){await page.waitForFunction(()=>game.signals>0);console.log('state packets',await page.evaluate(()=>game.signals));}
+ if(process.env.MF_ROOM_MAP==='midnight'){
+   const layout=await Promise.all(duo.map(p=>p.evaluate(()=>[game.world.def.id,game.world.nav.count,game.world.land.brush.length,game.world.links.length])));
+   assert.deepEqual(layout[0],layout[1]);assert.equal(layout[0][0],'midnight');
+   const strike=await host.evaluate(async()=>{
+     const {footfall}=await import('./js/footfall.js');
+     const p=game.player,before=p.pos.toArray();p.pos.set(13,game.world.land.sample(13,118),118);
+     p.crouchT=0;footfall(game,p,7,true);game.mode.sendState();game.mode.sendState();p.pos.fromArray(before);
+     return [game.net.cid,p.footToken];
+   });
+   await guest.waitForFunction(([cid,token])=>game.mode.players.get(cid)?.footToken===token,strike,{timeout:6000});
+   assert.equal(await guest.evaluate(()=>game.fireRadar.waves(game.time).filter(p=>p.kind==='ambient'&&Math.abs(p.x-13)<5&&Math.abs(p.z-118)<5).length),1);
+   console.log('shared terrain and wading pulse',layout[0]);
+ }
  const serial=await host.evaluate(()=>{game.player.ws.setBlade('k45');game.player.ws.drawBlade();game.mode.sendState();return game.net.cid;});
  await guest.waitForFunction(id=>game.mode.players.get(id)?.bladeId==='k45',serial,{timeout:6000});
  await host.evaluate(()=>{game.player.ws.switchTo(0);game.mode.sendState()});

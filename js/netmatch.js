@@ -490,7 +490,7 @@ export class NetMatch extends MPMatch {
       pl.ws?.state||'',pl.ws?.stateDur?Math.round(pl.ws.stateT/pl.ws.stateDur*100):0,
       Math.round((pl.ws?.adsT||0)*100),!!pl.sprinting,pl.onGround===false,cabinState(pl),
       custom?outfitKey({...gear,model:'standard',tint:gear.tint||baseTint(gear.model)}):key,
-      this.look?.surface?this.look.rev:0,
+      this.look?.surface?this.look.rev:0,pl.footToken||0,
 
     ];
     this.net.bc({ e: 'p', d });
@@ -507,7 +507,7 @@ export class NetMatch extends MPMatch {
         Math.round(b.hp), b.alive ? 1 : 0,
         b.kills, b.deaths, b.score,
         b.weaponId || 'm4', 0, b.ride?.type || (b.vaultMove?'vault':''), b.mounted?.id ?? -1, null, !!b.sliding, b.maxHp,
-        b.anim?.action||'',Math.round((b.anim?.progress||0)*100),b.anim?.aim?100:0,!!b.anim?.sprint,b.onGround===false,cabinState(b),
+        b.anim?.action||'',Math.round((b.anim?.progress||0)*100),b.anim?.aim?100:0,!!b.anim?.sprint,b.onGround===false,cabinState(b),null,0,b.footToken||0,
       ] });
     }
   }

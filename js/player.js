@@ -1,4 +1,5 @@
 import {sightKick} from './wheel.js';
+import {footfall} from './footfall.js';
 import {releaseSuit} from './costume.js';
 import {hitActor,turnSlide} from './actorMotion.js';
 import {armorFactor,hideDevice} from './devices.js';
@@ -488,8 +489,9 @@ export class Player {
     if (this.pos.y <= g) {
       const damage=wasGround?0:fallDamage(this.vel.y);
       if (this.chute) this.stowChute();
-      if (!wasGround && this.vel.y < -6) { this.landDip = Math.min(0.15, -this.vel.y * 0.012); game.audio.step(null, 'dirt', 0.35); }
+      const impact=-this.vel.y;
       this.pos.y = g; this.vel.y = 0; this.onGround = true;
+      if (!wasGround && impact > 6) { this.landDip = Math.min(0.15, impact * 0.012); this.stepDist=0; footfall(game,this,0,false,impact); }
       if(damage && this.takeDamage(damage,{weapon:'摔落伤害',fallDamage:true}))return;
     } else if (this.pos.y > g + 0.05) {
       if (wasGround && this.vel.y <= 0 && this.pos.y - g < 0.5) { this.pos.y = g; this.vel.y = 0; }
@@ -506,11 +508,7 @@ export class Player {
       if (this.stepDist > stride) {
         this.stepDist = 0;
         game.effects?.weather?.splash?.(this.pos,'foot',Math.atan2(this.pos.x-px,this.pos.z-pz));
-        const quiet = this.hasPerk('ninja');
-        const vol = quiet ? 0.04 : this.crouchT > 0.5 ? 0.07 : this.sprinting ? 0.22 : 0.14;
-        game.audio.step(null, game.world.def.surface || 'dirt', vol);
-        const r = quiet ? 2 : this.crouchT > 0.5 ? 3 : this.sprinting ? 16 : 9;
-        game.makeNoise(this.pos, r, this.team, true);
+        footfall(game,this,moved/Math.max(.001,dt),this.sprinting);
       }
     }
     this.updateAvatar(dt);

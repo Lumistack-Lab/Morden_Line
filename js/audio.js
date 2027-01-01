@@ -402,16 +402,38 @@ export class Audio {
     if (kill) { this.tone(700, 0.13, 0.3, 'triangle'); setTimeout(() => this.tone(520, 0.15, 0.24, 'triangle'), 55); }
   }
   hurt() { this.click(400, 0.12, 0.5); this.tone(120, 0.2, 0.3, 'sine', null, 0.6); }
-  step(pos, surface = 'dirt', vol = 0.18) {
-    if(pos){
-      const L=this.listener,d=Math.hypot(pos.x-L.x,pos.z-L.z);
-      if(d>=11||Math.abs(pos.y-L.y)>2.55)return;
-      const s=this.spatial(pos);
-      if(s.blocked&&d>3.5)return;
-      vol*=Math.min(1,(11-d)/6)**2;
-    }
-    const f = { dirt: 900, sand: 700, snow: 500, metal: 2400, concrete: 1400, wet: 1800 }[surface] || 1000;
-    this.click(f + Math.random() * 300, 0.07, vol, pos);
+  step(pos, surface = 'dirt', vol = 0.18, radius=11) {
+    if(!this.ctx||!this.enabled)return;
+    const c=this.ctx,L=this.listener;
+    if(pos&&Math.hypot(pos.x-L.x,pos.y-L.y,pos.z-L.z)>=radius)return;
+    const s=this.spatial(pos);
+    const gain=vol*s.gain*(1-(s.dist/radius)**2)**2*(this.world?.land?.mask?.(L)??1);
+    if(gain<.002)return;
+    const o=this.out(gain,s.pan,.09),t=c.currentTime,shift=.92+.16*Math.random();
+    // One spatial calculation for the sole strike and all its secondary sounds.
+    const burst=(delay,hz,end,seconds,power,q=.8)=>{
+      const src=this.noiseSrc(),band=c.createBiquadFilter(),env=c.createGain(),at=t+delay;
+      band.type='bandpass';band.Q.value=q;
+      const cap=s.blocked?1100:16000;
+      band.frequency.setValueAtTime(Math.min(cap,hz*shift),at);
+      band.frequency.exponentialRampToValueAtTime(Math.min(cap,end*shift),at+seconds);
+      env.gain.setValueAtTime(.0001,at);env.gain.exponentialRampToValueAtTime(power,at+.005);
+      env.gain.exponentialRampToValueAtTime(.0001,at+seconds);
+      src.connect(band);band.connect(env);env.connect(o);src.start(at,Math.random());src.stop(at+seconds+.01);
+    };
+    const f={dirt:900,sand:700,snow:500,metal:2400,concrete:1400,wet:1800,wood:480,mud:320,water:650}[surface]||880;
+    burst(0,f,f*.4,.105,1.25,2);
+    if(surface==='water'){
+      burst(.012,670,5600,.28,1.3);burst(.078,3250,650,.23,.78);
+      for(let i=0;i<3;i++)burst(.1+Math.random()*.11,1300+Math.random()*1900,4600,.06,.5,4);
+    }else if(surface==='mud'){
+      burst(.03,160,360,.22,1.56);burst(.116,430,1190,.14,1.21,3.3);
+    }else if(surface==='twig'){
+      burst(0,5100,2100,.039,2.35);burst(.036,2600,900,.058,1.6);
+    }else if(surface==='brush'||surface==='leaf'){
+      const brush=surface==='brush';
+      for(let i=0;i<(brush?5:3);i++)burst(i*(brush?.057:.026),1800+Math.random()*3400,brush?780:2600,brush?.22:.115,brush?.91:.61);
+    }else if(surface==='wood')burst(.016,295,151,.22,1.9,4);
   }
   reload(stage, id) {
     const bank = id && RELOAD_BANK[id];
@@ -529,10 +551,17 @@ export class Audio {
     const g = c.createGain();
     g.gain.setValueAtTime(0.0001, c.currentTime);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), c.currentTime + 0.35);
-    g.connect(this.master);
+    const pan=kind==='falls'&&c.createStereoPanner?c.createStereoPanner():null;
+    if(pan){g.connect(pan);pan.connect(this.master);}else g.connect(this.master);
     const srcs = [];
     const mk = (buf) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; return s; };
-    if (kind === 'rain') {
+    if(kind==='falls'){
+      for(const [brown,hz,power] of [[true,650,1.25],[false,2200,.115]]){
+        const src=mk(this.loopBuffer(brown)),f=c.createBiquadFilter(),amp=c.createGain();
+        f.type=brown?'lowpass':'bandpass';f.frequency.value=hz;f.Q.value=.48;amp.gain.value=power;
+        src.connect(f);f.connect(amp);amp.connect(g);src.start();srcs.push(src);
+      }
+    }else if (kind === 'rain') {
       // 雨声不能是“电视雪花”：高频连续白噪听起来就是失信号。
       // 主层用棕噪声 + 低通，做成远处雨幕的低沉沙沙声。
       const s = mk(this.loopBuffer(true));
@@ -588,7 +617,7 @@ export class Audio {
       const lg = c.createGain(); lg.gain.value = vol * (kind === 'rain' ? 0.18 : 0.35);
       lfo.connect(lg); lg.connect(g.gain); lfo.start(); srcs.push(lfo);
     }
-    this.loops[name] = { kind, g, n: srcs[0], srcs, vol };
+    this.loops[name] = { kind, g, n: srcs[0], srcs, vol, pan };
   }
   setLoopVol(name, v) {
     const l = this.loops[name]; if (!l || !l.g) return;

@@ -275,6 +275,7 @@ export const MP_MAPS = [
   { id: 'neon', name: '霓虹都市', desc: '老城巷、新幢与主城区 · 异层连廊、屋顶索网和金融广场', style: '都市 · 雨夜', grad: 'linear-gradient(135deg,#ff3fa4,#1b1f5e)' },
   { id: 'yard', name: '集装箱', desc: '推荐 4–5 人 · 交错堆场、七处穿箱通路和三座高架栈桥', style: '港口 · 黄昏', grad: 'linear-gradient(135deg,#ff9a3c,#5a2a3a)' },
   { id: 'airfield', name: '边境机场', desc: '推荐 10 人以上 · 长跑道、哨塔、贯通机库与滑索', style: '戈壁 · 黎明', grad: 'linear-gradient(135deg,#f3c58d,#4a3a32)' },
+  { id: 'midnight', name: '暗夜沼泽山庄', desc: '推荐 12 人以上 · 密林听声、六层庙堂与断崖滑翔', style: '山地 · 深夜', grad: 'linear-gradient(145deg,#345779,#081319)' },
 ];
 
 export const MP_MODES = [

@@ -1,4 +1,11 @@
-# Morden Line · Modern Frontline 2.5.1
+# Morden Line · Modern Frontline 2.6.0
+
+**2.6.0 · Midnight Swamp Manor**
+
+- Map six supports Team Deathmatch, Free-for-All and Domination. Follow the western riverbank to the gate. The six terraced courts of the Grand Temple are the only ascent to the summit road. Jump off the cliff by the waterfall and press Jump again once clear of the ground to deploy your parachute.
+- Distinguish mud, splashes, dry leaves, snapping twigs and dense brush by ear. Crouch or move slowly to reduce noise. The falls mask nearby footsteps. Climb the lookout ladders to survey forest trails.
+- Visit the west library and bedrooms, east court and bell tower, the twin galleries and the cellar under the rear hall. Capture the clearing, altar hall and fountain court in Domination.
+- All maps: green–blue–purple pulses on the minimap and **M** tactical map indicate a past sound, not a live track. Red–yellow fire takes priority. Movement never creates a combat hotspot. Update every peer together.
 
 **2.5.1 · Optics, smoke and tactical deployment**
 
@@ -92,7 +99,7 @@ The repository is named **Morden Line**; the game is titled 现代战线 (Modern
 - **Multiplayer**: Team Deathmatch, Domination and Free-for-All; player count and match duration can be set freely.
 - **Gunsmith**: 9 weapon classes, 108 weapons, 200 attachments (subject to slot and compatibility rules), 7 camos and 5 knife styles × 6 finishes, with trial fitting, weight and slot rules.
 - **Tactical systems**: helmets and body armor, 15 perks, 8 killstreaks, lethal and tactical equipment, two-layer deployment, night vision, thermal optics and custom keybinds.
-- **Maps and destruction**: five multiplayer maps — Dune Town, Frost Refinery, Neon City, Freight Yard and Border Airport; vehicles, oil drums and fuel tanks take progressive damage and chain-detonate.
+- **Maps and destruction**: six multiplayer maps — Dune Town, Frost Refinery, Neon City, Freight Yard, Border Airport and Midnight Swamp Manor; vehicles, oil drums and fuel tanks take progressive damage and chain-detonate.
 - **Multiplayer**: a zero-dependency Node.js room server for up to 16 humans, with chat, voice, invitations and version notices. Only the creator configures and starts matches.
 - **Graphics presets**: Clear (integrated GPUs, batching with real lighting, low-sample AO and contact shadows, low-res bloom, dynamic shadows and skyline), Balanced (diffuse textures, dynamic shadows and light AO), High (PBR, contact shadows and shafts), Extreme (up to 8192-wide panorama, microdetail and screen-space wet street reflections, not hardware RT). Keep render scale at 100% first. Restart for texture generation size.
 

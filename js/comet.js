@@ -87,7 +87,7 @@ export class Comet {
       g.audio.tone(118,1.85,.08+.1*power,'sine',null,.34);
     }
     this.wave=this.mesh(new THREE.RingGeometry(.925,1,96),0xffdea2,.68);
-    this.wave.rotation.x=-Math.PI/2; this.wave.position.copy(p); this.wave.position.y=.38;
+    this.wave.rotation.x=-Math.PI/2; this.wave.position.copy(p); this.wave.position.y=(g.world.land?p.y:0)+.38;
     this.shell=this.mesh(new THREE.SphereGeometry(1,48,16,0,TAU,0,Math.PI/2),0xfbc493,.23);
     this.shell.position.copy(this.wave.position);
     this.cloud=new THREE.Group(); this.cloud.position.copy(p); this.root.add(this.cloud);

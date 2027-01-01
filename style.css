@@ -475,6 +475,7 @@ html, body { position: fixed; inset: 0; }
 .tac-wrap {border:1px solid #44636b;border-radius:2px;background:#0b151cee;max-height:98vh;max-width:98vw;overflow:auto}
 .tac-loc,.tac-key {display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap;font:12px Consolas,'Microsoft YaHei',monospace;color:#a0bfca;letter-spacing:1px}
 .tac-loc {border-bottom:1px solid #36545e;padding-bottom:7px;margin-bottom:9px;color:#88dfd6}
+.tac-key .sound-key{color:#70dfdc}.tac-key .fire-key{color:#ffa368}
 .tac-key {margin-top:7px}.tac-key span:nth-child(1){color:#d4f24a}.tac-key span:nth-child(2){color:#62bdff}.tac-key span:nth-child(3){color:#ff796f}
 .tac-hdr {flex-wrap:wrap;gap:8px}.tac-hdr span {color:#d6e4ea;letter-spacing:0}.tac-foot {flex-wrap:wrap}
 #tacCanvas {width:min(82vw,calc(100vh - 205px),750px);height:auto;aspect-ratio:1;margin:auto;touch-action:none;border-color:#71929a}

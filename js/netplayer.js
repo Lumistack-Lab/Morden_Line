@@ -1,5 +1,6 @@
 import {unpackOutfit,outfitKey} from './operators.js';
 import {fitVisitor} from './visitor.js';
+import {receiveStep} from './footfall.js';
 import {releaseSuit} from './costume.js';
 import { buildBlade,finish } from './blade.js';
 // 远端玩家的本地实体：复制士兵模型 + 状态插值 + 命中上报（伤害由受害者本地结算）
@@ -55,6 +56,11 @@ export class NetPlayer {
     a.progress=Math.max(0,Math.min(1,(+d[19]||0)/100));
     a.aim=Math.max(0,Math.min(1,(+d[20]||0)/100));a.sprint=!!d[21];a.air=!!d[22];
     this.hp = d[6]; const alive = !!d[7];
+    this.strikeSync=d.length>26;
+    if(this.strikeSync){
+      if(this.hasState&&this.alive)receiveStep(this.game,this,d[26],this.tPos);
+      else this.footToken=d[26];
+    }
     if(!this.hasState||(!this.alive&&alive)){
       this.pos.copy(this.tPos);this.yaw=this.tYaw;this.pitch=this.tPitch;
       this.crouchT=a.crouch=this.tCrouch;a.prone=this.tProne;
@@ -185,7 +191,7 @@ export class NetPlayer {
       this.pitch = damp(this.pitch, this.tPitch, 12, dt);
       const spd = (A.ride==='zip'?0:Math.hypot(this.pos.x-prevX, this.pos.z-prevZ,A.ride==='ladder'?this.pos.y-prevY:0)) / Math.max(dt,0.001);
       this.vel.set(this.tPos.x - this.pos.x, 0, this.tPos.z - this.pos.z).normalize();
-      if(!A.ride&&!A.air&&A.prone<.5&&spd>.65&&spd<12){
+      if(!this.strikeSync&&!A.ride&&!A.air&&A.prone<.5&&spd>.65&&spd<12){
         this.stride=(this.stride||0)+spd*dt;
         if(this.stride>1.52){this.stride=0;this.game.audio?.step?.(this.pos,this.game.world?.def?.surface,spd>4?.16:.095);}
       }
