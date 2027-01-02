@@ -29,6 +29,18 @@ test('side shot through visible crawling boot damages legs; empty space above pr
  assert.equal(np.hitTest(o,side,10)?.part,'legs',`boot ${o.toArray()}`);
  assert.equal(np.hitTest(new V(5,1.3,0),side,10),null);
 });
+test('a thin wall between prone boots and torso blocks both posture and damage',async()=>{
+ const {World}=await import('../js/world.js'),{proneFits}=await import('../js/bodyPose.js');
+ const wall={x0:-2,x1:2,y0:0,y1:3,z0:.54,z1:.58};
+ const w=Object.assign(Object.create(World.prototype),{boxes:[wall],_gatherBoxes:()=>null,_rayCandidates:()=>null});
+ const np=target({prone:1,crouch:1}),o=from(np.model.legL.knee,-.44,-.05);
+ np.game.world=w;
+ assert.ok(o.z>wall.z1);assert.equal(proneFits(w,np.pos,0),false);
+ assert.equal(proneFits(w,np.pos,Math.PI),true);
+ assert.equal(np.hitTest(o,side,10),null);
+ wall.disabled=true;assert.equal(proneFits(w,np.pos,0),true);
+ assert.equal(np.hitTest(o,side,10)?.part,'legs');
+});
 test('sliding knee through traceBullet, wall takes priority',()=>{
  const np=target({slide:true,crouch:1}),o=from(np.model.legL.knee,-.04,0);
  const game={entities:[np],world:{raycast:()=>null,def:{size:100}},effects:{blood(){}}};

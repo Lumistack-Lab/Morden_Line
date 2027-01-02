@@ -222,6 +222,18 @@ function localPose(a){
   if(a.model?.gunRear!=null)p.gunRear=a.model.gunRear;
   moveAxes(s,v,yaw);poseBody(p,s,1);return p;
 }
+// Sweep the prone footprint from the chest to the boots. Overlapping probes
+// include the splayed feet, so a thin wall cannot sit between the joints.
+export function proneFits(world,pos,yaw){
+  if(!world?.solidAt)return true;
+  const dx=Math.sin(yaw),dz=Math.cos(yaw);
+  for(let i=1;i<=8;i++){
+    const x=pos.x+dx*i*.2,z=pos.z+dz*i*.2;
+    if(world.solidAt(x,pos.y+.21,z,i<4?.29:.39)||world.solidAt(x,pos.y+.43,z,.28))return false;
+  }
+  return true;
+}
+const core=new V(),contact=new V();
 export function hitActor(actor,o,d,maxT){
   const pos=actor.pos;
   broad.x0=pos.x-1.95;broad.x1=pos.x+1.95;broad.y0=pos.y-.65;broad.y1=pos.y+2.35;
@@ -238,7 +250,17 @@ export function hitActor(actor,o,d,maxT){
     const m=inv.elements;
     rd.set(m[0]*d.x+m[4]*d.y+m[8]*d.z,m[1]*d.x+m[5]*d.y+m[9]*d.z,m[2]*d.x+m[6]*d.y+m[10]*d.z);
     const t=rayAABB(ro.x,ro.y,ro.z,rd.x,rd.y,rd.z,box,nearest);
-    if(t>=0&&t<nearest){nearest=t;part=box.part;}
+    if(t>=0&&t<nearest){
+      // A joint outside cover is not a valid target through a wall separating
+      // it from its owner, even if the shooter sees that joint before the wall.
+      const world=actor.game?.world;
+      if(world?.lineBlocked){
+        contact.copy(o).addScaledVector(d,t);
+        core.set(pos.x,clamp(contact.y,pos.y+.18,pos.y+1.65),pos.z);
+        if(world.lineBlocked(core,contact))continue;
+      }
+      nearest=t;part=box.part;
+    }
   }
   return part?{t:nearest,part}:null;
 }

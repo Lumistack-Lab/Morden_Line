@@ -1,3 +1,4 @@
+import {proneFits} from './bodyPose.js';
 import {sightKick} from './wheel.js';
 import {footfall} from './footfall.js';
 import {releaseSuit} from './costume.js';
@@ -337,7 +338,7 @@ export class Player {
     const ws = this.ws;
     const zoom = this.thirdPerson && !this.mounted ? 1 : lerp(1, ws.zoomPower, ws.adsT);
     const sens = game.settings.sens * 0.0022 * (ws.adsT > 0.5 ? game.settings.adsSens / Math.pow(zoom, 0.85) : 1);
-    const previousYaw = this.yaw;
+    const previousYaw = this.yaw,previousX=this.pos.x,previousZ=this.pos.z;
     this.yaw -= input.mdx * sens;
     this.pitch -= input.mdy * sens * (game.settings.invertY ? -1 : 1);
     this.pitch = clamp(this.pitch, -1.5, 1.5);
@@ -404,6 +405,10 @@ export class Player {
     }
     if (!this.prone && this.proneT > 0.05 && world.ceilingHeight(this.pos.x,this.pos.z,this.pos.y,this.radius) < this.pos.y + 1.27) {
       this.prone = this.crouching = true;
+    }
+    if((this.prone||this.proneT>.05)&&!proneFits(world,this.pos,this.yaw)){
+      if(this.proneT>.05&&proneFits(world,this.pos,previousYaw))this.yaw=previousYaw;
+      else {this.prone=false;this.crouching=true;this.proneT=0;}
     }
     this.proneT = damp(this.proneT, this.prone ? 1 : 0, 12, dt);
     // 移动输入
@@ -488,7 +493,13 @@ export class Player {
     const px = this.pos.x, pz = this.pos.z;
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
     const h = lerp(1.8, 1.25, this.crouchT) - 0.6 * this.proneT;
-    world.collide(this.pos, this.vel, this.radius, h, 0.62);   // 0.62 的跨步高度：能顺楼梯上楼
+    world.collide(this.pos, this.vel, this.radius, h, 0.62);
+    if(this.proneT>.05&&!proneFits(world,this.pos,this.yaw)){
+      const z=this.pos.z;this.pos.z=previousZ;
+      if(!proneFits(world,this.pos,this.yaw)){this.pos.x=previousX;this.pos.z=z;this.vel.x=0;}
+      if(!proneFits(world,this.pos,this.yaw))this.pos.z=previousZ;
+      if(this.pos.z===previousZ)this.vel.z=0;
+    }
     this.pos.y += this.vel.y * dt;
     const g = world.groundHeight(this.pos.x, this.pos.z, this.pos.y - this.vel.y * dt, this.radius, 0.62);
     const wasGround = this.onGround;
