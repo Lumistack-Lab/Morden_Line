@@ -38,7 +38,13 @@ test('a thin wall between prone boots and torso blocks both posture and damage',
  assert.ok(o.z>wall.z1);assert.equal(proneFits(w,np.pos,0),false);
  assert.equal(proneFits(w,np.pos,Math.PI),true);
  assert.equal(np.hitTest(o,side,10),null);
+ np.anim.actor=np;animateSoldier(np.model,np.anim,.016);
+ assert.equal(np.anim.prone,1);
+ for(const leg of [np.model.legL,np.model.legR]){
+   for(const bone of [leg.leg,leg.knee,leg.foot])assert.ok(bone.getWorldPosition(new V()).z<wall.z0-.1);
+ }
  wall.disabled=true;assert.equal(proneFits(w,np.pos,0),true);
+ animateSoldier(np.model,np.anim,1);
  assert.equal(np.hitTest(o,side,10)?.part,'legs');
 });
 test('sliding knee through traceBullet, wall takes priority',()=>{

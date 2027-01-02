@@ -122,10 +122,12 @@ export class NetMatch extends MPMatch {
         game.entities = game.entities.filter(e => e !== np);
         np.dispose();
         this.players.delete(cid);
+        game.pings=game.pings.filter(p=>!p.echo||p.by!=='c'+cid);
         game.hud.popup(`${np.name} 已离开对局`, '#aaa');
       }
     }
     this._seen = new Set(m.players.map(p => p.c));
+    game.trimEchoes?.();
   }
   on_err(m) { if (this.game.hud) this.game.hud.popup('联机错误：' + m, '#f66'); }
   on_closed() { if (!this.over && this.game.hud) this.game.hud.announce('连接已断开', '检查房主的服务器是否在运行', 4); }
@@ -260,7 +262,9 @@ export class NetMatch extends MPMatch {
     const bot = m.s === this.hostCid && this.botCfg.find(b => b.c === m.botCid);
     const owner = bot || who;
     const name = m.k === 'pin' || m.k === 'team' ? owner.n : String(m.n || '').slice(0,32);
-    this.game.addPing(V3(m.p), name, owner.t, false, m.k || 'mark', 'c' + owner.c);
+    const echo=m.echo===true&&m.k==='enemy'&&!bot;
+    if(echo&&m.s===this.myCid&&!this.game.player.alive)return;
+    this.game.addPing(V3(m.p), name, owner.t, echo&&m.s===this.myCid, m.k || 'mark', 'c' + owner.c,echo);
   }
   on_drop(m) {
     if (m.s === this.myCid) return;
@@ -290,6 +294,7 @@ export class NetMatch extends MPMatch {
   on_kill(m) {
     if (this.over) return;
     const game = this.game, pl = game.player;
+    if(game.pings)game.pings=game.pings.filter(p=>!p.echo||p.by!=='c'+m.v.c);
     const vSelf = m.v.c === this.myCid;
     const self = m.k && !vSelf && m.k.c === this.myCid;
     const suicide = !m.k || m.k.c === m.v.c;
@@ -449,11 +454,11 @@ export class NetMatch extends MPMatch {
     const i = this.game.world ? this.game.world.tanks.indexOf(tk) : -1;
     this.net.bc({ e: 'tank', i, p: [rp(tk.x), Math.round(tk.h), rp(tk.z)] });
   }
-  netPing(pos, kind = 'mark', name = '') {
+  netPing(pos, kind = 'mark', name = '',echo=false) {
     if (this.over || !this.net || this.net.state !== 'on') return;
     const pl = this.game.player;
     if (kind === 'team' && (!canTeamPing(this, pl?.team) || pl.team !== this.teamOf(this.myCid))) return;
-    this.net.bc({ e: 'ping', p: [rp(pos.x), rp(pos.y), rp(pos.z)], n: name || pl?.name || '', k: kind });
+    this.net.bc({ e: 'ping', p: [rp(pos.x), rp(pos.y), rp(pos.z)], n: name || pl?.name || '', k: kind,echo });
   }
   netDrop(weaponId, att, pos, mag, reserve) {
     this.net.bc({ e: 'drop', w: weaponId, att: att || {}, p: [rp(pos.x), rp(pos.y), rp(pos.z)], mag, res: reserve });

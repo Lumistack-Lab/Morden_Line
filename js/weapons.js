@@ -440,7 +440,8 @@ export class WeaponSystem {
         const r = fireHitscan(game, pl, origin, d, st, st.name,{quickSwap:game.time-this.lastEquipAt<=1.35});
         if (st.echo && r.ent?.alive && r.ent.pos && game.time >= (this.echoAfter || 0)) {
           this.echoAfter = game.time + 4;
-          game.addPing(r.ent.pos, '回声', pl.team, true, 'enemy', game.pingOwner(), true);
+          if(game.mode?.isNet)game.mode.netPing(r.ent.pos,'enemy','回声',true);
+        else game.addPing(r.ent.pos, '回声', pl.team, true, 'enemy', game.pingOwner(), true);
         }
         if (i === 0) rHit = r;
         if (r.ent) { anyHit = true; if (r.killed) kill = true; if (r.part === 'head') head = true; }

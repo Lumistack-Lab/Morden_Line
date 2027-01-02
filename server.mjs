@@ -244,7 +244,7 @@ function onMsg(socket, text) {
       if (m.m?.e==='end' && socket!==r.owner) break;
       const out = { t: 'bc', c: x.cid, m: m.m };
       for (const s of r.ss) {
-        if (m.t === 'bc' && s === socket) continue;
+        if (m.t === 'bc' && s === socket && !(m.m?.e==='ping'&&m.m.echo===true&&m.m.k==='enemy')) continue;
         if (m.t === 'dm' && sess.get(s)?.cid !== m.cid) continue;
         if (m.m?.e === 'ping' && !allowPing(r.pingTeams, x.cid, sess.get(s)?.cid, m.m)) continue;
         send(s, out);

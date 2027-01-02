@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { createSoldierModel, animateSoldier, makeNameTag, applyFlashTex } from './soldier.js';
 import { buildGun } from './gunmodel.js';
 import { damp } from './util.js';
-import { bindArms,hitActor,moveAxes,poseHeldBlade,proneFits } from './bodyPose.js';
+import { bindArms,hitActor,moveAxes,poseHeldBlade } from './bodyPose.js';
 import { computeStats, WEAPONS } from './data.js';
 
 const _a = new THREE.Vector3();
@@ -190,7 +190,7 @@ export class NetPlayer {
       if (this.tag) this.tag.position.y = 2.15 - 1.25 * A.prone;
       // yaw 最短路径
       this.yaw = this.approachAngle(this.yaw, this.tYaw, 14, dt);
-      if(A.prone>.05&&!proneFits(this.game.world,this.pos,this.yaw)){A.prone=0;A.crouch=1;}
+      A.actor=this;
       this.pitch = damp(this.pitch, this.tPitch, 12, dt);
       const spd = (A.ride==='zip'?0:Math.hypot(this.pos.x-prevX, this.pos.z-prevZ,A.ride==='ladder'?this.pos.y-prevY:0)) / Math.max(dt,0.001);
       this.vel.set(this.tPos.x - this.pos.x, 0, this.tPos.z - this.pos.z).normalize();

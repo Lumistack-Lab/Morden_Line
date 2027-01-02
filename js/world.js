@@ -1745,7 +1745,7 @@ export class World {
       const lateral=Math.abs(dx*w.nz-dz*w.nx),half=(w.width||1.3)*.5;
       if(depth>(gliding?2.65:1.95)||depth<.025||lateral>half+(gliding?.23:.025))continue;
       // Measure approach against the wall normal, not the vector to the window centre.
-      if(-side*(fx*w.nx+fz*w.nz)<(gliding?.2:.34))continue;
+      if(-side*(fx*w.nx+fz*w.nz)<(gliding?.2:Math.cos(Math.PI/6)))continue;
       if(gliding){
         if(side<0||w.y0>pos.y+1.9||pos.y>w.y0+.86)continue;
       }else if(w.y0>pos.y+1.5||w.y0<pos.y+.2)continue;

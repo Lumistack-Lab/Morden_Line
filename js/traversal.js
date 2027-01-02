@@ -96,10 +96,10 @@ export function advanceRide(actor, dt, keys) {
   if (r.stage) {
     const {a,b}=r.link;
     if (r.stage==='climb') {
-      // 按 W 走到梯顶时，先等按键松开或切到 S，避免原路自动弹回。
-      if (r.gate && keys.fwd && !keys.back) return;
-      r.gate=false;
-      const dir=+!!keys.fwd - +!!keys.back;
+      const yaw=actor.yaw||0,c=Math.cos(yaw),s=Math.sin(yaw);
+      const f=+!!keys.fwd-+!!keys.back,x=+!!keys.right-+!!keys.left;
+      const inward=(f*s-x*c)*r.link.nx+(f*c+x*s)*r.link.nz;
+      const dir=Math.abs(inward)>.32?Math.sign(inward):0;
       if (!dir) return;
       pos.y+=dir*dt*3.8;
       if (pos.y<=a.y) { pos.copy(a); release(actor,true); }

@@ -9,7 +9,7 @@ import { resetOrders,consolePanel,fly } from './orders.js';
 import {frameInput,deploy,canNight,unrestricted,mapFrame} from './field.js';
 import { LightField } from './lightField.js';
 import { ZoneDial, drawContact } from './zoneDial.js';
-import { Wheel, pingInfo, insertPing, sightDirection, pingDuration, visiblePings } from './wheel.js';
+import { Wheel, pingInfo, insertPing, limitEchoes, sightDirection, pingDuration, visiblePings } from './wheel.js';
 import { canTeamPing } from './radarTeams.js';
 import { FireRadar, drawHotspots } from './radar.js';
 // 入口：渲染器、后处理、主循环、状态管理
@@ -947,12 +947,17 @@ class Game {
 
   // ---------- 标点（中键 / 战术地图） ----------
   pingOwner() { return this.mode?.isNet ? 'c' + this.mode.myCid : 'me'; }
+  trimEchoes(){
+    const count=this.mode?.isNet?(this.net.room?.players.length??this.mode.roster.length)+this.mode.botCfg.length:1+this.bots.length;
+    this.pings=limitEchoes(this.pings,count);
+  }
   addPing(pos, name = '', team = '', local = false, kind = 'mark', by = '', echo = false) {
     if (this.ending || (kind === 'team' && (!canTeamPing(this.mode, team) ||
         team !== this.player?.team || this.playMode === 'spectator'))) return null;
     const owner = by || (local ? this.pingOwner() : '');
     const p = {id:this.pingId++, pos:pos.clone(), name, team, kind, by:owner, echo, t:0, dur:pingDuration(kind)};
     this.pings=insertPing(this.pings,p);
+    if(echo)this.trimEchoes();
     if(['attack','guard','pin'].includes(kind))for(const b of this.bots||[]){
       if(b.difficulty>=2&&b.team===team&&b.alive&&!this.mode?.ffa){
         b.command={point:p.pos.clone(),kind,until:this.time+(kind==='guard'?20:14)};
@@ -1544,8 +1549,8 @@ class Game {
     this.updatePings(dt);
     if (this.mode)this.mode.update(dt,this.playMode==='spectator'?{mdx:0,mdy:0,streak:-1}:inp);
     if (pl?.alive && pl.travelHint) {
-      const up=this.bindLabel('fwd'),down=this.bindLabel('back');
-      const text=pl.ride?.type==='elevator' ? (pl.ride.phase==='call'?'电梯到站中':pl.ride.phase==='exit'?'电梯已到站':pl.ride.stop?'本层停靠':`电梯 · <b>${this.bindLabel('interact')}</b> 本层停靠`) : pl.ride ? (pl.ride.type==='ladder'?`<b>${up} / ${down}</b>上下 · `:'滑行中 · ')+`<b>${this.bindLabel('jump')}</b>跳离` : `<b>${this.bindLabel('interact')}</b>${pl.travelHint}`;
+      const up='向梯子移动上攀',down='反向下爬';
+      const text=pl.ride?.type==='elevator' ? (pl.ride.phase==='call'?'电梯到站中':pl.ride.phase==='exit'?'电梯已到站':pl.ride.stop?'本层停靠':`电梯 · <b>${this.bindLabel('interact')}</b> 本层停靠`) : pl.ride ? (pl.ride.type==='ladder'?`<b>${up} / ${down}</b> · `:'滑行中 · ')+`<b>${this.bindLabel('jump')}</b>跳离` : `<b>${this.bindLabel('interact')}</b>${pl.travelHint}`;
       const r=pl.ride;
       this.hud.prompt(r?.type==='elevator'?`<b>${r.floor===r.link.lift.stops.length-1?'RF':(r.floor+1)+'F'}</b> ${r.delta<0?'↓':'↑'} · ${text}`:text);
     }

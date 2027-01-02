@@ -78,6 +78,8 @@ let browser,relay;try {
  await host.waitForFunction(()=>game.state==='play');
  await guest.waitForFunction(()=>game.state==='play'&&game.mode?.isNet);
  const duo=[host,guest];
+ await host.evaluate(()=>{for(const x of [3,7])game.mode.netPing(game.player.pos.clone().setX(x),'enemy','回声',true);});
+ for(const peer of duo)await peer.waitForFunction(()=>{const echoes=game.pings.filter(p=>p.echo);return echoes.length===1&&echoes[0].pos.x===7;},null,{timeout:8000});
  if(process.env.MF_ROOM_MAP==='neon')for(const peer of duo){
    const state=await peer.evaluate(()=>[game.world.def.id,game.world.towers.length,game.mode.stations.items.length]);
    assert.deepEqual(state,['neon',103,0]);console.log('room layout',state);

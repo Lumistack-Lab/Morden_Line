@@ -115,9 +115,16 @@ export function poseBody(p,s,dt){
   const breath=Math.sin(t*1.72)*(1-stride)*.006,lean=side*stride;
   p.root.rotation.x=p.root.rotation.z=0;
   p.hips.position.set(.03*sw*stride,.95-.55*c-.705*prone-.687*slide+breath-stride*(.063-.027*Math.cos(2*phase))-meleeDip,.62*prone+.1*slide+.058*c-meleeLunge);
+  const actor=s.actor;
+  const tight=prone>.05&&actor&&!proneFits(actor.game?.world,actor.pos,actor.yaw||0);
+  // Fold immediately on contact; ease back to the crawl only after clearance.
+  const tuck=p._tuck=tight?1:(p._tuck||0)*Math.exp(-dt*12);
+  const fold=tuck*soften(.05,.35,prone);
+  const drawIn=.54*tuck*prone;
+  p.hips.position.z-=drawIn;
   p.hips.rotation.set(-1.41*prone+.16*slide,-sw*.13*stride-.29*lean+meleeTwist*.24,.024*sw*stride-.07*lean+meleeTwist*.06);
   // 上身前压/侧移完成发力，骨盆前冲由双腿支撑，脚底保持落点而不滑步。
-  p.torso.position.set(-meleeTwist*.07,0,-meleeLunge*.12);
+  p.torso.position.set(-meleeTwist*.07,-drawIn*Math.sin(1.41*prone),drawIn*Math.cos(1.41*prone)-meleeLunge*.12);
   for(const leg of [p.legL,p.legR]){
     const sign=leg===p.legL?1:-1,w=sign*sw,swing=Math.max(0,sign*beat);
     const lift=swing*stride,step=w*stride*(1-.5*c);
@@ -140,6 +147,13 @@ export function poseBody(p,s,dt){
       const angle=Math.atan2(z,h),fold=Math.acos(Math.min(1,Math.hypot(z,h)/(2*length)));
       thigh=angle+fold;knee=-2*fold;
     }
+    // Draw knees under the chest and fold the shins back, keeping both boots
+    // within the standing footprint. Compensate for the parent's prone tilt.
+    if(fold>0){
+      thigh=mix(thigh,1.41*prone+1.28,fold);
+      knee=mix(knee,-2.87,fold);spread=mix(spread,0,fold);
+    }
+    leg.leg.scale.y=1-.21*fold;
     leg.leg.rotation.set(thigh,0,spread,'ZXY');leg.knee.rotation.x=knee;
     if(leg.foot)leg.foot.rotation.x=-(thigh+knee)*(1-prone)*(1-slide)*(1-air)*(ladder||zip||vault?0:1);
   }
@@ -213,7 +227,7 @@ function volumes(p){
 function localPose(a){
   const p=a._hitRig??=proxy(),ws=a.ws;
   const v=a.vel||dir.set(0,0,0),yaw=a.yaw||0;
-  const s={speed:Math.hypot(v.x,v.z),phase:ws?.bobPhase||0,crouch:a.crouchT||0,prone:a.proneT||0,
+  const s={actor:a,speed:Math.hypot(v.x,v.z),phase:ws?.bobPhase||0,crouch:a.crouchT||0,prone:a.proneT||0,
     peek:a.lean||0,slide:a.sliding,ride:a.ride?.type||(a.vault?'vault':''),sprint:a.sprinting,air:a.onGround===false,
     pitch:a.pitch,aim:ws?.adsT,action:ws?.state,progress:ws?.stateDur?ws.stateT/ws.stateDur:0,blade:ws?.bladeEquipped,
     backhand:!!ws?.backhand,heavy:!!ws?.heavyMelee};

@@ -68,10 +68,15 @@ export class Wheel {
   }
 }
 // Permanent markers are keyed independently of transient caps.
+export function limitEchoes(list,count){
+  let excess=list.reduce((n,p)=>n+Number(!!p.echo),0)-Math.max(1,Math.floor(count*.3));
+  return excess>0?list.filter(p=>!p.echo||excess--<=0):list;
+}
 export function insertPing(list,p){
+  if(p.echo)return [...list,p];
   if(p.kind==='pin')return [...list.filter(a=>a.kind!=='pin'||a.by!==p.by),p];
   // A private ping must not displace a public one only on allied clients.
-  const timed=list.filter(a=>a.kind!=='pin' && (a.kind==='team')===(p.kind==='team'));
+  const timed=list.filter(a=>!a.echo&&a.kind!=='pin' && (a.kind==='team')===(p.kind==='team'));
   const mine=timed.filter(a=>a.by===p.by);
   if(p.by&&mine.length>=3)list=list.filter(a=>a!==mine[0]);
   else if(timed.length>=8)list=list.filter(a=>a!==timed[0]);

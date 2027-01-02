@@ -1,6 +1,6 @@
 import {seekFloorExit} from './botExit.js';
 import {hearing,footfall} from './footfall.js';
-import {moveAxes,fallPacket,proneFits} from './bodyPose.js';
+import {moveAxes,fallPacket} from './bodyPose.js';
 import {hitActor,turnSlide} from './actorMotion.js';
 // AI 士兵
 import * as THREE from 'three';
@@ -415,7 +415,7 @@ export class Bot {
       }
     }
     const low=this.post&&now>=this.peekUntil;
-    this.proneT=this.anim.prone=(low||this.proneT>.05)&&!proneFits(this.game.world,this.pos,this.yaw)?0:damp(this.proneT||0,low?1:0,10,dt);
+    this.proneT=this.anim.prone=damp(this.proneT||0,low?1:0,10,dt);
     if(this.post)this.crouchT=this.anim.crouch=this.proneT;
     if(this.tag)this.tag.position.y=2.15-1.25*this.proneT;
     return !!this.post;
@@ -424,6 +424,7 @@ export class Bot {
   update(dt) {
     const game = this.game;
     const A = this.anim;
+    A.actor=this;
     // 近景才显示精致装饰（口袋、NVG 支架、天线等），远处用合并后的低细节
     const nearDetail = this._nearDetail(game);
     if (this._detailOn !== nearDetail) { this._detailOn = nearDetail; this.model.setDetail?.(nearDetail); }
