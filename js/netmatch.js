@@ -6,7 +6,6 @@ import {visitorSurface} from './visitor.js';
 import {cabinState,observeCabin} from './skyLift.js';
 import {stationRange} from './stations.js';
 import {acoustics} from './devices.js';
-import { Comms } from './comms.js';
 // 局域网联机对局：继承 MPMatch，真人玩家互射
 // 权威模型：每个客户端对自己玩家的位置/血量权威；伤害按「击中者上报 → 受害者本地结算」路由；
 // 爆炸/投掷物只在发起端结算伤害，其余端只做表现。比分/计时/据点由本地事件流推导，双方一致。
@@ -72,7 +71,8 @@ export class NetMatch extends MPMatch {
     // 向别人通报自己的出生点，远端立即渲染
     this.net.bc({ e: 'spawn', p: [+sp.pos.x.toFixed(2), +sp.pos.y.toFixed(2), +sp.pos.z.toFixed(2)], y: +sp.yaw.toFixed(3) });
     // 绑定消息
-    this.comms = new Comms(this);
+    this.comms=this.net.comms;
+    this.comms?.bindMatch(this);
     this.unsub = [];
     for (const k of ['p','lookAsk','look', 'supportAsk', 'supportReply', 'stationShot', 'notice', 'area', 'shot', 'nade', 'hit', 'kill', 'drop', 'spawn', 'uav', 'cluster', 'heli', 'helidown', 'sentry', 'tank','panel','repair', 'ping', 'end', 'err', 'lobby', 'closed'])
       this.unsub.push(this.net.on(k, m => this.handle(k, m)));
@@ -95,7 +95,7 @@ export class NetMatch extends MPMatch {
   }
 
   dispose() {
-    this.comms?.dispose();
+    this.comms?.detach(this);
     if (this.unsub) for (const u of this.unsub) u();
     this.unsub = null;
     // 这里不再下发 playing=false：重启对局时 dispose 紧跟在 start 之后，
@@ -117,7 +117,7 @@ export class NetMatch extends MPMatch {
     }
     // 移除已经离开房间的远端玩家
     for (const [cid, np] of this.players) {
-      if (!this.botCfg.some(b=>b.c===cid) && !m.players.find(p => p.c === cid)) {
+      if (!this.botCfg.some(b=>b.c===cid) && !m.players.find(p => p.c === cid&&!p.waiting)) {
         game.bots = game.bots.filter(b => b !== np);
         game.entities = game.entities.filter(e => e !== np);
         np.dispose();
@@ -144,6 +144,7 @@ export class NetMatch extends MPMatch {
     np.model.root.position.copy(np.pos);
   }
   ensureNP(cid) {
+    if(this.net?.room?.players.some(p=>p.c===cid&&p.waiting))return null;
     const game = this.game;
     const roster = this.roster.find(r => r.c === cid);
     const bi = this.botCfg.findIndex(b => b.c === cid);
@@ -393,7 +394,7 @@ export class NetMatch extends MPMatch {
     else if (m.w && m.w.k !== undefined) winner = this.who({ c: m.w.k });
     else return;
     this.setupRestart();
-    this.comms?.dispose();
+    this.comms?.close(false);
     super.end(winner);
   }
 
@@ -684,7 +685,7 @@ export class NetMatch extends MPMatch {
     // Only the owner's clock / score closes the round. A guest's locally predicted
     // end must not leave everyone looking at results while the room is still busy.
     if (!this.isHost || this.over) return;
-    this.comms?.dispose();
+    this.comms?.close(false);
     // A/B 都是「相对本机」的记分键，转成绝对战队字母后再广播，避免各端胜负解读相反
     let bw;
     if (winner === 'draw') bw = 'draw';

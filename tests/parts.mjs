@@ -307,6 +307,23 @@ test('X1 II: distinct fore-end contours, no open seam at receiver in either LOD'
 });
 
 import {rigGun,reloadSpec,reloadPose,resetRig} from '../js/motion.js';
+test('AWP reload: elbows stay behind wrists, right hand cycles bolt and both hands reset',()=>{
+ const info=buildGun('awp'),arms=buildArms(info,new THREE.MeshStandardMaterial());
+ const w=rigGun({id:'awp',info,group:new THREE.Group(),stats:computeStats('awp')},arms),r=w.rig;
+ assert.equal(reloadSpec(w).kind,'bolt');
+ for(let i=0;i<=100;i++){
+   reloadPose({w,dry:true},i/100,new THREE.Vector3());
+   for(const arm of [r,r.right]){
+     const palm=arm.parts[4].position;
+     assert.ok(arm.elbow.z-palm.z>.115,`forearm reversed at ${i}`);
+     assert.ok(arm.elbow.distanceTo(palm)>.18);
+   }
+   if(i===84){assert.ok(r.parts[4].position.distanceTo(r.grip)<.001);assert.ok(r.right.parts[4].position.x>.06);assert.ok(r.charging.rotation.z>.7);}
+ }
+ reloadPose({w,dry:true},.84,new THREE.Vector3());resetRig(w);
+ assert.equal(r.charging.rotation.z,0);
+ for(const arm of [r,r.right])for(let i=4;i<arm.parts.length;i++)assert.ok(arm.parts[i].position.distanceTo(arm.rest[i])<1e-6);
+});
 test('X1 III: feeds clear the well before swinging, hand returns, shell seats centrally',()=>{
  for(const id of ['g17','m1911','m9','eagle','m870','benelli','m249','pkm']){
   const info=buildGun(id),arms=buildArms(info,new THREE.MeshStandardMaterial());

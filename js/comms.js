@@ -1,3 +1,4 @@
+import {chosen,teamKey} from './squads.js';
 import {order} from './orders.js';
 // 房间文字与语音走同一个连接，队内使用逐个定向消息。默认不申请音频权限。
 // 10 ms RMS windows at 16 kHz. Soft expansion, fast attack and a short
@@ -24,9 +25,9 @@ export function cleanVoice(samples,state){
   return samples;
 }
 export class Comms {
-  constructor(mode) {
-    this.mode = mode; this.g = mode.game; this.net = mode.net;
-    this.team = !mode.ffa; this.epoch = 0; this.next = new Map(); this.rates = new Map();
+  constructor(game) {
+    this.g=game;this.net=game.net;
+    this.team=this.net.room.cfg?.mode!=='ffa'; this.epoch = 0; this.next = new Map(); this.rates = new Map();
     const root = this.root = document.createElement('section');
     root.id = 'comms';
     root.innerHTML = `<div class="chatLog" aria-live="polite"></div><div class="chatState"></div>
@@ -34,13 +35,38 @@ export class Comms {
     document.body.append(root);
     this.log = root.children[0]; this.status = root.children[1]; this.box = root.children[2];
     [this.channel, this.field, this.mic] = this.box.children;
-    this.channel.disabled = mode.ffa;
+    this.status.onclick=()=>this.open();
     this.channel.onclick = () => { this.team = !this.team; this.refresh(); this.field.focus(); };
     this.mic.onclick = () => { if (this.stream || this.waiting) this.stop(); else this.enable(); this.field.focus(); };
     this.key = e => this.onKey(e);
     window.addEventListener('keydown',this.key,true);
     this.unsub = [this.net.on('chat',m => this.receive(m,false)),this.net.on('voice',m => this.receive(m,true)),this.net.on('closed',()=>this.dispose())];
-    this.refresh();
+    this.updateRoom();
+  }
+  bindMatch(mode){
+    this.close(false);this.active=mode;
+    this.session={ffa:mode.ffa,roster:mode.roster};this.updateRoom();
+  }
+  detach(mode){
+    if(this.done||this.active!==mode)return;
+    this.close(false);this.active=null;this.updateRoom();
+  }
+  updateRoom(){
+    const room=this.net.room;if(!room)return;
+    const cfg=room.cfg||{};
+    if(!room.playing)this.session=null;
+    this.mode=this.session||{ffa:cfg.mode==='ffa',roster:room.players.map((p,i)=>({...p,t:teamKey(chosen(cfg.picks,p.c,cfg.squads?.length||2,i))}))};
+    this.channel.disabled=!!this.mode.ffa;
+    if(this.team&&this.mode.ffa){this.stop();this.team=false;this.line('已切换为全局频道，麦克风已关闭。');}
+    this.side=this.mode.roster.find(p=>p.c===this.net.cid)?.t;
+    this.root.classList.toggle('room-chat',!this.active);this.refresh();
+  }
+  open(){
+    const g=this.g;if(!this.box.hidden||this.done)return;
+    this.playInput=g.state==='play'&&!g.paused&&!g.ending&&!g.menu.overlayOpen;
+    if(this.playInput){this.resetInput();g.menu.overlayOpen=true;if(document.pointerLockElement)document.exitPointerLock();}
+    this.box.hidden=false;this.field.focus();
+    this.audio().resume().catch(()=>{});
   }
   refresh() {
     const name = this.team ? '队内' : '全局';
@@ -60,11 +86,9 @@ export class Comms {
   onKey(e) {
     const g = this.g;
     if (this.box.hidden) {
-      if (e.key !== 'Enter' || e.repeat || g.state !== 'play' || g.paused || g.menu.overlayOpen || g.ending || g.tacOpen) return;
-      e.preventDefault(); e.stopImmediatePropagation(); this.resetInput();
-      this.box.hidden = false; g.menu.overlayOpen = true;
-      if (document.pointerLockElement) document.exitPointerLock();
-      this.field.focus(); return;
+      if(e.key!=='Enter'||e.repeat||e.target?.closest?.('input,textarea,select,button,[contenteditable=true]'))return;
+      if(!['netRoom','results'].includes(g.menu.screen)&&(g.state!=='play'||g.paused||g.menu.overlayOpen||g.ending||g.tacOpen))return;
+      e.preventDefault();e.stopImmediatePropagation();this.open();return;
     }
     e.stopImmediatePropagation();
     if (e.isComposing || e.keyCode === 229) return;
@@ -72,23 +96,25 @@ export class Comms {
     if (e.key !== 'Escape' && e.key !== 'Enter') return;
     e.preventDefault();
     const text = this.field.value.trim();
-    if(e.key==='Enter'&&!e.repeat&&/^\/(kill|redeploy)$/i.test(text))this.line(order(this.g,text).message);
+    if(this.active&&this.playInput&&e.key==='Enter'&&!e.repeat&&/^\/(kill|redeploy)$/i.test(text))this.line(order(this.g,text).message);
     else if (e.key === 'Enter' && text && !e.repeat) { this.send({e:'chat',text}); this.line(`[${this.team?'队内':'全局'}] 我：${text}`); }
     this.close(true);
   }
   close(lock) {
     if (this.box.hidden) return;
-    this.field.value = ''; this.field.blur(); this.box.hidden = true; this.g.menu.overlayOpen = false; this.resetInput();
+    this.field.value = ''; this.field.blur(); this.box.hidden = true;
+    if(!this.playInput)return;
+    this.playInput=false;this.g.menu.overlayOpen=false;this.resetInput();
     if (lock && !this.g.paused && !this.g.ending && this.g.player?.alive) this.g.lock();
   }
   send(packet) {
     packet.team = this.team;
     if (!this.team) return this.net.bc(packet);
-    for (const r of this.mode.roster) if (r.c !== this.mode.myCid && r.t === this.g.player.team) this.net.dm(r.c,packet);
+    for (const r of this.mode.roster) if (r.c !== this.net.cid && r.t === this.side) this.net.dm(r.c,packet);
   }
   receive(m,voice) {
     const r = this.mode.roster.find(p => p.c === m.s);
-    if (!r || this.done || (m.team && (this.mode.ffa || r.t !== this.g.player?.team))) return;
+    if (!r || this.done || (m.team && (this.mode.ffa || r.t !== this.side))) return;
     const k = m.s + ':' + voice, now = performance.now();
     if (now < (this.rates.get(k)||0)) return;
     this.rates.set(k,now+(voice?30:250));

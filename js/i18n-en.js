@@ -61,7 +61,7 @@ export const EN = {
  "敌方 AI 降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI two tiers down · Enemy explosions halved · Flash brief flash",
  "frp-rib.com:25822（留空使用当前网页服务器）": "frp-rib.com:25822 (leave blank to use current web server)",
  "按强度命名 AI": "Rank AI names by difficulty",
- "现代战线 · MODERN FRONTLINE 3.0.6": "Modern Frontline 3.0.6",
+ "现代战线 · MODERN FRONTLINE 3.0.7": "Modern Frontline 3.0.7",
  "输入邀请或游戏地址 · TCP 用 域名:端口，加密入口用 wss://": "Invitation or game address · host:port for TCP, wss:// for TLS",
  "连接 / 加入": "Connect / Join",
  "返回本机": "Local server",
@@ -76,7 +76,9 @@ export const EN = {
  "已满": "Full",
  "房主已离开，房间已解散": "The host left. The room has closed.",
  "房主已断线，房间已解散": "The host disconnected. The room has closed.",
- "退出并解散房间": "Leave and close room",
+ "结束本局并全员返回房间": "End match and return everyone to room",
+    "退出本局并返回房间": "Leave match and return to room",
+    "已切换为全局频道，麦克风已关闭。": "Switched to global chat. Microphone turned off.",
  "解散房间": "Close room",
  "返回房间": "Return to room",
  "邀请好友 · 当前服务": "Invite friends · Server",
@@ -239,7 +241,7 @@ export const EN = {
  "带夜视仪支架、配重包与通讯天线": "With night vision mount, weight package, and comms antenna",
  "只保护躯干要害，没有背包与护肩": "Only protects torso vital areas; no backpack or shoulder armor",
  "左键点击地图：放置全局可见标记": "Left-click map: place globally visible marker",
- "现代战线 v3.0.6 ·": "Modern Frontline v3.0.6 ·",
+ "现代战线 v3.0.7 ·": "Modern Frontline v3.0.7 ·",
   "切换投掷物": "Cycle throwables",
   "左侧头": "Lean left",
   "右侧头": "Lean right",
@@ -2279,10 +2281,10 @@ export const EN_PATTERNS = [
  },
  {
   "parts": [
-   "现代战线 v3.0.6 · ",
+   "现代战线 v3.0.7 · ",
    " 单机指令"
   ],
-  "en": "Modern Frontline v3.0.6 · {0} Sandbox Commands"
+  "en": "Modern Frontline v3.0.7 · {0} Sandbox Commands"
  },
  {
   "parts": [

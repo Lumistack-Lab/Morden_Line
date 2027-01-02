@@ -445,6 +445,12 @@ html, body { position: fixed; inset: 0; }
 #comms input,#comms button {background:#273441;color:#fff;border:1px solid #537083;padding:8px;font:inherit;cursor:pointer}
 #comms input {width:min(300px,42vw);cursor:text;user-select:text}
 #comms button:hover {color:var(--acc)}
+#comms.room-chat{bottom:12px;left:12px;z-index:105;max-width:94vw}
+#comms .chatState{pointer-events:auto;cursor:pointer}
+#comms .chatLog>div,#comms .chatState,#comms .chatBox:not([hidden]){background:#0a0a0af2;border-color:var(--acc)}
+#comms :is(button,input){background:var(--ui-field);border-color:var(--ui-line)}
+#comms.room-chat:not(:has(.chatBox:not([hidden]))) .chatLog{max-height:9vh;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+#comms .chatBox input{min-width:0}
 
 #radial {position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);z-index:62;width:min(540px,72vh,72vw);aspect-ratio:1;pointer-events:none;border-radius:50%;background:radial-gradient(#101825e6 23%,#10182585 50%,#101825c9 69%,transparent 70%);text-align:center}
 #radial strong,#radial .radial-option {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:pre-line;font-size:clamp(11px,1.7vh,16px);font-weight:700;line-height:1.6}

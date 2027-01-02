@@ -20,7 +20,7 @@ let browser,relay;try {
  const [port,local]=await Promise.all([launch('host'),launch('guest')]);
  relay=createServer(client=>{const peer=createConnection(port,'127.0.0.1');peer.on('error',()=>client.destroy());client.on('error',()=>peer.destroy());client.pipe(peer).pipe(client);});
  relay.listen(0,'127.0.0.1');await once(relay,'listening');const endpoint='127.0.0.1:'+relay.address().port;
- browser=await chromium.launch({headless:true,...process.platform==='win32'?{channel:'msedge'}:{},args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+ browser=await chromium.launch({headless:true,...process.platform==='win32'?{channel:'msedge'}:{},args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
  const errors=[];
  async function make(name){
   const page=await browser.newPage({viewport:{width:640,height:440}});
@@ -178,11 +178,23 @@ let browser,relay;try {
    assert.deepEqual(await wallet(),after,'rejected support was charged');
    console.log(kind,'shared cap',limit,'wallets',after);
  }
+ await guest.evaluate(async()=>{const c=game.net.comms;await c.enable();window.testMic=c.stream.getAudioTracks()[0];game.net.send({t:'returnRoom'});});
+ await guest.waitForFunction(()=>game.state==='menu'&&game.menu.screen==='netRoom');
+ await host.waitForFunction(()=>game.mode?.players.size===0&&game.net.room.players.some(p=>p.waiting));
+ await guest.keyboard.press('Enter');await guest.fill('#comms input','round exit');await guest.keyboard.press('Enter');
+ await host.waitForFunction(()=>game.net.comms.log.textContent.includes('round exit'));
+ await host.evaluate(()=>game.net.send({t:'returnRoom'}));
+ for(const p of duo)await p.waitForFunction(()=>game.state==='menu'&&!game.net.room.playing);
+ assert.ok(await guest.evaluate(()=>testMic.readyState==='live'&&game.net.comms.stream.getAudioTracks()[0]===testMic));
+ await host.evaluate(async()=>{const {buildNetCfg}=await import('./js/netmatch.js');game.net.start(buildNetCfg(game.net.room,game.net.room.cfg));});
+ for(const p of duo)await p.waitForFunction(()=>game.state==='play'&&document.querySelectorAll('#comms').length===1);
+ console.log('Room chat and microphone survived return and restart');
  // Closing the host browser during a round must not promote the surviving mirror.
  await guest.waitForFunction(()=>game.mode.players.has(game.mode.botCfg[0].c));
  await host.close();
  await guest.waitForFunction(()=>game.state==='menu'&&game.menu.screen==='netLobby'&&!game.net.room);
  assert.deepEqual(await guest.evaluate(()=>[game.net.isHost,game.mode,game.bots.length,game.net.state]),[false,null,0,'on']);
+ assert.ok(await guest.evaluate(()=>testMic.readyState==='ended'&&!document.querySelector('#comms')));
  console.log('Host left: lobby and live match dissolved');
  assert.deepEqual(errors,[]);
 } finally {await browser?.close();relay?.close();for(const s of children)s.kill();rmSync(tmp,{recursive:true,force:true,maxRetries:3});}

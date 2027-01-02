@@ -42,22 +42,49 @@ function place(limb,a,b){
   limb.position.lerpVectors(a,b,.5);limb.scale.y=len/Math.max(.001,limb.geometry.parameters.height);
   limb.quaternion.setFromUnitVectors(axis,v.normalize());
 }
+const fore=new THREE.Vector3(),normal=new THREE.Vector3(),turn=new THREE.Quaternion(),rightTarget=new THREE.Vector3();
+function armRig(parts,grip,elbow,shoulder,side){
+  const upper=parts[2];
+  if(upper&&!upper.userData.joint){
+    const joint=new THREE.Mesh(new THREE.SphereGeometry(.051,16,10),upper.material);
+    joint.position.y=-upper.geometry.parameters.height/2;
+    upper.add(joint);upper.userData.joint=joint;
+  }
+  return {parts,grip,elbow,shoulder,side,home:elbow.clone(),rest:parts.map(p=>p.position.clone()),angles:parts.map(p=>p.quaternion.clone()),wrist:new THREE.Vector3(),cuff:new THREE.Vector3()};
+}
 function poseArm(rig,to){
-  const {parts,grip,elbow,shoulder,wrist,cuff}=rig;
+  const {parts,grip,elbow,shoulder,wrist,cuff,home,side}=rig;
+  // The elbow tracks the hand out and down, always behind the wrist.
+  // Keep a minimum forearm projection even with a long fore-end and short mag well.
+  const travel=to.distanceTo(grip),blend=THREE.MathUtils.smoothstep(travel,0,.105);
+  elbow.copy(home);
+  if(blend){
+    normal.set(side*.125,-.115,.205).add(to);
+    normal.x=side*Math.max(.145,Math.abs(normal.x));
+    elbow.lerp(normal,blend);
+    elbow.z=Math.max(elbow.z,to.z+.13);
+  }
   place(parts[0],to,elbow);place(parts[1],wrist.lerpVectors(elbow,to,.3),elbow);
   place(parts[2],elbow,shoulder);place(parts[3],wrist.lerpVectors(to,elbow,.08),cuff.lerpVectors(to,elbow,.24));
-  for(let i=4;i<parts.length;i++)parts[i].position.copy(rig.rest[i]).sub(grip).add(to);
+  if(parts[2])parts[2].userData.joint.scale.y=1/Math.max(.01,parts[2].scale.y);
+  normal.subVectors(grip,home).normalize();fore.subVectors(to,elbow).normalize();
+  turn.setFromUnitVectors(normal,fore);
+  for(let i=4;i<parts.length;i++){
+    parts[i].position.copy(rig.rest[i]).sub(grip).applyQuaternion(turn).add(to);
+    parts[i].quaternion.copy(turn).multiply(rig.angles[i]);
+  }
 }
 export function rigGun(w,arms){
   const parts=arms.userData.leftParts||arms.children.slice(10);
   const grip=w.info.leftHand.clone().add(new THREE.Vector3(-.012,-.015,0));
   const mag=w.info.mag;
-  w.rig={parts,grip,elbow:new THREE.Vector3(-.14,-.14,grip.z+.2),shoulder:new THREE.Vector3(-.22,-.3,grip.z+.55),
-    wrist:new THREE.Vector3(),cuff:new THREE.Vector3(),rest:parts.map(p=>p.position.clone()),mag,
+  const V=THREE.Vector3;
+  w.rig={...armRig(parts,grip,new V(-.14,-.14,grip.z+.2),new V(-.22,-.3,grip.z+.55),-1),mag,
+    right:armRig(arms.children.slice(0,10),new V(0,-.035,.05),new V(.1,-.16,.22),new V(.16,-.3,.5),1),
     magHome:mag?.position.clone(),magAngle:mag?.rotation.clone(),
     charging:w.info.charging||null,chargingHome:w.info.charging?.position.z||0,chargingTravel:w.info.chargingTravel||0,chargingX:w.info.chargingX||0,active:false};
   const rig=w.rig,kind=reloadSpec(w).kind;
-  rig.guided=!!w.info.caseGrip||['g17','m1911','m9','eagle','p90','mp7','vector'].includes(w.id);
+  rig.guided=kind==='bolt'||!!w.info.caseGrip||['g17','m1911','m9','eagle','p90','mp7','vector'].includes(w.id);
   // Loose round, belt cover, exposed bolt handle and cylinder: separate moving components, not painted frames.
   const prop=(geometry,color,name,parent=w.info.group)=>{
     const m=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color,metalness:.58,roughness:.33}));m.name=name;parent.add(m);return m;
@@ -86,8 +113,8 @@ export function resetRig(w){
   if(r.mag){r.mag.position.copy(r.magHome);r.mag.rotation.copy(r.magAngle);r.mag.visible=true;}
   if(r.round)r.round.visible=false;if(r.cover)r.cover.rotation.x=0;if(r.drum)r.drum.position.x=0;
   if(r.lever)r.lever.position.z=-.048;
-  if(r.charging)r.charging.position.z=r.chargingHome;
-  poseArm(r,r.grip);r.active=false;
+  if(r.charging){r.charging.position.z=r.chargingHome;if(w.id==='awp')r.charging.rotation.z=0;}
+  poseArm(r.right,r.right.grip);poseArm(r,r.grip);r.active=false;
 }
 const ease=(x,a,b)=>THREE.MathUtils.smoothstep(x,a,b);
 export function reloadPose(ws,t,pos){
@@ -96,10 +123,13 @@ export function reloadPose(ws,t,pos){
   const reach=ease(t,0,out),finish=1-ease(t,.84,1),lift=reach*finish;
   const pull=ease(t,out,.41)*(1-ease(t,.48,insert));
   const snap=ease(t,insert-.05,insert)*(1-ease(t,insert,insert+.065));
-  const cycle=ease(t,.72,.84)*(1-ease(t,.85,.94));
+  const bolt=kind==='bolt';
+  const cycle=ease(t,bolt?.795:.72,.84)*(1-ease(t,.85,bolt?.905:.94));
   // Present the magazine well above the lower edge, then seat and rack.
   pos.x-=lift*.065;pos.y+=lift*(kind==='top'?-.017:.074)+snap*.016;
   pos.z-=lift*.055+cycle*.019;
+  const present=bolt?lift*(1-ease(t,.665,.79)):0;
+  pos.z-=present*.095;pos.y+=present*.046;pos.x+=present*.027;
   if(r.mag && !round){
     r.mag.position.copy(r.magHome).addScaledVector(scratch.set(q.x,q.y,q.z),pull);
     r.mag.rotation.copy(r.magAngle);r.mag.rotation.x+=pull*q.tilt;r.mag.rotation.z-=pull*.11;
@@ -110,7 +140,11 @@ export function reloadPose(ws,t,pos){
       r.mag.position.copy(r.magHome).add(scratch.set(q.x*swing,-drop*pull,-lean*pull+q.z*swing));
       r.mag.rotation.copy(r.magAngle);r.mag.rotation.x+=swing*q.tilt;r.mag.rotation.z-=swing*.11;
     }
-    r.mag.visible=t<.395 || t>.486;
+    if(bolt){
+      const stow=ease(t,.34,.415)*(1-ease(t,.47,.555));
+      r.mag.position.y-=.19*stow;r.mag.position.z+=.042*stow;
+    }
+    r.mag.visible=bolt?t<.414||t>.471:t<.395||t>.486;
   }
   const hand=handScratch.set(-.047,-.105,kind==='bull' ? .113:kind==='shell'?-.139:-.045);
   if(kind==='top')hand.set(-.052,.075,-.124);
@@ -127,6 +161,7 @@ export function reloadPose(ws,t,pos){
   } else hand.addScaledVector(scratch.set(q.x,q.y,q.z),pull);
   if(r.guided&&!round){
     if(w.info.caseGrip)hand.copy(w.info.caseGrip);
+    else if(bolt)hand.set(-.036,-.058,.003);
     else if(w.id==='p90')hand.set(-.031,.003,.074);
     else if(w.id==='mp7'||w.id==='vector')hand.set(-.024,-.135,0);
     else hand.set(-.028,-.055,0);
@@ -137,12 +172,24 @@ export function reloadPose(ws,t,pos){
   const rack=ws.dry||kind==='bolt';
   if(r.lever)r.lever.position.z=-.048+cycle*(rack ? .081:0);
   if(r.charging)r.charging.position.z=r.chargingHome+cycle*(rack ? r.chargingTravel:0);
-  if(!round && (rack||kind==='belt')){
+  if(bolt&&r.charging){
+    // Left hand seats the magazine and reacquires the fore-end. The bolt
+    // handle is on the right: never send the support hand through the scope.
+    const seated=ease(t,insert+.012,.775),hold=ease(t,.68,.76)*(1-ease(t,.932,1));
+    const arc=Math.sin(Math.PI*seated)+Math.sin(Math.PI*reach);
+    hand.lerp(r.grip,seated);hand.x-=.048*arc;hand.y-=.064*arc;
+    const up=ease(t,.758,.797)*(1-ease(t,.905,.94));
+    if(w.id==='awp')r.charging.rotation.z=.79*up;
+    rightTarget.set(.068,-.03,-.027-r.chargingHome).applyQuaternion(r.charging.quaternion).add(r.charging.position).multiply(w.info.group.scale);
+    rightTarget.x+=.018;rightTarget.lerp(r.right.grip,1-hold);
+    rightTarget.x+=.048*Math.sin(hold*Math.PI);
+    poseArm(r.right,rightTarget);
+  }else if(!round && (rack||kind==='belt')){
     if(r.charging)hand.lerp(scratch.set(r.chargingX,.084,r.charging.position.z-.006),ease(t,.69,.81));
     else hand.lerp(scratch.set(-.034,.063,-.039+cycle*.086),ease(t,w.info.caseGrip?.76:.69,w.info.caseGrip?.86:.81));
   }
   poseArm(r,hand.lerp(r.grip,1-lift));
   return {pitch:lift*(kind==='shell'?.25:kind==='belt'?-.13:.15)-snap*.06,
-    roll:lift*(kind==='top'?-.24:kind==='pistol'?.44:.36)+pull*.08,
+    roll:lift*(kind==='top'?-.24:kind==='pistol'?.44:bolt?.21:.36)+pull*.08-present*.92,
     yaw:lift*(kind==='bull'?.32:.22)-cycle*.07};
 }

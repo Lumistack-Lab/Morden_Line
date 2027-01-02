@@ -1,7 +1,7 @@
 import {store} from './storage.js';
 
 const protocol=2;
-const controls=new Set(['build','rooms','err','lobby','start','left','closed','roomClosed','host','ok']);
+const controls=new Set(['returned','build','rooms','err','lobby','start','left','closed','roomClosed','host','ok']);
 const issue=(code,message)=>Object.assign(new Error(message),{code});
 const clean=value=>String(value??'').normalize('NFKC').trim().replace(/[\u200b-\u200d\ufeff]/g,'');
 
@@ -29,7 +29,7 @@ export class Net {
     this.state='off';this.ws=null;this.pend=null;this.cid=0;this.build=null;this.leaving=0;
     this.clearRoom();
   }
-  clearRoom(){this.room=null;this.isHost=false;this.entering=null;this.starting=false;this.matchKey=null;}
+  clearRoom(){this.comms?.dispose();this.comms=null;this.room=null;this.isHost=false;this.entering=null;this.starting=false;this.matchKey=null;}
   dispose(){
     const {ws,pend}=this;this.reset();
     pend?.cancel();ws?.close();
@@ -159,6 +159,8 @@ export class Net {
         this.room={id:m.id,name:m.name,players:m.players,playing:m.playing,cfg:m.cfg};
         this.emit('lobby',this.room);break;
       }
+      case 'returned':
+        if(this.room?.id===m.id){this.matchKey=null;this.emit('returned',m);}break;
       case 'roomClosed':{
         if(!this.room || this.room.id!==m.id)return;
         this.clearRoom();this.emit('roomClosed',m);break;

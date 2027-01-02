@@ -125,7 +125,7 @@ function roomOf(socket) { return sess.get(socket)?.room; }
 
 function broadcastLobby(room) {
   if (!room) return;
-  const players = room.ss.map(s => { const x = sess.get(s) || {}; return { c: x.cid, n: x.name, h: s === room.owner }; });
+  const players = room.ss.map(s => { const x = sess.get(s) || {}; return { c: x.cid, n: x.name, h: s === room.owner, waiting:!!room.playing&&!!room.waiting?.has(x.cid) }; });
   const msg = { t: 'lobby', id: room.id, name: room.name, players, playing: room.playing, cfg: room.cfg };
   for (const s of room.ss) send(s, msg);
 }
@@ -214,6 +214,17 @@ function onMsg(socket, text) {
       publishRooms();
       break;
     }
+    case 'returnRoom': {
+      const r=roomOf(socket);if(!r?.playing)break;
+      if(socket===r.owner){
+        r.playing=false;r.pingTeams=null;
+        for(const s of r.ss)send(s,{t:'returned',id:r.id});
+        publishRooms();
+      }else{
+        r.waiting.add(x.cid);send(socket,{t:'returned',id:r.id});
+      }
+      broadcastLobby(r);break;
+    }
     case 'playing': {
       const r = roomOf(socket); if (!r || r.owner !== socket) break;
       r.playing = !!m.v;
@@ -231,6 +242,7 @@ function onMsg(socket, text) {
         broadcastLobby(r); break;
       }
       const cfg = { ...m.cfg, hostCid:x.cid };
+      r.waiting=new Set();
       r.playing = true;
       r.pingTeams = pingTeams(cfg);
       broadcastLobby(r);

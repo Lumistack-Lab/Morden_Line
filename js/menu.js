@@ -1,3 +1,4 @@
+import {Comms} from './comms.js';
 import {mountTeams,setTeamLevel,rankSquads} from './squads.js';
 import {areas} from './neonLayout.js';
 function areaPicker(o){
@@ -133,9 +134,16 @@ export class Menu {
       this.camTarget.pos.z=this.gsZoom;
     }, { passive:false });
     // 局域网联机：对局控制信号（任何界面下收到即开局）
-    game.net.on('start', cfg => this.game.startGame('net', cfg));
+    game.net.on('start', cfg => {game.net.comms?.close(false);this.game.startGame('net',cfg);});
+    game.net.on('returned',()=>{
+      if(game.mode?.isNet||game.state==='loading'){
+        this.overlayOpen=false;game.ending=false;game.editingKit=false;game.exitToMenu();
+      }
+    });
     game.net.on('err', msg => { if (this.screen === 'netLobby' || this.screen === 'netRoom') this.showNetMsg(msg); });
     game.net.on('lobby', () => {
+      const chat=game.net.comms??=new Comms(game);
+      chat.updateRoom();
       if (this.screen === 'netRoom' || this.screen === 'netLobby') this.showNetRoom();
     });
     const returnToLobby = reason => {
@@ -425,7 +433,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('leanLeft')}左侧头 ${kbd1('leanRight')}右侧头 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}切换投掷物 · 左高右低 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v3.0.6 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v3.0.7 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r,'[data-replays]',()=>replayMenu(this));
     this.on(r,'[data-last-clip]',()=>this.game.lastClip?.save());
@@ -1427,7 +1435,7 @@ export class Menu {
         ${(camp || !(g.mode && g.mode.isNet && !g.net.isHost)) ? `<div class="mbtn" data-a="restart"><div class="ico">⟲</div><div class="mt">${camp ? '重新开始任务' : training ? '重新开始训练' : '重新开始对局'}</div></div>` : ''}
         <div class="mbtn" data-a="settings"><div class="ico">☰</div><div class="mt">设置</div></div>
         ${canReturn?'<div class="mbtn" data-a="backToBench"><div class="ico">⚙</div><div class="mt">返回枪匠 · 继续改装</div></div>':''}
-        <div class="mbtn" data-a="quit"><div class="ico">✕</div><div class="mt">${g.mode?.isNet?(g.net.isHost?'退出并解散房间':'退出房间'):'退出到主菜单'}</div></div>
+        <div class="mbtn" data-a="quit"><div class="ico">✕</div><div class="mt">${g.mode?.isNet?(g.net.isHost?'结束本局并全员返回房间':'退出本局并返回房间'):'退出到主菜单'}</div></div>
         <div style="margin-top:20px;font-size:12px;color:#777">按 Esc 继续</div>
       </div>`, 'solid', 'pause');
     this.on(r,'[data-stop-take]',el=>{g.take?.stop();el.remove();});
@@ -1458,9 +1466,8 @@ export class Menu {
     });
     this.on(r, '[data-a=quit]', () => {
       const online=!camp&&g.mode.isNet;
-      if(online)g.net.leave();
+      if(online&&g.net.room?.playing){g.net.send({t:'returnRoom'});return;}
       this.overlayOpen=false;g.exitToMenu();
-      if(online)this.showNetLobbyUI();
     });
   }
   resume() {

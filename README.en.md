@@ -1,4 +1,4 @@
-# Morden Line · Modern Frontline 3.0.6
+# Morden Line · Modern Frontline 3.0.7
 
 English | [简体中文](README.md)
 
@@ -41,6 +41,7 @@ The UI language follows the browser language on first launch; change it in **Set
 ### Multiplayer and invitations
 
 1. Launch the same version locally on each PC. Open Multiplayer and create a room. Configure teams, map and AI inside the room. The host simulates AI. If the host leaves or a disconnection is detected, everyone returns to the lobby.
+   Press Enter for room chat and voice. Returning from a match keeps your mic active until you turn it off, leave or disconnect. Ending a match as host returns everyone to the room. Switching from team chat to a global-only mode mutes the mic.
 2. Nearby lists local instances on other ports and LAN rooms. If IPv4 multicast (UDP 47828) is unavailable or blocked, paste a LAN invitation such as `192.168.1.8:8081#abcdef`. Use the port displayed by the **host**, not your own.
 3. There is no automatic NAT traversal. Forward the actual game port through a trusted TCP tunnel or a TLS reverse proxy that supports `/ws` upgrades and has a trusted certificate. Enter the public endpoint and copy the invitation. Guests paste `host:public-port#room-id` or `wss://host:port#room-id` and press Enter. Omit the ID to browse. Do not share `localhost`.
 4. Use Copy details for the failure code and stage. The first connection needs a host, not just a port. Valid ports are 1–65535. Plain TCP and automatic HTTPS endpoints differ. WS 1006 alone does not identify DNS, TLS, firewall or proxy failures. Redact private addresses before sharing diagnostics.
