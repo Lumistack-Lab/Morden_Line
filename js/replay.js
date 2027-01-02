@@ -18,7 +18,7 @@ export function beginTape(g,kind){
  g.menu.recordChoice=null;
  const t=g.tape={version:1,map:g.world.def.id,filming:!!g.mode?.cfg?.filming,frames:[],events:[]};
  const ids=new WeakMap(),deaths=new WeakMap();let next=1,deadline=0,budget=0;
- const badge=document.createElement('div');badge.style.cssText='position:absolute;right:18px;top:13%;color:#7fffd9;background:#08121ddd;padding:6px;pointer-events:none;z-index:75';document.getElementById('app').append(badge);
+ const badge=document.createElement('div');badge.style.cssText='position:absolute;right:18px;top:13%;color:var(--acc);background:#090909dd;padding:6px;pointer-events:none;z-index:75';document.getElementById('app').append(badge);
  t.sample=()=>{
   if(g.time<deadline)return;deadline=g.time+.049;
   const rows=[];

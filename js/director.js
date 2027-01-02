@@ -9,11 +9,11 @@ const V=T.Vector3;
 export function directorMenu(menu){
  const g=menu.game,en=g.settings.language==='en';
  const page=menu.render(`<div style="margin:auto;padding:20px;max-height:92%;overflow:auto;width:min(760px,94%);box-sizing:border-box" data-i18n-skip>
- <div style="letter-spacing:4px;color:#8ce5dc;font-size:12px">MF  /  DIRECTOR     +     OFFLINE</div>
+ <div style="letter-spacing:4px;color:var(--acc);font-size:12px">MF  /  DIRECTOR     +     OFFLINE</div>
  <aside style="float:right" data-rec-slot></aside>
  <h1>${en?'Director':'导演机位'}</h1>
  <p style="color:#c1ced5;line-height:1.75">${en?'Choreographed scenes · no scoring. Space pause · R replay · H clean frame · Esc return.':'独立演出 · 不计分。空格暂停，R 重播，H 隐藏控制，Esc 返回。'}<br>${en?'Set quality in Settings before entering.':'沿用设置中的画质，拍摄前可在主菜单调整。'}</p>
- <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:9px;margin:22px 0">${Object.entries(tracks).map(([id,t],i)=>`<button class="btn ghost" data-track="${id}" style="text-align:left;white-space:normal;padding:14px;font-size:15px"><small style="color:#8ce5dc">${String(i+1).padStart(2,'0')} / ${t.seconds}s</small><br>${en?t.en:t.zh}</button>`).join('')}</div>
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:9px;margin:22px 0">${Object.entries(tracks).map(([id,t],i)=>`<button class="btn ghost" data-track="${id}" style="text-align:left;white-space:normal;padding:14px;font-size:15px"><small style="color:var(--acc)">${String(i+1).padStart(2,'0')} / ${t.seconds}s</small><br>${en?t.en:t.zh}</button>`).join('')}</div>
  <button class="btn small" data-a="back">${en?'Back':'返回主菜单'}</button></div>`,'dim','director');
  capturePicker(menu,page,'director');
  menu.on(page,'[data-a=back]',()=>menu.showMain());
@@ -39,7 +39,7 @@ export class Director {
   cam.near=id==='yard'?.045:id==='airfield'?1:.16;
   this.group=new T.Group();g.scene.add(this.group);
   this.panel=document.createElement('div');this.panel.dataset.directorPanel='';
-  this.panel.style.cssText='position:absolute;bottom:5%;left:50%;transform:translateX(-50%);z-index:100;background:#08121fe8;color:white;border-left:3px solid #79e1d3;padding:10px 16px;max-width:95%;width:max-content;font:14px system-ui;line-height:1.8;text-align:center;pointer-events:auto';
+  this.panel.style.cssText='position:absolute;bottom:5%;left:50%;transform:translateX(-50%);z-index:100;background:#090909ee;color:white;border-left:3px solid var(--acc);padding:10px 16px;max-width:95%;width:max-content;font:14px system-ui;line-height:1.8;text-align:center;pointer-events:auto';
   this.panel.innerHTML=`<strong>${en?this.track.en:this.track.zh}</strong>　<span></span><br>`;
   for(const [key,text] of [['Space',en?'Play / pause':'播放 / 暂停'],['KeyR',en?'Replay':'重播'],['KeyH',en?'Clean':'净屏'],['Escape',en?'Exit':'离开']]){
    const b=document.createElement('button');b.className='btn ghost small';b.textContent=key.replace('Key','')+' '+text;b.style.cssText='padding:4px 8px;font-size:12px;margin:2px';b.onclick=()=>{b.blur();this.key(key);};this.panel.append(b);

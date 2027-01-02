@@ -116,12 +116,17 @@ export function poseBody(p,s,dt){
   p.root.rotation.x=p.root.rotation.z=0;
   p.hips.position.set(.03*sw*stride,.95-.55*c-.705*prone-.687*slide+breath-stride*(.063-.027*Math.cos(2*phase))-meleeDip,.62*prone+.1*slide+.058*c-meleeLunge);
   const actor=s.actor;
-  const tight=prone>.05&&actor&&!proneFits(actor.game?.world,actor.pos,actor.yaw||0);
-  // Fold immediately on contact; ease back to the crawl only after clearance.
-  const tuck=p._tuck=tight?1:(p._tuck||0)*Math.exp(-dt*12);
-  const fold=tuck*soften(.05,.35,prone);
-  const drawIn=.54*tuck*prone;
+  const space=prone>.04&&actor?.game?.world?.solidAt;
+  if(space||p.legL.room<1.65||p.legR.room<1.65)for(const leg of [p.legL,p.legR]){
+    const side=leg===p.legL?-1:1;
+    const room=space?legRoom(actor,side):1.65;
+    // Take up slack before contact, release it over several frames.
+    leg.room=!space?1.65:Math.min(room,mix(leg.room??room,room,1-Math.exp(-dt*10)));
+  }
+  const nearest=space?Math.min(p.legL.room,p.legR.room):1.65;
+  const drawIn=Math.max(0,.78-nearest)*prone;
   p.hips.position.z-=drawIn;
+  p.hips.position.y+=.045*drawIn;
   p.hips.rotation.set(-1.41*prone+.16*slide,-sw*.13*stride-.29*lean+meleeTwist*.24,.024*sw*stride-.07*lean+meleeTwist*.06);
   // 上身前压/侧移完成发力，骨盆前冲由双腿支撑，脚底保持落点而不滑步。
   p.torso.position.set(-meleeTwist*.07,-drawIn*Math.sin(1.41*prone),drawIn*Math.cos(1.41*prone)-meleeLunge*.12);
@@ -147,15 +152,10 @@ export function poseBody(p,s,dt){
       const angle=Math.atan2(z,h),fold=Math.acos(Math.min(1,Math.hypot(z,h)/(2*length)));
       thigh=angle+fold;knee=-2*fold;
     }
-    // Draw knees under the chest and fold the shins back, keeping both boots
-    // within the standing footprint. Compensate for the parent's prone tilt.
-    if(fold>0){
-      thigh=mix(thigh,1.41*prone+1.28,fold);
-      knee=mix(knee,-2.87,fold);spread=mix(spread,0,fold);
-    }
-    leg.leg.scale.y=1-.21*fold;
-    leg.leg.rotation.set(thigh,0,spread,'ZXY');leg.knee.rotation.x=knee;
-    if(leg.foot)leg.foot.rotation.x=-(thigh+knee)*(1-prone)*(1-slide)*(1-air)*(ladder||zip||vault?0:1);
+    leg.leg.rotation.set(thigh,0,spread,'ZXY');
+    leg.knee.rotation.set(knee,0,0);
+    if(leg.foot)leg.foot.rotation.set(-(thigh+knee)*(1-prone)*(1-slide)*(1-air)*(ladder||zip||vault?0:1),0,0);
+    if(prone>.04&&leg.room<1.62)foldLeg(p,leg,actor,-sign,prone,w*unit(speed));
   }
   const tilt=-.14*c-.19*run-.075*stride+.08*kick+.12*pitch+(vault?-.44:zip?.27:0);
   p.torso.rotation.set(tilt-meleeBend,.18*sw*stride+.25*lean+reload*.21+meleeTwist*.95,-.42*(s.peek||0)-.105*lean-.055*sw*stride-.12*slide+.01*Math.sin(t)+meleeTwist*.14);
@@ -235,6 +235,51 @@ function localPose(a){
   const info=ws?.w?.info;if(info?.leftHand){p.support.copy(info.leftHand);p.gun.scale.copy(info.group.scale);p.feedZ=info.mag?.position.z;}
   if(a.model?.gunRear!=null)p.gunRear=a.model.gunRear;
   moveAxes(s,v,yaw);poseBody(p,s,1);return p;
+}
+function obstructed(a,x,z,r){
+  const c=Math.cos(a.yaw||0),s=Math.sin(a.yaw||0),o=a.pos;
+  return a.game.world.solidAt(o.x+x*c+z*s,o.y+.24,o.z+z*c-x*s,r);
+}
+function legRoom(a,side){
+  for(let z=.2;z<=1.8;z+=.12){
+    if(obstructed(a,side*(.115+.07*z),z,.14)){
+      // Refine the first contact so a slow crawl does not step by 12 cm.
+      let lo=z-.12,hi=z;
+      for(let j=0;j<4;j++){
+        const mid=(lo+hi)*.5;
+        if(obstructed(a,side*(.115+.07*mid),mid,.14))hi=mid;else lo=mid;
+      }
+      return Math.max(.18,lo-.035);
+    }
+  }
+  return 1.65;
+}
+const down=new V(0,-1,0),ankle=new V(),joint=new V(),axis=new V(),parentQ=new Quaternion(),localQ=new Quaternion();
+function foldLeg(p,l,a,side,prone,step){
+  // Solve two equal rigid links in the actor's frame. The knee opens to the
+  // outside, or forward under the hip when the adjacent wall denies that arc.
+  const z=p.hips.position.z,reach=clamp(l.room-z-.04,.09,.858);
+  const weight=soften(.04,.54,prone)*(1-soften(1.43,1.62,l.room));
+  const crowded=obstructed(a,side*.46,z+reach*.5,.14);
+  const bend=l.inward=crowded?1:(l.inward||0)*.8;
+  const lift=clamp((.53-reach)*.64,0,.26)+.03*Math.max(0,step);
+  ankle.set(side*(crowded?.015:.09),.123+lift-p.hips.position.y,reach);
+  const length=ankle.length();axis.copy(ankle).normalize();
+  joint.set(side,-.16,-.18);
+  // Against a side wall keep the knee inside, lifting it rather than
+  // projecting a lateral bend through the wall or the floor.
+  if(bend)joint.set(side*(1-.89*bend),-.16+.81*bend,-.18-.72*bend);
+  joint.addScaledVector(axis,-joint.dot(axis)).normalize().multiplyScalar(Math.sqrt(Math.max(0,.44**2-length**2/4))).addScaledVector(ankle,.5);
+  parentQ.copy(p.hips.quaternion).invert();
+  ankle.sub(joint);joint.applyQuaternion(parentQ).normalize();
+  localQ.setFromUnitVectors(down,joint);l.leg.quaternion.slerp(localQ,weight);
+  ankle.applyQuaternion(parentQ).applyQuaternion(localQ.invert()).normalize();
+  localQ.setFromUnitVectors(down,ankle);l.knee.quaternion.slerp(localQ,weight);
+  if(l.foot){
+    parentQ.copy(p.hips.quaternion).multiply(l.leg.quaternion).multiply(l.knee.quaternion).invert();
+    localQ.setFromEuler(new Euler(-1.25,side*.24,side*.22));
+    l.foot.quaternion.slerp(parentQ.multiply(localQ),weight);
+  }
 }
 // Sweep the prone footprint from the chest to the boots. Overlapping probes
 // include the splayed feet, so a thin wall cannot sit between the joints.

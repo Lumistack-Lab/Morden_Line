@@ -1,4 +1,4 @@
-import {teamKey,chosen} from './squads.js';
+import {teamKey,chosen,rankedName} from './squads.js';
 import { canTeamPing } from './radarTeams.js';
 import {reset as repairWorld} from './panels.js';
 import {outfitKey,baseTint} from './operators.js';
@@ -716,8 +716,9 @@ export function buildNetCfg(room, o) {
   const v = Number(o.diff ?? 1);
   const diff = Number.isFinite(v) ? clamp(Math.trunc(v),-1,4) : 1;
   const aiN = o.mode === 'ffa' && diff !== -1 ? Math.max(0,Math.min(2147483647,Math.trunc(+o.ai || 0))) : 0;
+  const used=new Set(roster.map(p=>p.n));
   const pool = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
-  for (let i = 0; i < aiN; i++) bots.push({ c: 'ai:'+i, n: pool[i % pool.length], t: 'F' + i, s: 'enemy', d: diff });
+  for (let i = 0; i < aiN; i++) bots.push({ c: 'ai:'+i, n: room.cfg?.rankNames?rankedName(diff,used):pool[i % pool.length], t: 'F' + i, s: 'enemy', d: diff });
   const hostCid = ((room.players || []).find(p => p.h) || {}).c ?? null;
   return { kind: 'net', squads,picks,mode: o.mode, map: o.map, areas:o.areas??7, scoreLimit: o.scoreLimit, timeLimit: o.timeLimit, roster, bots, hostCid, diff, filming:!!o.filming };
 }

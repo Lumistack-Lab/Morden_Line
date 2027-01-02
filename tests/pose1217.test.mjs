@@ -29,6 +29,19 @@ test('side shot through visible crawling boot damages legs; empty space above pr
  assert.equal(np.hitTest(o,side,10)?.part,'legs',`boot ${o.toArray()}`);
  assert.equal(np.hitTest(new V(5,1.3,0),side,10),null);
 });
+test('a partial wall folds only the obstructed leg without shortening bones',()=>{
+ const np=target({prone:1,crouch:1});np.anim.actor=np;
+ np.game.world={solidAt:(x,y,z,r)=>x+r<0&&z+r>.91};
+ animateSoldier(np.model,np.anim,.016);
+ const [left,right]=[np.model.legL,np.model.legR];
+ const foot=l=>l.foot.getWorldPosition(new V());
+ assert.ok(foot(left).z<.91&&foot(right).z>1.2);
+ for(const l of [left,right]){
+   const k=l.knee.getWorldPosition(new V());
+   assert.ok(k.y>.04&&Math.abs(k.distanceTo(foot(l))-.44)<.001);
+   assert.ok(Math.abs(k.distanceTo(l.leg.getWorldPosition(new V()))-.44)<.001);
+ }
+});
 test('a thin wall between prone boots and torso blocks both posture and damage',async()=>{
  const {World}=await import('../js/world.js'),{proneFits}=await import('../js/bodyPose.js');
  const wall={x0:-2,x1:2,y0:0,y1:3,z0:.54,z1:.58};

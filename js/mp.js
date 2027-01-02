@@ -1,4 +1,4 @@
-import {teamKey,squadName} from './squads.js';
+import {teamKey,squadName,rankedName} from './squads.js';
 import {costumeGear} from './operators.js';
 // 多人模式：团队死斗 / 占领 / 自由混战 + 连杀奖励
 import * as THREE from 'three';
@@ -89,8 +89,10 @@ export class MPMatch {
     let ni = 0;
     const allyCount = this.ffa || Number(this.cfg.diff) === -1 ? 0 : this.cfg.allies ?? 5;
     const enemyCount = Number(this.cfg.diff) === -1 ? 0 : this.ffa ? (this.cfg.enemies ?? 7) : this.cfg.enemies ?? 6;
-    for (let i = 0; i < allyCount; i++) this.addBot('A', names[ni++ % names.length], def.styles[0]);
-    for (let i = 0; i < enemyCount; i++) this.addBot(this.ffa ? 'F' + i : 'B', names[ni++ % names.length], this.ffa ? pick([def.styles[1], 'enemy', 'insurgent']) : def.styles[1]);
+    const used=new Set([this.game.player?.name]);
+    const nextName=()=>this.cfg.rankNames?rankedName(this.cfg.diff??1,used):names[ni++ % names.length];
+    for (let i = 0; i < allyCount; i++) this.addBot('A', nextName(), def.styles[0]);
+    for (let i = 0; i < enemyCount; i++) this.addBot(this.ffa ? 'F' + i : 'B', nextName(), this.ffa ? pick([def.styles[1], 'enemy', 'insurgent']) : def.styles[1]);
     const mname = { tdm: '团队死斗', dom: '占领', ffa: '自由混战' }[this.type];
     if (this.type === 'dom') {
       this.flags = w.flagPos.map((p, i) => ({ name: 'ABC'[i], pos: p.clone(), owner: null, prog: 0, capTeam: null, mesh: this.flagMesh(p) }));

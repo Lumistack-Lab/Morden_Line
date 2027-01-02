@@ -7,14 +7,14 @@ const supported=()=>!!(window.MediaRecorder && HTMLCanvasElement.prototype.captu
 export function capturePicker(menu,page,kind){
  const g=menu.game,el=page.querySelector('[data-rec-slot]');if(!el)return;
  const en=english(g),director=kind==='director',net=kind==='net';
- el.style.cssText='grid-column:1/-1;margin:6px 0 10px;text-align:right;line-height:1.5;font-size:13px;color:#9edfd2';
+ el.style.cssText='grid-column:1/-1;margin:6px 0 10px;text-align:right;line-height:1.5;font-size:13px;color:var(--acc)';
  el.setAttribute('data-i18n-skip','');
  if(!supported()){el.textContent=en?'Recording unavailable in this browser':'当前浏览器不支持本机录制';return;}
- el.innerHTML=`<label>${en?'Local REC':'本机录制'}　<select data-capture style="background:#112028;color:#fff;border:1px solid #588b87;border-radius:4px;padding:6px;max-width:72%;cursor:pointer">
+ el.innerHTML=`<label>${en?'Local REC':'本机录制'}　<select data-capture style="padding:6px;max-width:72%;cursor:pointer">
  <option value="off">${en?'Off':'关闭'}</option>
  ${net||director?'':`<option value="replay">${en?'Replay · MFR':'对局回放 · MFR'}</option>`}
  <option value="pov">${director?(en?'Record track':'录制本条运镜'):(en?'Player camera':'玩家视角')}</option>
- ${net||director?'':`<option value="dual">${en?'Player + follow':'双机同录 · 玩家＋跟拍'}</option><option value="track">${en?'Player + map rail':'双机同录 · 玩家＋地图机位'}</option>`}</select></label><div data-hint style="color:#aebac3;font-size:12px"></div>`;
+ ${net||director?'':`<option value="dual">${en?'Player + follow':'双机同录 · 玩家＋跟拍'}</option><option value="track">${en?'Player + map rail':'双机同录 · 玩家＋地图机位'}</option>`}</select></label><div data-hint style="color:#aaa;font-size:12px"></div>`;
  const select=el.querySelector('select');
  const refresh=()=>{
   const mode=select.value;

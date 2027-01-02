@@ -1,9 +1,17 @@
-import {mountTeams,setTeamLevel} from './squads.js';
+import {mountTeams,setTeamLevel,rankSquads} from './squads.js';
 import {areas} from './neonLayout.js';
 function areaPicker(o){
   return `<label class="areaChoice" ${o.map==='neon'?'':'hidden'}>作战区域 <select aria-label="作战区域">${areas.map(([n,text])=>`<option value="${n}" ${(o.areas??7)===n?'selected':''}>${text}</option>`).join('')}<option disabled>老城巷 + 主城区 · 不相连</option></select></label>`;
 }
 function areaEvents(root,o,push){
+  const help=root.querySelector('.ai-help');
+  if(help){
+    const label=document.createElement('label');label.className='rank-names';
+    label.innerHTML=`<input type="checkbox" ${o.rankNames?'checked':''}> <span>按强度命名 AI</span> <small>S-Ultra · A-Max · B-High · C-Med · D-Min</small>`;
+    label.firstChild.onchange=e=>{o.rankNames=e.target.checked;push?.();};
+    const teams=root.querySelector('[data-squads]');
+    if(teams&&o.mode==='tdm')teams.before(label);else help.after(label);
+  }
   const field=root.querySelector('.areaChoice');if(!field)return;
   field.querySelector('select').onchange=e=>{o.areas=+e.target.value;push?.();};
   root.querySelectorAll('.segnet[data-k=map] div,.mapc').forEach(b=>b.addEventListener('click',()=>{
@@ -98,7 +106,7 @@ export class Menu {
     this.gunRotY = -Math.PI / 2; this.gunRotX = 0; this.gunSpin = true;
     const p=game.settings.localMatchPreset;
     const num=(key,fallback,min)=>Number.isInteger(p?.[key])?Math.max(min,Math.min(2147483647,p[key])):fallback;
-    this.lobby = { filming:p?.filming===1?1:0, mode:['tdm','dom','ffa'].includes(p?.mode)?p.mode:'tdm',
+    this.lobby = { rankNames:p?.rankNames===true, filming:p?.filming===1?1:0, mode:['tdm','dom','ffa'].includes(p?.mode)?p.mode:'tdm',
       map:MP_MAPS.some(m=>m.id===p?.map)?p.map:'dune', areas:areas.some(([id])=>id===p?.areas)?p.areas:7,
       diff:AI_LEVELS.some(([id])=>id===p?.diff)?p.diff:1, allies:num('allies',5,0), enemies:num('enemies',6,0), time:num('time',10,1) };
     this.campDiff = 1;
@@ -417,7 +425,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('leanLeft')}左侧头 ${kbd1('leanRight')}右侧头 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}切换投掷物 · 左高右低 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v3.0.5 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v3.0.6 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r,'[data-replays]',()=>replayMenu(this));
     this.on(r,'[data-last-clip]',()=>this.game.lastClip?.save());
@@ -569,7 +577,7 @@ export class Menu {
       if (aiTotal > 30 && !(await this.confirmAi(aiTotal, '开始'))) return;
       const scoreLimit = L.mode === 'dom' ? 200 : L.mode === 'ffa' ? 25 : 50;
       this.showLoadingOverlay('正在匹配对局…');
-      setTimeout(() => this.game.startGame('mp', { mode: L.mode, map: L.map, areas:L.areas??7, diff: L.diff, allies: L.mode === 'ffa' ? 0 : L.allies, enemies: L.enemies, scoreLimit, timeLimit: L.time, filming:!!L.filming }), 600);
+      setTimeout(() => this.game.startGame('mp', { mode: L.mode, map: L.map, areas:L.areas??7, diff: L.diff, rankNames:!!L.rankNames, allies: L.mode === 'ffa' ? 0 : L.allies, enemies: L.enemies, scoreLimit, timeLimit: L.time, filming:!!L.filming }), 600);
     });
   }
   perk(id) { for (const col of PERKS) for (const p of col) if (p.id === id) return p; return { name: id, desc: '', icon: '' }; }
@@ -692,7 +700,7 @@ export class Menu {
         const name = (nameEl.value || '').trim() || ((net.name || '指挥官') + ' 的房间');
         const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
         if(!r.isConnected)return;
-        net.create(name, { mode: S.mode, map: S.map, areas:S.areas??7, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
+        net.create(name, { rankNames:!!S.rankNames, mode: S.mode, map: S.map, areas:S.areas??7, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
       });
       this._stopDirectory=mountDirectory(r,net,paint);
   }
@@ -705,7 +713,7 @@ export class Menu {
     const host = !!net.isHost;
     const playing = !!room.playing;
     // 首次进入（或切换房间）时用服务器广播的 cfg 初始化偏好
-    if (room.cfg && (!this._netSet || this._netSetRoomId !== room.id)) this._netSet = { areas:room.cfg.areas??7, filming:+!!room.cfg.filming, mode: room.cfg.mode || 'tdm', map: room.cfg.map || 'dune', time: room.cfg.timeLimit || 10, ai: room.cfg.ai ?? 2, diff: room.cfg.diff ?? 1 };
+    if (room.cfg && (!this._netSet || this._netSetRoomId !== room.id)) this._netSet = { rankNames:!!room.cfg.rankNames, areas:room.cfg.areas??7, filming:+!!room.cfg.filming, mode: room.cfg.mode || 'tdm', map: room.cfg.map || 'dune', time: room.cfg.timeLimit || 10, ai: room.cfg.ai ?? 2, diff: room.cfg.diff ?? 1 };
     const S = this._netSet = this._netSet || { mode: 'tdm', map: 'dune', time: 10, ai: 2, diff: 1 };
     this._netSetRoomId = room.id;
     const cfgText = host ? S : { mode: room.cfg?.mode || 'tdm', map: room.cfg?.map || 'dune', time: room.cfg?.timeLimit || 10, ai: room.cfg?.ai ?? 0, diff: room.cfg?.diff ?? 1 };
@@ -730,7 +738,7 @@ export class Menu {
               <output>跨网需先转发当前游戏端口。房主退出后全员离房。</output></section>`:''}
             <div style="color:#888;font-size:12px;margin-top:10px">配装与战略支援在「编辑当前配装」里设置，联机时每位玩家使用各自的配装。</div>
           </div>
-          <div style="flex:1;min-width:330px;background:#0d1013;border:1px solid #23282e;border-radius:8px;padding:18px;max-height:calc(100vh - 290px);overflow-y:auto">
+          <div style="flex:1;min-width:330px;background:var(--ui-panel);border:1px solid var(--ui-line);padding:18px;max-height:calc(100vh - 290px);overflow-y:auto">
             <div style="font-size:12px;color:#888;letter-spacing:3px;margin-bottom:10px">对局设置${host ? '' : '（由房主控制）'}</div>
             <div data-rec-slot></div>
             ${host ? `
@@ -754,7 +762,9 @@ export class Menu {
     if (host) {
       const pushCfg = () => {
         const scoreLimit = S.mode === 'dom' ? 200 : S.mode === 'ffa' ? 25 : 50;
-        net.setCfg({ ...net.room.cfg,mode: S.mode, map: S.map, areas:S.areas??7, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
+        const cfg=net.room.cfg||{};
+        const squads=cfg.squads&&rankSquads(net.room.players,structuredClone(cfg.squads),S.rankNames);
+        net.setCfg({...cfg,squads,rankNames:!!S.rankNames,mode: S.mode, map: S.map, areas:S.areas??7, scoreLimit, timeLimit: S.time, ai: S.mode === 'ffa' ? (S.ai ?? 2) : 0, diff: S.diff ?? 1, filming:!!S.filming });
       };
       areaEvents(r,S,pushCfg);
       r.querySelectorAll('.segnet').forEach(sg => sg.querySelectorAll('div').forEach(d => d.addEventListener('click', () => {
@@ -765,6 +775,7 @@ export class Menu {
           if(S.mode==='tdm'){
             const squads=structuredClone(net.room.cfg?.squads?.length?net.room.cfg.squads:[{bots:[]},{bots:[]}]);
             squads.forEach(s=>setTeamLevel(s,S.diff));
+            rankSquads(net.room.players,squads,S.rankNames);
             net.setCfg({...net.room.cfg,squads,diff:S.diff});return;
           }
         }
