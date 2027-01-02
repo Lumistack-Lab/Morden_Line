@@ -10,13 +10,14 @@ import {carryFactor} from './field.js';
 import {armorFactor,acoustics,warmth} from './devices.js';
 import { computeStats, WEAPONS, gearOf } from './data.js';
 import { fireHitscan, Projectile, FUSES, traceBullet } from './combat.js';
-import { clamp, damp, rand, angleDiff, spreadDir, DEG, pick, injurySpeed } from './util.js';
+import { clamp, damp, lerp, rand, angleDiff, spreadDir, DEG, pick, injurySpeed } from './util.js';
 
 // Delays and motor control only: no extra damage, vision or movement stats.
 const DIFF = [
- [.66,.56,105,.23,1.5,2.2], [.52,.44,130,.20,1.25,3.2], [.34,.28,195,.15,1,5], [.25,.21,245,.12,.8,7], [.19,.16,295,.10,.65,9]
+ [.66,.56,105,.23,2.2,2.2], [.52,.44,130,.20,1.85,3.2], [.34,.28,195,.15,1.5,5], [.25,.21,245,.12,1.2,7], [.19,.16,295,.10,1,9]
 ].map(([react,aim,degrees,sample,recoil,settle])=>({react,aim,turn:degrees*DEG,sample,recoil,settle}));
 const helmet=gearOf('standard','helmet'),vest=gearOf('standard','vest');
+const ADS_RANGE={shotgun:8,smg:11,pistol:12,ar:15,lmg:16,battle:16,marksman:20,sniper:24};
 const jitter=(p,r)=>p.clone().add(new THREE.Vector3(rand(-r,r),0,rand(-r,r)));
 
 // Penalty in degrees, or -1 when the shot is not credible. Sample only at
@@ -118,7 +119,7 @@ export class Bot {
     if (o.tag) { this.tag = makeNameTag(this.name, o.tagColor || '#6cf'); this.model.root.add(this.tag); }
     this.anim = { speed: 0, phase: Math.random() * 6, crouch: 0, pitch: 0, dead: false, deadT: 0, fallDir: 1, fallRoll: 0, recoil: 0 };
     this.mag = this.stats.mag;
-    this.target = null; this.targetVisible = false; this.lastSeenPos = null; this.lastSeenT = -99; this.acquireT = 0;
+    this.target = null; this.targetVisible = false; this.lastSeenPos = null; this.lastSeenT = -99; this.acquireT = 0; this.adsT = 0; this.adsChoice = false; this.adsDecideAt = 0; this.adsBias = rand(-.18,.18);
     this.perceiveT = Math.random() * 0.2; this.fireT = 0; this.burstLeft = 0; this.reloadT = 0;
     this.path = null; this.pathT = -99; this.pathGoal = null; this.goal = null; this.goalT = 0;
     this.strafeDir = Math.random() < 0.5 ? -1 : 1; this.strafeT = 0; this.wantCrouch = false; this.crouchT = 0;
@@ -205,7 +206,7 @@ export class Bot {
     this.stunT = 0; this.reloadT = 0; this.streak = 0;this.crouchT=this.anim.crouch=0;this.anim.slide=false;this.routeYaw=null;
     this.sliding=false;this.onGround=true;this.slideAfter=0;this.heat=0;this.lastFire=-99;
     this.reserve=this.stats.reserve;this.dmgT=99;this.kick=this.fireT=this.burstLeft=0;
-    this.targetVisible=false;this.aimPoint=this.searchGoal=null;this.pitch=0;this.nextRadar=0;
+    this.targetVisible=false;this.aimPoint=this.searchGoal=null;this.pitch=0;this.nextRadar=0;this.adsT=0;this.adsChoice=false;this.adsDecideAt=0;
     this.ride = this.route = this.vaultMove = null; this.routeAfter = this.game.time + rand(3,8);
     this.exitPlan=this.indoorSince=null;this.exitAttempt=this.exitCheck=0;this.exitStuck=false;
     this.grenades = 2;
@@ -216,7 +217,7 @@ export class Bot {
     this.model.root.visible = true;
     this.dmgTaken.clear();
   }
-  stun(t) { this.stunT = Math.max(this.stunT, t); }
+  stun(t) { this.stunT = Math.max(this.stunT, t); this.targetVisible=false; this.acquireT=0; this.burstLeft=0; this.adsT=0; this.adsChoice=false; this.kick=0; this.fireT=Math.max(this.fireT, this.stunT); }
   hint(pos) { if (!this.target || !this.targetVisible) { this.lastSeenPos = jitter(pos,2.5); this.searchGoal=null;this.lastSeenT = this.game.time - 1; this.alerted = true; } }
 
   isEnemy(e) { return e.team !== this.team && e.alive && e.targetable !== false; }
@@ -461,7 +462,13 @@ export class Bot {
     const t = this.target;
     const stunned = this.stunT > 0;
     const holding=this.holdRoof(dt);
-    let wantCrouch = false;
+ let wantCrouch = false, wantAds = false;
+ if (t?.alive && this.targetVisible) {
+  const eye=this.eyePos(_a), tc=_b.copy(this.aimPoint).add(this.aimOffset);
+  if(game.effects?.smokeBlocks?.(eye,tc)){
+   this.targetVisible=false; this.acquireT=0; this.burstLeft=0; this.adsChoice=false;
+  }
+ }
 
     if (stunned) {
       desired.set(Math.sin(game.time * 2 + this.id) * 1.2, 0, Math.cos(game.time * 1.7 + this.id) * 1.2);
@@ -480,6 +487,18 @@ export class Bot {
       this.strafeT -= dt;
       if (this.strafeT <= 0) { this.strafeT = rand(0.8, 2.2); this.strafeDir = Math.random() < 0.5 ? -1 : 1; this.wantCrouch = Math.random() < (this.stats.type === 'sniper' || this.stats.type === 'lmg' ? 0.6 : 0.3); }
       wantCrouch = this.wantCrouch;
+ if (game.time >= this.adsDecideAt) {
+  this.adsDecideAt = game.time + rand(.45,1.1);
+  const type=this.stats.type, sniper=type==='sniper'||type==='marksman';
+  const hipRange=(ADS_RANGE[type]||15)*(1+this.adsBias);
+  const speedNow=Math.hypot(this.vel.x,this.vel.z);
+  let want=sniper ? dist>8 : dist>hipRange;
+  if (wantCrouch || this.static || this.mounted) want = want || dist>hipRange*.55;
+  if (speedNow>6 && !sniper) want=false;
+  if (this.difficulty<=1 && !sniper && dist>hipRange*1.5 && Math.random()<.25) want=false;
+  this.adsChoice=want;
+ }
+ wantAds=this.adsChoice && game.time>=this.acquireT;
       if (!this.static&&!holding) {
         const sx = Math.cos(lookYaw), sz = -Math.sin(lookYaw);
         const pref = this.stats.type === 'shotgun' ? 6 : this.stats.type === 'smg' ? 12 : this.stats.type === 'sniper' ? 35 : 20;
@@ -623,9 +642,12 @@ export class Bot {
     this.yaw+=clamp(ad*gain,-turn*dt,turn*dt);
     this.pitch+=clamp((lookPitch-this.pitch)*gain,-turn*.7*dt,turn*.7*dt);
     if(!holding)this.crouchT = damp(this.crouchT, wantCrouch ? 1 : 0, 8, dt);
+ if (stunned || !(t?.alive && this.targetVisible)) { this.adsChoice=false; wantAds=false; }
+ const adsSpeed=Math.max(.08,this.stats.ads||.2);
+ this.adsT=clamp(this.adsT+(wantAds?dt/adsSpeed:-dt/(adsSpeed*.8)),0,1);
     // 动画
     moveAxes(A,this.vel,this.yaw);
-    A.air=!this.onGround; A.sprint=spd>5.7&&!this.targetVisible; A.aim=this.targetVisible&&game.time>=this.acquireT?1:0;
+    A.air=!this.onGround; A.sprint=spd>5.7&&!this.targetVisible; A.aim=this.adsT;
     this.throwPose=Math.max(0,(this.throwPose||0)-dt);
     A.action=this.throwPose>0?'throw':this.reloadT>0?'reload':'';
     A.progress=this.throwPose>0?1-this.throwPose/.4:this.reloadT>0?1-this.reloadT/this.poseDuration:0;
@@ -787,7 +809,7 @@ export class Bot {
 
   tryFire(dt, target, dist) {
     const game = this.game, st = this.stats;
-    if(this.fireT>0 || this.sliding || this.holdFire?.())return;
+    if(this.fireT>0 || this.sliding || this.stunT>0 || this.holdFire?.())return;
     if(this.mag<=0){this.reload();return;}
     const eye=this.eyePos(new THREE.Vector3());
     if(game.world.lineBlocked(eye,this.aimPoint)||game.effects.smokeBlocks(eye,this.aimPoint)||game.world.land?.sight(eye,this.aimPoint,eye.distanceTo(this.aimPoint))===false)return;
@@ -799,13 +821,16 @@ export class Bot {
     if(!this.burstLeft)this.fireT=Math.max(this.fireT,rand(.14,.32)+this.diff.aim*.4);
     // Shoot along the delayed view, never a ray snapped to the live target.
     const speed=Math.hypot(this.vel.x,this.vel.z),precision=['sniper','marksman'].includes(st.type);
-    const base=precision&&speed<.18?0:st.adsSpread*(1+speed/6*(precision?5:1.2));
+ const hipSpread=st.hip*(1+speed/6*.6)*(this.onGround?1:2.2)*(this.crouchT>.5?.8:1);
+ const adsSpread=st.adsSpread*(1+speed/6*(precision?5:1.2));
+ const steady=precision&&this.onGround&&speed<.18&&!this.sliding;
+ const base=precision?lerp(hipSpread,steady?0:adsSpread,this.adsT):lerp(hipSpread,adsSpread,this.adsT);
     const recovery=precision&&st.fire!=='bolt'?Math.max(0,1-(game.time-this.lastFire)/.41)*st.recoilV*.105:0;
     const spread=(base+recovery)*(1+Math.max(0,this.heat-.6)*.44)+(.42+Math.min(2.6,dist*.027)+speed*.14)*this.accuracyMul+(this.airError||0);
     this.heat=Math.min(1.3,this.heat+warmth(st));this.lastFire=game.time;
     const pitch=this.pitch+this.kick,cp=Math.cos(pitch);
     const dir=new THREE.Vector3(-Math.sin(this.yaw)*cp,Math.sin(pitch),-Math.cos(this.yaw)*cp);
- const rc=this.diff.recoil*(this.crouchT>.5?.85:1);
+ const rc=this.diff.recoil*lerp(.16,1.15,this.adsT)*(this.crouchT>.5?.85:1);
     this.kick+=st.recoilV*.55*DEG*.75*rc;
     this.yaw-=(Math.random()-.4)*st.recoilH*.5*DEG*.75*rc;
     const pellets = st.pellets;
