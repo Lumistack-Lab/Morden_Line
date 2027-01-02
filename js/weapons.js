@@ -254,8 +254,8 @@ export class WeaponSystem {
     g.audio.shot('rpg',null,false);g.makeNoise(pl.pos,70,pl.team);pl.revealT=1.5;
   }
 
-  // Exact critically damped response to the accumulated shot impulse. Sample before
-  // camera/trace; the shot itself never teleports the reticle on its firing frame.
+  // Critically damped follow for recoil recovery. Shots snap viewRise/viewYaw in fire()
+  // so the kick has no onset lag; recovery and camera-view effects stay smooth here.
   trackRecoil(dt){
     // 纯反馈通道（视场冲击、微侧倾、后推）快速回弹，不改变准星指向。
     this.fovKick=damp(this.fovKick||0,0,16,dt);
@@ -473,6 +473,9 @@ export class WeaponSystem {
  const recoilCap = recoilCeiling(pl.pitch, pl.punchV);
  this.rp=Math.min(recoilCap,this.rp+kick);
  this.recoilYaw=clamp((this.recoilYaw||0)-side,-.095,.095);
+ // 开火当帧直接把累计后坐交给镜头与准星，不经过阻尼追赶；每发后坐数值与恢复速度不变。
+ this.viewRise=this.rp;this.viewYaw=this.recoilYaw;
+ this.riseVelocity=0;this.yawVelocity=0;
  const feel = st.recoilV * (sniper ? 1.25 : st.type === 'shotgun' ? 1.15 : st.type === 'pistol' ? .72 : st.type === 'launcher' ? 1.4 : 1) * adsMul;
  const vmPunch = (.18 + st.recoilV *.095) * visMul * (sniper ? 1.7 : 1);
  this.kickDrive = Math.min(.44, (this.kickDrive||0) + (.13 + st.recoilV *.09) * visMul);
@@ -484,7 +487,6 @@ export class WeaponSystem {
  this.camPush = Math.min(.16, (this.camPush||0) + (.055 + feel *.028) * visMul);
  pl.shake(.06 + st.recoilV*.04);
  if(sniper){
-  this.viewRise=this.rp;this.viewYaw=this.recoilYaw;
   this.vmRoll=clamp((this.vmRoll||0)+(Math.random()-.5)*.05,-.12,.12);
   pl.punch(st.recoilV*.02);
  } } muzzleWorld(out) {

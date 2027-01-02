@@ -158,7 +158,23 @@ export class Effects {
   muzzle(pos, dir, big = 1, light = true) { this.game.tape?.event(0,pos,dir);
  for (let i = 0; i < 6; i++) { const s = rand(2.5, 7) * 0.4;
  this.add.emit({ x: pos.x + dir.x * i * 0.04, y: pos.y + dir.y * i * 0.04, z: pos.z + dir.z * i * 0.04, vx: dir.x * s, vy: dir.y * (0.75 + i * 0.1), vz: dir.z * s, life: 0.075, s0: 0.2 * big, s1: 0.42 * big, c0: [4.4, 2.9, 1.35], a0: 0.95 }); }
- this.smoke.emit({ x: pos.x, y: pos.y, z: pos.z, vx: dir.x * 1.5 + rand(-0.2, 0.2), vy: 0.4, vz: dir.z * 1.5, life: 0.8, s0: 0.1, s1: 0.68, c0: [0.72, 0.72, 0.72], a0: 0.16 * big, drag: 2 });
+ // 枪口烟雾：几团淡灰烟随枪口前冲后缓慢上浮散开，按枪口强度缩放（消音器更小）。
+ const smokeScale = 0.4 + big * 0.9;
+ for (let i = 0; i < 3; i++) {
+   const f = i + 1;
+   const v = rand(1.1, 2.2) * f;
+   this.smoke.emit({
+     x: pos.x + dir.x * 0.04 * f + rand(-0.02, 0.02),
+     y: pos.y + dir.y * 0.04 * f + rand(-0.01, 0.025),
+     z: pos.z + dir.z * 0.04 * f + rand(-0.02, 0.02),
+     vx: dir.x * v + rand(-0.16, 0.16),
+     vy: dir.y * v * 0.7 + rand(0.18, 0.45),
+     vz: dir.z * v + rand(-0.16, 0.16),
+     life: rand(0.55, 1.05), s0: 0.08, s1: rand(0.4, 0.68) * smokeScale,
+     c0: [0.72, 0.72, 0.74], c1: [0.56, 0.56, 0.58],
+     a0: (0.24 - i * 0.045) * smokeScale, drag: 2.2, fadeIn: 0.05,
+   });
+ }
  if (light) this.flashLight(pos, 0xffb060, 4 * big, 0.06, 9); } tracer(from, to, color = [1.6, 1.2, 0.6]) {
     this.game.tape?.event(1,from,to);
     const len = from.distanceTo(to);
