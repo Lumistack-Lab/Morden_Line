@@ -820,9 +820,11 @@ class Game {
     return w;
   }
   async startGame(kind, cfg) {
+    const launch=this.pendingLaunch={};
     const matchKey = kind==='net' ? this.net.matchKey : null;
     this.menu.showLoadingOverlay('正在部署…');
     await new Promise(r => setTimeout(r, 30));
+    if(this.pendingLaunch!==launch || (cfg?.benchRoom&&this.net.room?.id!==cfg.benchRoom))return;
     if (kind==='net' && (!matchKey || this.net.matchKey!==matchKey || !this.net.room)) return;
     this.audio.init();
     this.clearWorld();

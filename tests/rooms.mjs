@@ -65,9 +65,18 @@ let browser,relay;try {
    })));
    console.error(errors);throw e;
  }
+ for(const peer of [host,guest])assert.equal(await peer.evaluate(async()=>{
+   const {menu,net,profile}=game,room=net.room.id,ci=profile.selClass||0,c=profile.classes[ci];
+   menu.loadoutFrom='netRoom';menu.showGunsmith(ci,'primary');
+   const button=document.querySelector('[data-range]');if(!button||button.disabled)return false;
+   await menu.tryGunAtRange({ci,which:'primary',id:c.primary,att:c.patt,camo:c.pcamo,from:'netRoom'});
+   if(game.mode?.kind!=='training'||net.room?.id!==room)return false;
+   if(net.isHost)game.exitToMenu();
+   return net.room?.id===room;
+ }),true);
  await host.evaluate(async()=>{const {buildNetCfg}=await import('./js/netmatch.js');game.net.start(buildNetCfg(game.net.room,game.net.room.cfg));});
  await host.waitForFunction(()=>game.state==='play');
- await guest.waitForFunction(()=>game.state==='play');
+ await guest.waitForFunction(()=>game.state==='play'&&game.mode?.isNet);
  const duo=[host,guest];
  if(process.env.MF_ROOM_MAP==='neon')for(const peer of duo){
    const state=await peer.evaluate(()=>[game.world.def.id,game.world.towers.length,game.mode.stations.items.length]);

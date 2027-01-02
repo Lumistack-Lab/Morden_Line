@@ -40,7 +40,7 @@ export function workbench(menu,ci,which,fxList,draft){
  <article><div class="bench-info"></div><div class="bench-bars"></div></article>
  <footer><div><button type="button" data-undo>撤销</button><button type="button" data-clear-kit>清空配件</button></div>
  <small>试枪不写入配装，返回放弃草稿</small>
- <div><button type="button" class="btn small ghost" data-range ${menu.game.editingKit||menu.game.net?.room?'disabled title="请先退出对局或联机房间"':''}>靶场试枪</button><button type="button" class="btn small" data-save-kit>保存改装</button></div></footer></div>`,'','gunsmith');
+ <div><button type="button" class="btn small ghost" data-range ${menu.game.editingKit||menu.game.mode?.isNet||menu.game.net?.starting?'disabled title="请先退出对局"':''}>靶场试枪</button><button type="button" class="btn small" data-save-kit>保存改装</button></div></footer></div>`,'','gunsmith');
  const $=sel=>page.querySelector(sel),search=$('input'),list=$('.bench-parts'),help=$('.bench-help');
  const stats=(att,paint=skin,name='')=>{
   const s=db.computeStats(id,att),bars=db.statBars(s),kg=s.weight??3.2;
