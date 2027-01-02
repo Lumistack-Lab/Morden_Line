@@ -7,11 +7,11 @@ import {ladder} from './mapKit.js';
 import {trim,breach,pier,effigy,rod} from './abbey.js';
 
 // Build botanical prototypes once, not one Object3D per leaf or root.
-function bole(kind){
+function bole(kind,coarse=false){
   const bend=[.3,-1.7,1.2,-.6,0][kind],top=kind===4?3:6;
   const pieces=[];
   function branch(a,b,r,t){
-    const v=new T.Vector3(...b).sub(new T.Vector3(...a)),g=new T.CylinderGeometry(t,r,v.length(),r>.3?9:5,1,true);
+    const v=new T.Vector3(...b).sub(new T.Vector3(...a)),g=new T.CylinderGeometry(t,r,v.length(),coarse?(r>.3?6:3):r>.3?9:5,1,true);
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),v.normalize()));
     g.translate(...a.map((p,i)=>(p+b[i])/2));
     const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setY(i,uv.getY(i)*Math.max(1,g.parameters.height*.42));
@@ -19,29 +19,35 @@ function bole(kind){
   }
   branch([0,-.6,0],[0,top,0],.54,.34);
   if(kind!==4)branch([0,6,0],[bend,13,0],.35,.14);
-  for(let j=0;j<6+kind%3;j++){
+  for(let j=0;j<(coarse?3:6+kind%3);j++){
     const a=(2.4+.21*kind)*j,x=Math.cos(a),z=Math.sin(a);
     branch([0,1.25,0],[x*1.85,-.18,z*1.85],.28,.055);
     if(kind===4)continue;
     const h=4.7+j*.88,end=[x*(2.4+kind*.26),h+2.5,z*2.4];
     branch([bend*Math.max(0,h-6)/7,h,0],end,.19,.092);
-    branch(end,[x*3.65,end[1]+1.67,z*3.65],.105,.012);
+    if(!coarse)branch(end,[x*3.65,end[1]+1.67,z*3.65],.105,.012);
   }
   const geo=mergeGeometries(pieces);for(const g of pieces)g.dispose();return geo;
 }
-function sprays(kind){
+function sprays(kind,coarse=false,compact=false){
   const p=[],uv=[],colors=[];
   function blade(a,b,c,d,k){
     for(const v of [a,b,c,c,d,a])p.push(...v);
     uv.push(0,0,1,0,1,1,1,1,0,1,0,0);
     for(const u of [.42,.55,1,1,.89,.42])colors.push(k*u,k*u,k*u);
   }
-  for(let j=0;j<(kind==='reed'?18:kind==='fern'?21:28);j++){
+  const blades=coarse?7:compact?11:kind==='reed'?18:kind==='fern'?21:28;
+  for(let j=0;j<blades;j++){
     const a=2.399*j,x=Math.cos(a),z=Math.sin(a),out=.42+(kind==='thorn'?.79:.5)*((j*13)%17)/17,h=(kind==='thorn'?1.05:.7)+(j*3%13)*.069;
     const v=(r,y,s=0)=>[x*r+z*s,y,z*r-x*s];
     if(kind==='reed'){
       blade(v(out*.55,-.13,-.032),v(out*.55,-.13,.032),v(out,h,.01),v(out,h,-.01),1);
       if(j%3===0)blade(v(out,h,-.046),v(out,h,.046),v(out,h+.24,.03),v(out,h+.24,-.03),.5);
+      continue;
+    }
+    if(coarse){
+      // Broad fans preserve the patch silhouette and height, not individual leaves.
+      blade(v(0,0,-.32),v(0,0,.32),v(out+.31,h+.18,.4),v(out+.31,h+.18,-.32),.79);
       continue;
     }
     blade(v(.06,0,-.024),v(.06,0,.024),v(out,h,.013),v(out,h,-.013),.51);
@@ -111,7 +117,8 @@ export function blackwood(w){
   }
   w.ownedArt.push(mat.crown);mat.crown.color.setHex(0x507360);
   function plant(kind,x,y,z,a,b,c,ang=0){
-    const k=kind+':'+Math.floor(x/55)+':'+Math.floor(z/55);
+    const span=kind==='brush'||kind==='thorn'?22:36;
+    const k=kind+':'+Math.floor(x/span)+':'+Math.floor(z/span);
     let row=rows.get(k);if(!row)rows.set(k,row={kind,items:[]});
     matrix.position.set(x,y,z);matrix.rotation.y=ang;matrix.scale.set(a,b,c);matrix.updateMatrix();row.items.push(matrix.matrix.clone());
   }
@@ -176,12 +183,60 @@ export function blackwood(w){
     }
   }
   for(const [x,z] of towers)lookout(w,x,z);plaza(w);
+  const coarse={crown:new T.IcosahedronGeometry(1,0).scale(5.3,4,5.3).translate(0,1.4,0),
+    thorn:sprays('thorn',true),brush:sprays('fern',true),reed:sprays('reed',true)};
+  for(let i=0;i<5;i++)coarse['bole'+i]=bole(i,true);
+  const compact={thorn:sprays('thorn',false,true),brush:sprays('fern',false,true)};
+  const diffuse=new Map(),stands=[];
+  function cheap(m){
+    if(!m.isMeshStandardMaterial)return m;
+    if(!diffuse.has(m)){
+      const alt=new T.MeshLambertMaterial({color:m.color,map:m.map,vertexColors:m.vertexColors,side:m.side});
+      diffuse.set(m,alt);w.ownedArt.push(alt);
+    }
+    return diffuse.get(m);
+  }
+  w.ownedArt.push(...Object.values(geo),...Object.values(coarse),...Object.values(compact));
   for(const {kind,items} of rows.values()){
     const obj=new T.InstancedMesh(geo[kind],mat[kind],items.length);
     for(let i=0;i<items.length;i++)obj.setMatrixAt(i,items[i]);
     obj.userData.keep=true;obj.castShadow=kind!=='reed'&&kind!=='brush';obj.receiveShadow=true;
-    obj.computeBoundingSphere();w.root.add(obj);w.ownedArt.push(obj);
+    obj.computeBoundingBox();
+    if(coarse[kind]){
+      const full=obj.boundingBox.clone();obj.geometry=coarse[kind];obj.computeBoundingBox();
+      obj.boundingBox.union(full);obj.geometry=geo[kind];
+    }
+    obj.boundingSphere=obj.boundingBox.getBoundingSphere(new T.Sphere());w.root.add(obj);w.ownedArt.push(obj);
+    stands.push({obj,kind,casts:obj.castShadow});
   }
+  // Keep collision and rustle buckets immutable. Reuse the same transforms at
+  // both LODs; only change the prototype when a stand crosses a distance band.
+  let preset,lastX=Infinity,lastZ=Infinity,lastFog=0;
+  const groundMat=land.ground.material;
+  land.setTier=q=>{
+    preset=q;lastX=Infinity;
+    land.ground.material=q.surface==='pbr'?groundMat:cheap(groundMat);
+    for(const {obj,kind,casts} of stands){
+      obj.material=q.surface==='pbr'?mat[kind]:cheap(mat[kind]);
+      obj.castShadow=casts&&(kind!=='thorn'||q.surface==='pbr');
+    }
+  };
+  w.animated.push(()=>{
+    if(!preset)return;
+    const {x,z}=w.game.camera.position,fog=w.scene.fog.density;
+    if((x-lastX)**2+(z-lastZ)**2<1&&Math.abs(fog-lastFog)<.0005)return;
+    lastX=x;lastZ=z;lastFog=fog;
+    // Only reject cells entirely beyond dense fog, including screen corners.
+    const far=3.9/Math.max(fog,.001);
+    for(const {obj,kind} of stands){
+      const {min,max}=obj.boundingBox,dist=Math.max(min.x-x,0,x-max.x)**2+Math.max(min.z-z,0,z-max.z)**2;
+      obj.visible=dist<far*far;
+      if(!obj.visible||!coarse[kind])continue;
+      const near=preset.id==='lite'&&compact[kind]||geo[kind];
+      const limit=preset.detail+(obj.geometry===near?3:0);
+      obj.geometry=dist>limit*limit?coarse[kind]:near;
+    }
+  });
   land.trunks=trunks;land.brush=brush;
   land.rustle=(x,z)=>buckets.get(key(x,z))?.some(([u,v,k])=>(x-u)**2+(z-v)**2<(k+.18)**2)??false;
   land.density=(x,z)=>Math.min(1,(buckets.get(key(x,z))||[]).reduce((a,[u,v,k])=>a+Math.max(0,k-Math.hypot(x-u,z-v)*.76),0));

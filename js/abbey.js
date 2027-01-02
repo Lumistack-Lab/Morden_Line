@@ -28,11 +28,14 @@ export function pier(w,x,y,z,h,r=.55,m='abbeyStone'){
 // overlapping rotated boxes with coplanar front faces.
 export function arch(w,x,y,z,width,height,m='carving',depth=.96,post=true){
   const r=width/2,base=y+height-r,k=Math.min(.39,r*.23);
-  if(post)for(const s of [-1,1])w.box(x+s*(r+k/2),y,z,k,height-r,depth,m,trim);
+  // Project the jamb into the reveal, rather than drawing the exact wall
+  // face twice. Recess the foot into the sill and match the arch spring.
+  const lip=post?.035:0;
+  if(post)for(const s of [-1,1])w.box(x+s*(r+k/2-lip),y-.018,z,k,height-r+.018,depth,m,trim);
   for(let i=0;i<15;i++){
     const g=new T.BoxGeometry(1,1,depth+(i===7?.11:0)),p=g.attributes.position;
     for(let j=0;j<p.count;j++){
-      const a=(i+.5-p.getX(j))*Math.PI/15,b=p.getY(j)>0?r+k*(i===7?1.35:1):r;
+      const a=(i+.5-p.getX(j))*Math.PI/15,b=r-lip+(p.getY(j)>0?k*(i===7?1.35:1):0);
       p.setXY(j,b*Math.cos(a),b*Math.sin(a));
     }
     g.computeVertexNormals();w.mesh(g,i===7?'abbeyStone':m,x,base,z);
@@ -89,11 +92,11 @@ export function abbey(w){
       for(const side of [-1,1]){
         pier(w,X+s*8.1,y,Z+side*8.1,clear,.74);
         box(s*21.7,y,side*21.7,1,clear,1,'foundation');
-        box(s*8.1,y+clear-.44,side*15.6,1.06,.44,15.2,'ashlar',trim);
-        box(s*22.96,y,side*19.8,1.24,clear,1.13,'foundation',trim);
+        box(s*8.1,y+clear-.44,side*15.6,1.06,.40,15.10,'ashlar',trim);
+        box(s*22.96,y+.024,side*19.8,1.24,clear-.048,1.13,'foundation',trim);
       }
-      box(s*7.6,y+clear-.47,0,1.06,.47,14,'ashlar',trim);
-      box(0,y+clear-.44,s*8.1,15,.44,1.03,'ashlar',trim);
+      box(s*7.6,y+clear-.47,0,1.06,.44,14,'ashlar',trim);
+      box(0,y+clear-.44,s*8.1,15,.41,1.03,'ashlar',trim);
       if(f){
         box(s*7.22,y,0,.42,1.05,14,'foundation');box(s*7.22,y+1.05,0,.51,.13,14,'carving',trim);
         for(const u of [-4.6,4.6])box(u,y,s*7.2,4.8,.99,.4,'abbeyStone');

@@ -1,17 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PRESETS,qualityOf,pixelRatio} from '../js/quality.js';
-test('one pipeline with four material resolutions, legacy settings map without losing a tier',()=>{
+test('independent render budgets, legacy settings map without losing a tier',()=>{
  assert.deepEqual(PRESETS.map(q=>q.id),['lite','medium','high','cinema']);
  assert.deepEqual(['low','basic','ultra'].map(id=>qualityOf(id).id),['lite','medium','cinema']);
  assert.deepEqual(PRESETS.map(q=>q.texture),[128,256,384,512]);
- const pipeline=({texture,aniso,id,name,...q})=>q;
- for(const q of PRESETS)assert.deepEqual(pipeline(q),pipeline(PRESETS[3]));
+ assert.deepEqual(PRESETS.map(q=>q.surface),['flat','diffuse','pbr','pbr']);
+ for(const key of ['budget','shadow','detail','ao','lights','contactSteps'])
+   for(let i=1;i<4;i++)assert.ok(PRESETS[i][key]>PRESETS[i-1][key],key);
+ assert.equal(PRESETS[0].bloom+PRESETS[0].ao+PRESETS[0].reflections,0);
 });
 test('clear mode keeps 1:1 at 1366 by 768 and caps HiDPI separately',()=>{
  Object.assign(globalThis,{innerWidth:1366,innerHeight:768,devicePixelRatio:1});
  const ratio=()=>pixelRatio(PRESETS[0],{capabilities:{maxTextureSize:8192}});
- assert.equal(ratio(),1);globalThis.devicePixelRatio=2;assert.equal(ratio(),1.5);
+ assert.equal(ratio(),1);globalThis.devicePixelRatio=2;assert.equal(ratio(),1);
+ globalThis.innerWidth=3840;globalThis.innerHeight=2160;
+ assert.ok(Math.abs(ratio()**2*3840*2160-1050000)<1);
 });
 import * as T from 'three';
 test('flat batches merge, preserve labels and restore original PBR materials',async()=>{

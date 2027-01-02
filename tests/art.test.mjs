@@ -712,7 +712,7 @@ test('2.4.1 interior cells and original weather',async()=>{
   const count=()=>w.cityMeshes.reduce((n,p)=>n+p.mesh.count,0);
   assert.equal(count(),3);assert.ok(w.solidAt(0,.4,-145));
   c.position.z=-133;viewCity(w,c,qualityOf('lite'));assert.equal(count(),2);
-  assert.deepEqual(Object.values(MAPS).filter(m=>m.env.sky==='night').map(m=>m.id).sort(),['kaldash','neon']);
+  assert.deepEqual(Object.values(MAPS).filter(m=>m.env.sky==='night').map(m=>m.id).sort(),['kaldash','midnight','neon']);
   assert.equal(MAPS.neon.env.exposure,1.16);
   const town=scene(MAPS.dune).world;town.finalize();assert.equal(town.signCount||0,0);town.dispose();
 });

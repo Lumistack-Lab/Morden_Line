@@ -43,7 +43,7 @@ export const EN = {
  "隐藏战斗弹窗、击杀播报与方向提示。系统通知请开启 Windows「请勿打扰」。": "Hide combat popups, kill reports, and direction hints. Enable Windows",
  "前哨站就在前面。塔楼上有个哨兵，先解决他。我们在这里掩护，你来决定开火时机。": "Outpost is ahead. There's a sentinel on the tower—take him first. We'll cover you; decide when to fire.",
  "灯塔呼叫布雷克，侦测到大批敌方增援正向你们位置靠近，撤离机预计九十秒后抵达。": "Lighthouse calls Blake: detected large enemy reinforcements approaching your position; extraction aircraft ETA ninety seconds.",
- "阴影、过滤和泛光立即生效。天气密度在换图后生效，纹理分辨率在刷新页面后生效。": "Shadow, filter, and bloom take effect immediately. Weather density applies after map swap; texture resolution applies after page refresh.",
+ "阴影、贴图过滤和泛光立即生效。天气密度在换图后生效。": "Shadows, filtering and bloom apply immediately. Weather density changes on map swap.",
  "致命与战术装备上限各 +1，投掷物补给速度翻倍（每 20 秒补一个手雷）。": "Tactical and lethal gear limits each +1; grenade resupply doubles (one grenade every 20 sec).",
  "请从本机 localhost 或 HTTPS 打开游戏后再开启麦克风。": "Open the game from localhost or HTTPS before enabling microphone.",
  "配装与战略支援在「编辑当前配装」里设置，联机时每位玩家使用各自的配装。": "Loadouts and strategic support are set in",
@@ -61,7 +61,7 @@ export const EN = {
  "敌方 AI 降两档 · 敌方爆炸减半 · 闪光短闪": "Enemy AI two tiers down · Enemy explosions halved · Flash brief flash",
  "frp-rib.com:25822（留空使用当前网页服务器）": "frp-rib.com:25822 (leave blank to use current web server)",
  "按强度命名 AI": "Rank AI names by difficulty",
- "现代战线 · MODERN FRONTLINE 3.0.7": "Modern Frontline 3.0.7",
+ "现代战线 · MODERN FRONTLINE 3.0.8": "Modern Frontline 3.0.8",
  "输入邀请或游戏地址 · TCP 用 域名:端口，加密入口用 wss://": "Invitation or game address · host:port for TCP, wss:// for TLS",
  "连接 / 加入": "Connect / Join",
  "返回本机": "Local server",
@@ -241,7 +241,7 @@ export const EN = {
  "带夜视仪支架、配重包与通讯天线": "With night vision mount, weight package, and comms antenna",
  "只保护躯干要害，没有背包与护肩": "Only protects torso vital areas; no backpack or shoulder armor",
  "左键点击地图：放置全局可见标记": "Left-click map: place globally visible marker",
- "现代战线 v3.0.7 ·": "Modern Frontline v3.0.7 ·",
+ "现代战线 v3.0.8 ·": "Modern Frontline v3.0.8 ·",
   "切换投掷物": "Cycle throwables",
   "左侧头": "Lean left",
   "右侧头": "Lean right",
@@ -1606,8 +1606,13 @@ export const EN = {
  "执行": "Execute",
  "飞行": "Fly",
  "补给": "Resupply",
- "建议先保持 100% 渲染比例。切档即时生效，基础贴图尺寸重启后更新。": "Start at 100% scale. Presets apply now; base texture resolution changes on restart.",
+ "低配先试性能档和 100% 渲染比例，仍卡顿可将比例调至 80%。": "On slower PCs, try Performance at 100% scale first, then 80% if needed.",
  "清晰": "Clear",
+    "性能": "Performance",
+    "核显优先 · 约 105 万基础像素，合批材质、近景阴影，关闭屏幕空间遮蔽和泛光": "Integrated GPUs · 1.05 MP base cap, batched shading, near shadows, no SSAO or bloom",
+    "均衡 · 约 210 万基础像素，漫反射材质、轻量遮蔽和泛光": "Balanced · 2.1 MP base cap, diffuse shading, light AO and bloom",
+    "高 · 物理材质、接触阴影、湿地反射与立体光场": "High · PBR, contact shadows, wet reflections and light volumes",
+    "极致 · 高精度阴影、更远的植被细节与多采样反射": "Extreme · Fine shadows, longer vegetation detail range and multi-sample reflections",
  "均衡": "Balanced",
  "核显 / 轻薄本 · 轻量阴影、环境光遮蔽、低分辨率泛光，保留抗锯齿与天际线": "Integrated GPU \u00b7 Light shadows, AO, low-res bloom, skyline and AA",
  "入门独显 · 完整天际线、漫反射光照与动态阴影": "Entry GPU \u00b7 Full skyline, diffuse lighting and dynamic shadows",
@@ -2281,10 +2286,10 @@ export const EN_PATTERNS = [
  },
  {
   "parts": [
-   "现代战线 v3.0.7 · ",
+   "现代战线 v3.0.8 · ",
    " 单机指令"
   ],
-  "en": "Modern Frontline v3.0.7 · {0} Sandbox Commands"
+  "en": "Modern Frontline v3.0.8 · {0} Sandbox Commands"
  },
  {
   "parts": [

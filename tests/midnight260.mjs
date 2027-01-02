@@ -40,10 +40,10 @@ try {
       for(let i=0;i<310&&Math.hypot(b.x-p.pos.x,b.z-p.pos.z)>.16;i++)walk({fwd:true});
       if(p.pos.distanceTo(b)>.28)failures.push([a.toArray(),b.toArray(),p.pos.toArray()]);
     }
-    for(const [x,z,yaw,n,label] of [[-45,32,Math.PI/2,680,'bridge'],[-47,58,Math.PI/2,380,'deep'],[13,102,Math.PI,400,'bog'],[12,-75,0,250,'hall'],[-46,-26,Math.PI/2,211,'falls']]){
+    for(const [x,z,yaw,n,label] of [[-45,32,Math.PI/2,680,'bridge'],[-47,58,Math.PI/2,860,'deep'],[13,102,Math.PI,400,'bog'],[12,-75,0,250,'hall'],[-46,-26,Math.PI/2,211,'falls']]){
       p.pos.set(x,w.groundHeight(x,z,45,.3),z);p.yaw=yaw;p.vel.set(0,0,0);p.onGround=true;let wet=0;
-      for(let i=0;i<n;i++){walk({fwd:true,sprint:true,jumpPressed:label==='deep'&&i%44===0});wet=Math.max(wet,p.waterDepth||0);}
-      if(label==='bridge'&&p.pos.x>-83||label==='deep'&&p.pos.x<-63||label==='bog'&&wet<.43||label==='hall'&&p.pos.z>-83||label==='falls'&&p.pos.x>-48)failures.push([label,p.pos.toArray(),wet]);
+      for(let i=0;i<n;i++){walk({fwd:true,sprint:true});wet=Math.max(wet,p.waterDepth||0);}
+      if(label==='bridge'&&p.pos.x>-83||label==='deep'&&(p.pos.x>-80||wet<.9||wet>1.05)||label==='bog'&&wet<.43||label==='hall'&&p.pos.z>-83||label==='falls'&&p.pos.x>-48)failures.push([label,p.pos.toArray(),wet]);
     }
     p.pos.set(5,39,-38);p.yaw=Math.PI;p.onGround=true;p.vel.set(0,0,0);p.hp=100;
     let opened=false;
@@ -55,17 +55,19 @@ try {
     return {failures,opened,landed:p.onGround,hp:p.hp,at:p.pos.toArray()};
   });
   console.log('walk',JSON.stringify(result));
-  const shots=[['falls',-46,-16,.75,.52],['gate',-110,55,0,.38],['temple',-110,-2,0,.43,19.2],['garden',0,-51,-.3,.21,39.09],['hall',12,-82,0,.2,39],['bridge',-42,32,1.57,.08],['library',-23,-101,.34,0,39],['gallery',12,-103,3.14,-.23,45],['stairs',-91.5,-4,0,.42,6],['forest',20,48,0,0],['marsh',13,126,0,-.06],['plaza',78,6,-.55,.04],['lite',10,31,-.3,0]];
+  const shots=[['falls',-46,-16,.75,.52],['gate',-110,55,0,.38],['temple',-110,-2,0,.43,19.2],['garden',0,-51,-.3,.21,39.09],['hall',12,-82,0,.2,39],['bridge',-42,32,1.57,.08],['library',-23,-101,.34,0,39],['gallery',12,-103,3.14,-.23,45],['stairs',-91.5,-4,0,.42,6],['floor',-110,7,0,-.38,6],['forest',20,48,0,0],['marsh',13,126,0,-.06],['plaza',78,6,-.55,.04],['cinema',20,48,0,0],['medium',20,48,0,0],['lite',20,48,0,0],['high',20,48,0,0]];
+  const frames={};
   for(const shot of shots){
     const state=await page.evaluate(({shot,review})=>{
       const [id,x,z,yaw,pitch,alt]=shot,g=game,p=g.player,w=g.world;
-      if(id==='lite'){g.settings.quality='lite';g.applyQuality();}
+      if(['lite','medium','high','cinema'].includes(id)){g.settings.quality=id;g.applyQuality();}
       p.pos.set(x,alt??w.land.sample(x,z),z);p.vel.set(0,0,0);p.onGround=true;p.eyeSmooth=p.pos.y+1.62;p.lastEyeBase=p.pos.y;p.pitch=pitch;p.yaw=yaw;
       p.updateCamera(.05);w.update(2,g.time,g.camera.position);
-      g._pendingFrameDt=.035;g.frame();
-      return {pos:p.pos.toArray(),gl:g.renderer.getContext().getError(),fog:w.scene.fog.density,frame:review?g.canvas.toDataURL():null};
+      const info=g.renderer.info;info.autoReset=false;info.reset();
+      w.sun.shadow.needsUpdate=true;g._pendingFrameDt=.035;g.frame();info.autoReset=true;
+      return {calls:info.render.calls,tri:info.render.triangles,ao:g.lightField.enabled,bloom:g.bloom.enabled,gl:g.renderer.getContext().getError(),fog:w.scene.fog.density,frame:review?g.canvas.toDataURL():null};
     },{shot,review:!!out});
-    const {frame,...stats}=state;console.log(shot[0],stats);
+    const {frame,...stats}=state;frames[shot[0]]=stats;console.log(shot[0],stats);
     if(frame)writeFileSync(join(out,shot[0]+'.png'),Buffer.from(frame.split(',')[1],'base64'),{flag:'wx'});
     assert.deepEqual(errors,[]);assert.equal(stats.gl,0);
   }
@@ -78,5 +80,7 @@ try {
     await g.startGame('mp',{mode:'tdm',map:'dune',diff:-1});g._pendingFrameDt=.035;g.frame();return [g.world.def.id,!!g.audio.loops.falls,g.renderer.getContext().getError()];
   });
   assert.deepEqual(clean,['dune',false,0]);assert.deepEqual(errors,[]);
+  assert.ok(!frames.lite.ao&&!frames.lite.bloom&&frames.high.ao&&frames.high.bloom);
+  assert.ok(frames.lite.tri<frames.high.tri&&frames.lite.calls<frames.high.calls);
   assert.deepEqual(result.failures,[]);assert.ok(result.opened&&result.landed&&result.hp===100&&result.at[1]<13);
 }finally{await browser?.close();child.kill();rmSync(save,{recursive:true,force:true});}

@@ -137,11 +137,17 @@ test('only forest gunfire expands to its audible radius in six discrete colours'
   }
   assert.equal(colors.size,6);player.pos=foot(13,118);assert.deepEqual(radar.waves(100),[]);
 });
-test('deep channel runs to both boundaries; bridge has clearance, marsh releases drag',()=>{
+test('continuous ford, localized rock collision, bridge clearance and drag recovery',()=>{
   for(let z=rim+.5;z<136;z+=.5){
     const x=stream(z),p=foot(x,z);assert.ok(land.deep(x,p.y,z));
-    assert.ok(land.waterAt(p).depth>3);land.current(p,new V(),.36);assert.ok(Math.abs(p.x-x)>8);
+    const depth=land.waterAt(p).depth;
+    if(Math.abs(z-bridgeZ)>10)assert.ok(depth>.93&&depth<1);
+    else if(Math.abs(z-bridgeZ)<5)assert.ok(w.ceilingHeight(x,z,p.y,.36)-p.y>1.9);
   }
+  for(const {x,y,z} of land.riverRocks)assert.ok(w.solidAt(x,y+.65,z,.1));
+  const ford=foot(stream(58),58);w.collide(ford,new V(),.36,1.8);
+  assert.equal(ford.x,stream(58));assert.ok(land.resistance({pos:ford},1)<.5);
+  assert.ok(land.sample(axis,-12)<5.9&&w.groundHeight(axis+3,-12,6,.3)===6);
   const a={pos:foot(13,118)};land.wetContact(a);assert.ok(a.inWater&&land.resistance(a,1)<.71);
   a.pos.set(-65,6.16,32);land.wetContact(a);assert.ok(!a.inWater&&land.resistance(a,1)>.99);
   for(const h of land.hoops)assert.ok(h.bottom-h.floor>2.7&&h.beam<h.ceiling);

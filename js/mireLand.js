@@ -29,15 +29,20 @@ export function fallsDistance(p){return Math.hypot(Math.max(0,Math.abs(p.x-throa
 function grade(x,z){
   const b=bank(x,z),v=riverY(z),m=marsh(x,z);
   const noise=Math.sin(.085*x+.09*z)*.72+.46*Math.sin(.16*z-.06*x)+.22*Math.sin(.21*z+.32*x);
-  // Bank shelves are wadeable. A submerged scarp drops into an unfordable thalweg.
-  const bed=v-3.9+3.26*smooth(b,-5,-1.6)+.64*smooth(b,-1.6,0)+1.04*smooth(b,0,3);
+  // The rendered bed is also the walkable floor. No invisible water lid.
+  // Keep headroom below the bridge deck, with gradual entry from either end.
+  const arch=(1-smooth(Math.abs(z-bridgeZ),5.3,10))*(1-smooth(b,-2,0));
+  const bed=v-.96+.96*smooth(b,-5,0)+1.04*smooth(b,0,4)-.9*arch;
   let base=lerp(6,9.8,(1-smooth(z,-30,23))*smooth(x,-49,1));
   base+=noise*smooth(x,-83,-43)*(1-smooth(z,88,110));
   base=lerp(base,10.1,smooth(x,35,51)*(1-smooth(z,16,29)));
   base=lerp(base,6,(1-smooth(Math.abs(z-bridgeZ),7,15))*(1-smooth(Math.abs(x-throat),22,34)));
   base=lerp(base,bogY+.56+.1*noise,smooth(z,66,102));
   base=lerp(bogY-.72+.72*smooth(m,.16,1),base,smooth(m,1,1.42));
-  return lerp(bed,base,smooth(b,2.7,13));
+  // Cut a shallow foundation pocket below the flagstones. The former
+  // flat terrain at exactly y=6 competed with the entire ground floor.
+  const apron=Math.max(Math.abs(x-axis)-23,Math.abs(z-centre)-24);
+  return lerp(5.84,lerp(bed,base,smooth(b,3.7,13)),smooth(apron,0,1));
 }
 // The upper bed is a separate patch, avoiding a sloping triangle up the cliff.
 export const headBed=(x,z)=>springY(z)-.57+.57*smooth(Math.abs(x-springX(z)),2.5,5.2)+.85*smooth(Math.abs(x-springX(z)),5.2,8.7);
@@ -51,7 +56,7 @@ export function terrain(w){
       const x=Math.round(p.getX(i)),z=Math.round(p.getZ(i)),b=bank(x,z),m=marsh(x,z);
       p.setY(i,height(x,z));uv.setXY(i,x/4,z/4);
       shade.set(b<1||m<1?0x898b78:z>100?0xc6b795:trail(x,z)<1.75?0xe7ceae:0xbdc4a8);
-      shade.multiplyScalar((1-.29*undergrowth(x,z))*(.92+.08*Math.sin(2*x+z)));tint.push(...shade.toArray());
+      shade.multiplyScalar((1-.04*undergrowth(x,z))*(.92+.08*Math.sin(2*x+z)));tint.push(...shade.toArray());
     }
     g.setAttribute('color',new T.Float32BufferAttribute(tint,3));g.computeVertexNormals();
     const m=w.surfaceMat(mat).clone();m.vertexColors=true;w.ownedArt.push(m);
@@ -104,16 +109,9 @@ export function terrain(w){
   };
   land.resistance=(a,dt)=>{
     const p=a.pos,wet=land.waterAt(p),mud=p.z>=99&&p.y<=sample(p.x,p.z)+.1;
-    const k=wet?lerp(.86,.655,smooth(wet.depth,.04,.72)):mud?.90:1;
+    const k=wet?.kind==='river'?lerp(.87,.46,smooth(wet.depth,.02,.96)):
+      wet?lerp(.86,.655,smooth(wet.depth,.04,.72)):mud?.90:1;
     return a.traction=T.MathUtils.damp(a.traction??1,k,k<1?14:9,dt);
-  };
-  // Deep current sweeps immersed bodies back to the near shelf. Never clamp
-  // actors above the waterline: the span and parachutes remain physical.
-  land.current=(p,v,r)=>{
-    if(!land.deep(p.x,p.y,p.z))return;
-    const mid=stream(p.z),s=p.x<mid?-1:1;
-    p.x=mid+s*(width(p.z)-1.8+r*.4);v.x=s*Math.max(1.15,s*v.x);v.y=Math.max(v.y,-5);
-    p.y=Math.max(p.y,sample(p.x,p.z));
   };
   return sample;
 }

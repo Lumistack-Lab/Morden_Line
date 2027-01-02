@@ -1,4 +1,4 @@
-# Morden Line · Modern Frontline 3.0.7
+# Morden Line · Modern Frontline 3.0.8
 
 English | [简体中文](README.md)
 
@@ -18,7 +18,8 @@ The repository is named **Morden Line**; the game is titled 现代战线 (Modern
 - **Tactical systems**: helmets and body armor, 15 perks, 8 killstreaks, lethal and tactical equipment, two-layer deployment, night vision, thermal optics and custom keybinds.
 - **Maps and destruction**: six multiplayer maps — Dune Town, Frost Refinery, Neon City, Freight Yard, Border Airport and Midnight Swamp Manor; vehicles, oil drums and fuel tanks take progressive damage and chain-detonate.
 - **Multiplayer**: a zero-dependency Node.js room server for up to 16 humans, with chat, voice, invitations and version notices. Only the creator configures and starts matches.
-- **Graphics presets**: Clear (integrated GPUs, batching with real lighting, low-sample AO and contact shadows, low-res bloom, dynamic shadows and skyline), Balanced (diffuse textures, dynamic shadows and light AO), High (PBR, contact shadows and shafts), Extreme (up to 8192-wide panorama, microdetail and screen-space wet street reflections, not hardware RT). Keep render scale at 100% first. Restart for texture generation size.
+- **Graphics presets**: Performance (1.05 MP base cap, spatial batching, near shadows, no SSAO or bloom), Balanced (diffuse shading, light AO and bloom), High (PBR, contact shadows and light volumes), Extreme (longer vegetation detail range, finer shadows and multi-sample wet street reflections). All retain anti-aliasing. Render scale is independent.
+- **Midnight Swamp Manor**: take the bridge for speed or wade between rocks. Deeper water slows movement. The forest has more fill light and the temple floor and arches no longer share overlapping faces.
 
 ## Quick Start
 

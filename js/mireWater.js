@@ -47,6 +47,15 @@ export function water(w){
   for(const [x,z,r] of [[-66,-37,1.05],[-61,-39,1.45],[-70,-33,1.39],[-62,-31,1.05]]){
     const y=z<rim?springY(z):riverY(z);w.mesh(new T.DodecahedronGeometry(r),'strata',x,y,z);drum(w,x,z,y-r,y+r*.8,r*.88,'rock');
   }
+  // Stagger exposed boulders, with individual cylinders matching their
+  // visible footprint. Keep the bridge approaches and open fords clear.
+  land.riverRocks=[];
+  for(const [z,offset,r] of [[-21,-6,1.28],[-15,4,.91],[-3,-2,1.16],[9,7,1.24],[16,-6,.94],
+    [47,5,1.13],[51,-7,.89],[68,1,1.29],[79,-6,1.08],[86,5,1.3],[105,-4,1.18],[118,7,1.12],[128,-8,1.36]]){
+    const x=stream(z)+offset,y=land.sample(x,z);
+    w.mesh(new T.DodecahedronGeometry(1,1).scale(r,1.52*r,r),'strata',x,y+.23,z);
+    drum(w,x,z,y-.12,y+.23+1.43*r,.89*r,'rock');land.riverRocks.push({x,y,z,r});
+  }
   const litter=[],fog=[];
   for(const [x,z,a,b] of pools){
     sheet(new T.PlaneGeometry(a*2.52,b*2.52).rotateX(-Math.PI/2).translate(x,bogY,z),'bog');
@@ -73,13 +82,17 @@ export function water(w){
     }`});
   const cloud=new T.Points(g,mist);cloud.renderOrder=3;w.root.add(cloud);w.ownedArt.push(mist);
   const env=w.def.env,audio=game.audio;let next=0;
+  const ground=new T.Color(env.ground),bounce=new T.Color(0xd4deeb);
   w.animated.push((t,dt)=>{
     clock.value=t;const p=game.camera.position,k=1-Math.exp(-5*dt);
     const canopy=undergrowth(p.x,p.z)*(1-T.MathUtils.smoothstep(p.y-land.sample(p.x,p.z),7,16));
     if(w.sun){
-      w.hemi.intensity+=(env.hemi*(1-.35*canopy)-w.hemi.intensity)*k;
-      w.scene.fog.density+=(env.fogDensity+.046*canopy-w.scene.fog.density)*k;
-      w.scene.fog.color.set(env.fog).multiplyScalar(1-.53*canopy);
+      // Lift vertical bark and the shaded side of nearby foliage with cool
+      // diffuse bounce. Keep the moon, sky and exposed stone terrace unchanged.
+      w.hemi.groundColor.copy(ground).lerp(bounce,canopy);
+      w.hemi.intensity+=(env.hemi*(1+1.14*canopy)-w.hemi.intensity)*k;
+      w.scene.fog.density+=(env.fogDensity+.015*canopy-w.scene.fog.density)*k;
+      w.scene.fog.color.set(env.fog).multiplyScalar(1+.34*canopy);
     }
     if(!audio?.ctx||!audio.field?.falls?.length||t<next)return;next=t+.12;
     const source={x:T.MathUtils.clamp(p.x,-70,-60),y:T.MathUtils.clamp(p.y,5,39),z:-33};

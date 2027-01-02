@@ -325,7 +325,7 @@ function sampleMap(map,scale,aniso){
   map.anisotropy=aniso;map.needsUpdate=true;
 }
 export function tuneMaterials(q,limit,palette={}) {
-  const vary=fineTerrain;
+  const pbr=q.surface==='pbr',vary=pbr?fineTerrain:q.id==='medium'?macroVariation:plain;
   for(const m of [MATS.windowLit,MATS.windowDark]){
     const fn=q.surface==='pbr'?interiorGlass:plain;
     if(m.onBeforeCompile!==fn){m.onBeforeCompile=fn;m.needsUpdate=true;}
@@ -333,14 +333,14 @@ export function tuneMaterials(q,limit,palette={}) {
   for(const [key,m] of Object.entries(MATS)){
     if(!m.normalMap||!m.roughnessMap||!m.map||/^(sand|snow|dirt|grass|rock|rockSnow|asphalt|asphaltWet|brick|brickDark|concrete|concreteDark|plaster|plasterWhite|plasterBlue|plasterRed)$/.test(key))continue;
     const fn=q.surface==='pbr'&&['gunMetal','gunSteel','darkMetal'].includes(key)?wornEdge:
-      !key.startsWith('container')?fineSurface:plain;
+      pbr&&!key.startsWith('container')?fineSurface:plain;
     if(m.onBeforeCompile!==fn){m.onBeforeCompile=fn;m.needsUpdate=true;}
   }
   for(const key of ['sand','snow','dirt','grass','rock','rockSnow','asphalt','asphaltWet',
     'brick','brickDark','concrete','concreteDark','plaster','plasterWhite','plasterBlue','plasterRed']) {
     const m=MATS[key];
     const surface=key==='asphaltWet'&&q.surface==='pbr'?wetStreet:
-      /^(brick|concrete|plaster)/.test(key)?relief:vary;
+      q.id==='cinema'&&/^(brick|concrete|plaster)/.test(key)?relief:vary;
     if(m.onBeforeCompile!==surface) { m.onBeforeCompile=surface; m.needsUpdate=true; }
   }
   const aniso=Math.max(1,Math.min(q.aniso,limit));

@@ -121,12 +121,14 @@ export function viewCity(world,camera,q){
   // Shells remain visible through the fog. Fine fixtures use smaller
   // budgets than the silhouette; zoom restores the longer sight line.
   const density=world.scene.fog?.density||.0084;
-  const zoom=Math.max(1,camera.projectionMatrix.elements[5]*.73);
+  const optic=world.game?.opticPass;
+  const zoom=Math.max(1,camera.projectionMatrix.elements[5]*.73,
+    optic?.enabled ? .73/Math.tan(optic.zoomCamera.fov*Math.PI/360) : 1);
   const range=2.4/density;
   const record=world.resident??={eye:new T.Vector3(),rotation:new T.Quaternion()};
-  if(record.q===q&&record.range===range&&record.fov===camera.fov&&record.aspect===camera.aspect&&
+  if(record.q===q&&record.range===range&&record.zoom===zoom&&record.fov===camera.fov&&record.aspect===camera.aspect&&
      record.eye.distanceToSquared(eye)<1.5&&record.rotation.angleTo(camera.quaternion)<.044)return;
-  record.range=range;record.q=q;record.fov=camera.fov;record.aspect=camera.aspect;
+  record.range=range;record.zoom=zoom;record.q=q;record.fov=camera.fov;record.aspect=camera.aspect;
   record.eye.copy(eye);record.rotation.copy(camera.quaternion);
   // Pad the side planes for camera motion inside one residency interval.
   const expanded=record.expanded??=new T.Frustum();
@@ -138,18 +140,19 @@ export function viewCity(world,camera,q){
   for(const plane of expanded.planes)plane.constant+=1.35;
   // Only repaint the modern exterior. Both upper tiers retain the PBR pass.
   for(const page of world.cityMeshes)if(page.m.userData.paintInside){
-    const band=true;
+    const band=q.id==='cinema';
     if(page.mesh.material.userData.cityBand!==band)
       page.mesh.material=material(world,page.m,world.citySurfaceTier||q.surface,band);
   }
   // Scope zoom increases the draw distance. Do not alter physical cover.
-  const interior=137*zoom;
+  const interior=(q.id==='lite'?48:q.id==='medium'?76:q.id==='high'?105:137)*zoom;
+  const trimRange=(q.id==='lite'?42:q.id==='medium'?70:q.id==='high'?105:155)*zoom;
   viewPanels(world,expanded,eye,interior,range);
   let changed=false;
   for(const cell of world.cityCells){
     const d=cell.box.distanceToPoint(eye);
-    const limit=cell.inside?Math.min(range,interior):cell.finish?Math.min(range,155*zoom):range;
-    const show=d<shadow||(d<limit&&expanded.intersectsBox(cell.box));
+    const limit=cell.inside?Math.min(range,interior):cell.finish?Math.min(range,trimRange):range;
+    const show=(!cell.cinema||q.id==='cinema')&&(d<shadow||(d<limit&&expanded.intersectsBox(cell.box)));
     if(show!==cell.show){cell.show=show;changed=true;}
   }
   for(const page of world.cityMeshes)if(changed||!page.last)stream(page,world.citySurfaceTier==='pbr');
@@ -218,7 +221,7 @@ export function viewActors(game){
   // individual parts: collision, fire, repair and scorched car wrecks stay live.
   const density=world.scene?.fog?.density;
   const eye=camera.position,far=density?2.4/density:Infinity;
-  trafficView(world,eye,far,false);
+  trafficView(world,eye,far,q.id==='lite');
   for(const b of bots){
     const root=b.model?.root;if(!root)continue;
     const d=camera.position.distanceTo(b.pos);

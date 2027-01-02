@@ -13,7 +13,7 @@ export function buildNav(w){
   const local=[],floors=[];
   function column(x,z,r){
     local.length=floors.length=0;
-    if(z>=rim||x>=headLeft&&x<=headRight){const y=w.land.sample(x,z);if(!w.land.deep(x,y,z))floors.push(y);}
+    if(z>=rim||x>=headLeft&&x<=headRight)floors.push(w.land.sample(x,z));
     const nearby=w._gatherBoxes(x-r,z-r,x+r,z+r);
     for(let i=0;i<w._candCount;i++){
       const b=boxes[nearby[i]];
@@ -33,7 +33,7 @@ export function buildNav(w){
       if(last-y<1.87||blocked(y))continue;
       const height=w.groundHeight(x,z,y,.36);
       if(height-y>.42)continue;
-      const id=nodes.length;nodes.push({x,y:height,z,c,id,below:head[c]});head[c]=id;last=height;
+      const id=nodes.length;nodes.push({x,y:height,z,c,id,below:head[c],ford:w.land.deep(x,height,z)});head[c]=id;last=height;
     }
   }
   const count=nodes.length,adj=new Int32Array(count*8).fill(-1);
@@ -92,6 +92,7 @@ export function buildNav(w){
       if(!(p.c%3))rooms.push(point(p));
       if(inTemple(p.x,p.z)&&Math.abs(p.x-axis)<20&&p.z>-30&&p.z<6)gates.push(id);
     }else if(Math.max(Math.abs(p.x),Math.abs(p.z))<h-4&&w.ceilingHeight(p.x,p.z,p.y,.4)>p.y+3){
+      if(p.ford)continue;
       outside.push(id);
       if(!inTemple(p.x,p.z)&&p.z>35&&p.z<112&&p.x>-42&&p.x<72&&p.y<12)low.push(id);
       if(p.z<rim-5&&p.z>-106&&Math.abs(p.x)<105&&p.y>=39)high.push(id);
@@ -123,7 +124,10 @@ export function buildNav(w){
       while(k*2+1<length){let j=k*2+1;if(j+1<length&&f[heap[j+1]]<f[heap[j]])j++;
         if(f[last]<=f[heap[j]])break;heap[k]=heap[j];slot[heap[k]]=k;k=j;}
       if(length){slot[last]=k;heap[k]=last;}
-      for(let j=0;j<8;j++)offer(adj[id*8+j],g[id]+(j<4?1:1.414),id);
+      for(let j=0;j<8;j++){
+        const next=adj[id*8+j];
+        if(next>=0)offer(next,g[id]+(j<4?1:1.414)*(nodes[next].ford?2.1:1),id);
+      }
       const next=extra.get(id);if(next)for(const t of next)offer(t,g[id]+links.get(id*count+t).cost,id);
     }
     if(slot[goal]!==-2)return null;

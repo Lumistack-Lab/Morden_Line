@@ -1177,7 +1177,7 @@ export class World {
     if(id==='neon')this.scene.fog.density=env.fogDensity;
     if(this.staticReady){
       cityTier(this,q.surface);surfaceTier(this,q.surface);updateSkyline(this,q);localLandmarks(this,q);
-      facadeTier(this,q);fieldTier(this,q);
+      facadeTier(this,q);fieldTier(this,q);this.land?.setTier?.(q);
       if(pbr&&!this.lightVolume){this.lightVolume=bakeLightVolume(this);this.ownedArt.push(this.lightVolume.texture);}
     }
     this.sun.castShadow=q.shadow>0;
@@ -1592,7 +1592,6 @@ export class World {
     // Range plates are moving entities; don't put them in the static ray grid,
     // which would intercept their own scored hits before RangeTarget.hitTest.
     if(this.rangePlates)for(const t of this.rangePlates)t.block(pos,vel,radius,height);
-    this.land?.current?.(pos,vel,radius);
     const bx = this.boxes;
     for (let iter = 0; iter < 2; iter++) {
       const beforeX=pos.x,beforeZ=pos.z;

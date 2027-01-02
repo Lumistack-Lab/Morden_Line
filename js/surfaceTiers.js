@@ -90,6 +90,26 @@ function flatBatch(w) {
     s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',
       'outgoingLight += diffuseColor.rgb * .14;\n#include <opaque_fragment>');
   };
+  if(w.land && k>90000){
+    // One atlas, shared vertex buffers. Separate index lists and tight bounds let
+    // both the view and the shadow camera reject entire outlying buildings.
+    const group=new T.Group(),pages=new Map(),v=new T.Vector3();
+    for(let i=0;i<k;i+=3){
+      const x=(pos[3*i]+pos[3*i+3]+pos[3*i+6])/3,z=(pos[3*i+2]+pos[3*i+5]+pos[3*i+8])/3;
+      const key=Math.floor(x/48)+','+Math.floor(z/48);
+      let page=pages.get(key);
+      if(!page)pages.set(key,page={indices:[],box:new T.Box3()});
+      page.indices.push(i,i+1,i+2);
+      for(let j=i;j<i+3;j++)page.box.expandByPoint(v.fromArray(pos,j*3));
+    }
+    for(const {indices,box} of pages.values()){
+      const part=new T.BufferGeometry();
+      for(const [name,attr] of Object.entries(geometry.attributes))part.setAttribute(name,attr);
+      part.setIndex(indices);part.boundingBox=box;part.boundingSphere=box.getBoundingSphere(new T.Sphere());
+      const mesh=new T.Mesh(part,material);mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+    }
+    w.root.add(group);return group;
+  }
   const batch=new T.Mesh(geometry,material);batch.castShadow=true;batch.receiveShadow=true;w.root.add(batch);return batch;
 }
 export function surfaceTier(w,tier) {

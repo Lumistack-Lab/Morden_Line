@@ -433,7 +433,7 @@ export class Menu {
       <div style="position:absolute;right:40px;bottom:30px;text-align:right;font-size:12px;color:#777;line-height:1.9;pointer-events:none;max-width:52vw">
         <div>${kbdMv()}移动 ${kbd1('sprint')}冲刺 ${kbd1('crouch')}蹲/滑铲 ${kbd1('jump')}跳跃 ${kbd1('reload')}换弹 ${kbd1('melee')}近战 ${kbd1('blade')}持刀</div>
         <div>${kbd1('leanLeft')}左侧头 ${kbd1('leanRight')}右侧头 ${kbd1('interact')}互动 ${kbd1('ping')}标点 ${kbd1('map')}战术地图 ${kbd1('nvg')}夜视仪 ${kbd1('support')}战略轮盘 ${kbd1('throwSlot')}切换投掷物 · 左高右低 ${kbd1('prone')}趴下 · Enter 聊天/麦克风 ${kbd1('scoreboard')}记分板</div>
-        <div style="color:#555;margin-top:6px">现代战线 v3.0.7 · ${kbd1('commands')} 单机指令</div>
+        <div style="color:#555;margin-top:6px">现代战线 v3.0.8 · ${kbd1('commands')} 单机指令</div>
       </div>`, 'dim', 'main');
     this.on(r,'[data-replays]',()=>replayMenu(this));
     this.on(r,'[data-last-clip]',()=>this.game.lastClip?.save());
@@ -1109,12 +1109,12 @@ export class Menu {
           <section data-panel="display">
             <div class="set-row gradeRow"><span>画面质量</span><div class="seg" data-q="1">${PRESETS.map(q => `<div data-v="${q.id}" class="${S.quality === q.id ? 'sel' : ''}">${q.name}</div>`).join('')}</div></div>
             <div class="qualityNote" data-quality-note>${qualityLabel(S.quality)}</div>
-            <div class="qualityNote">建议先保持 100% 渲染比例。切档即时生效，基础贴图尺寸重启后更新。</div>
+            <div class="qualityNote">低配先试性能档和 100% 渲染比例，仍卡顿可将比例调至 80%。</div>
             ${rng('renderScale', '渲染分辨率比例', 0.5, 1, 0.05, fmts.renderScale)}
             <div class="set-row"><span>帧率上限</span><select data-setting="frameLimit"><option value="0">跟随浏览器 / 显示器</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option><option value="165">165 FPS</option><option value="240">240 FPS</option></select></div>
             <div class="qualityNote">网页无法切换显卡驱动垂直同步；实际帧率也受浏览器和显示器刷新率限制。渲染分辨率比例会降低画面内部像素数，不会更改 Windows 桌面分辨率。</div>
             ${rng('fov', '视野 (FOV)', 65, 100, 1, fmts.fov)}
-            <div style="font-size:11px;color:#777;margin-top:8px">阴影、过滤和泛光立即生效。天气密度在换图后生效，纹理分辨率在刷新页面后生效。</div>
+            <div style="font-size:11px;color:#777;margin-top:8px">阴影、贴图过滤和泛光立即生效。天气密度在换图后生效。</div>
           </section>
           <section data-panel="audio">
             <label class="set-row">音效库<select data-sound><option value="cs2">CS2 采样</option><option value="original">原版合成</option></select></label>

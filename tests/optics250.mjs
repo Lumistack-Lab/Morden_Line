@@ -67,7 +67,7 @@ try {
       const [type,w,h,mag]=state.draws[1];assert.equal(type,'zoom');assert.equal(mag,state.draws[0][3]);
       assert.ok(state.view<1e-6&&w<state.size[0]&&h<state.size[1]&&Math.abs(w-h)<=8);
     }
-    assert.equal(state.batch,false,'quality tiers retain identical geometry');
+    assert.equal(state.batch,phase==='lite','only performance mode uses the static atlas');
   }
   const check=await page.evaluate(()=>{
     const g=game,pl=g.player,ws=pl.ws,steps=[];
